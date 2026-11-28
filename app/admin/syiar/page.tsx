@@ -28,6 +28,7 @@ export default function AdminSyiarPage() {
   const [deskripsi, setDeskripsi] = useState("");
   const [posterUrl, setPosterUrl] = useState("");
   const [posterFallbackIdx, setPosterFallbackIdx] = useState(0);
+  const [galeriFoto, setGaleriFoto] = useState<string[]>([]);
   const [dalilTeks, setDalilTeks] = useState("");
   const [dalilSumber, setDalilSumber] = useState("");
   const [urutan, setUrutan] = useState(1);
@@ -71,6 +72,7 @@ export default function AdminSyiarPage() {
     setDeskripsi("");
     setPosterUrl("");
     setPosterFallbackIdx(0);
+    setGaleriFoto([]);
     setDalilTeks("");
     setDalilSumber("");
     setUrutan(items.length + 1);
@@ -91,6 +93,7 @@ export default function AdminSyiarPage() {
     setDeskripsi(item.deskripsi || "");
     setPosterUrl(item.poster_url || "");
     setPosterFallbackIdx(0);
+    setGaleriFoto(Array.isArray(item.galeri_foto) ? item.galeri_foto : []);
     setDalilTeks(item.dalil_teks || "");
     setDalilSumber(item.dalil_sumber || "");
     setUrutan(item.urutan || 1);
@@ -119,6 +122,10 @@ export default function AdminSyiarPage() {
     setSaving(true);
     try {
       const normalizedPoster = normalizeDriveImageUrl(posterUrl);
+      const normalizedGaleri = galeriFoto
+        .map((u) => normalizeDriveImageUrl(u))
+        .filter(Boolean);
+
       const res = await fetch("/api/syiar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -131,6 +138,7 @@ export default function AdminSyiarPage() {
           ringkasan,
           deskripsi,
           poster_url: normalizedPoster,
+          galeri_foto: normalizedGaleri,
           dalil_teks: dalilTeks,
           dalil_sumber: dalilSumber,
           info_utama: infoUtama,
@@ -190,7 +198,7 @@ export default function AdminSyiarPage() {
               Kelola Program Syiar &amp; Tabungan Qurban
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Atur poster dari link Google Drive, dalil, informasi utama, paket Qurban, serta kontak WhatsApp panitia.
+              Atur poster &amp; foto dokumentasi dari link Google Drive, dalil, informasi utama, paket Qurban, serta kontak WhatsApp panitia.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -376,6 +384,77 @@ export default function AdminSyiarPage() {
                   </p>
                 </div>
               )}
+            </div>
+
+            {/* Slot CRUD Foto Dokumentasi Kegiatan */}
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="text-xs font-bold text-slate-800 block">
+                    Dokumentasi Foto Kegiatan ({galeriFoto.length} Foto)
+                  </span>
+                  <span className="text-[11px] text-slate-500">
+                    Tambahkan link berbagi foto Google Drive (Anyone with the link → Viewer) atau path `/foto.jpg`.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setGaleriFoto([...galeriFoto, ""])}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0"
+                >
+                  + Tambah Foto
+                </button>
+              </div>
+
+              {galeriFoto.map((url, idx) => {
+                const candidates = buildPhotoCandidates(url);
+                const previewSrc = candidates[0] || "";
+                return (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-xl bg-white border border-slate-200 space-y-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        placeholder="Tempel link foto Google Drive atau /nama-foto.jpg"
+                        value={url}
+                        onChange={(e) => {
+                          const next = [...galeriFoto];
+                          next[idx] = e.target.value;
+                          setGaleriFoto(next);
+                        }}
+                        onBlur={() => {
+                          const next = [...galeriFoto];
+                          next[idx] = normalizeDriveImageUrl(next[idx] || "");
+                          setGaleriFoto(next);
+                        }}
+                        className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setGaleriFoto(galeriFoto.filter((_, i) => i !== idx))}
+                        className="px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold shrink-0"
+                      >
+                        ✕
+                      </button>
+                    </div>
+
+                    {previewSrc && (
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={previewSrc}
+                          alt={`Dokumentasi ${idx + 1}`}
+                          className="w-16 h-16 object-cover rounded-lg border border-slate-200 bg-slate-50"
+                        />
+                        <span className="text-[11px] text-slate-500">
+                          Pratinjau foto dokumentasi #{idx + 1}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -631,51 +710,59 @@ export default function AdminSyiarPage() {
             </p>
           ) : (
             <div className="divide-y divide-slate-100">
-              {items.map((item) => (
-                <div
-                  key={item.id || item.slug}
-                  className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className="font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">
-                        {item.badge}
-                      </span>
-                      <span className="font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
-                        /syiar/{item.slug}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                          item.tampil_publik
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-slate-100 text-slate-500"
-                        }`}
-                      >
-                        {item.tampil_publik ? "Tayang Publik" : "Disembunyikan"}
-                      </span>
+              {items.map((item) => {
+                const jmlFoto = Array.isArray(item.galeri_foto) ? item.galeri_foto.length : 0;
+                return (
+                  <div
+                    key={item.id || item.slug}
+                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+                          {item.badge}
+                        </span>
+                        <span className="font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                          /syiar/{item.slug}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                            item.tampil_publik
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          {item.tampil_publik ? "Tayang Publik" : "Disembunyikan"}
+                        </span>
+                        {jmlFoto > 0 && (
+                          <span className="px-2 py-0.5 rounded-full font-bold text-[10px] bg-sky-50 text-sky-700 border border-sky-200">
+                            📷 {jmlFoto} Foto
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900">{item.judul}</h3>
+                      <p className="text-xs text-slate-500 line-clamp-2">{item.ringkasan}</p>
                     </div>
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900">{item.judul}</h3>
-                    <p className="text-xs text-slate-500 line-clamp-2">{item.ringkasan}</p>
-                  </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleStartEdit(item)}
-                      className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(item)}
-                      className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition"
-                    >
-                      Hapus
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(item)}
+                        className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item)}
+                        className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition"
+                      >
+                        Hapus
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
