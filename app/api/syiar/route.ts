@@ -140,6 +140,11 @@ export async function POST(request: Request) {
       return { nama: nama || "Panitia", nomorTampil, waLink };
     });
 
+    const galeriFoto = sanitizeArray<string>(body.galeri_foto, (raw) => {
+      const clean = normalizeDriveImageUrl(String(raw || ""));
+      return clean || null;
+    });
+
     const record = {
       slug,
       badge: String(body.badge || "Syiar Masjid").trim(),
@@ -148,6 +153,7 @@ export async function POST(request: Request) {
       ringkasan: String(body.ringkasan || "").trim(),
       deskripsi: String(body.deskripsi || "").trim(),
       poster_url: normalizeDriveImageUrl(String(body.poster_url || "")),
+      galeri_foto: galeriFoto,
       dalil_teks: String(body.dalil_teks || "").trim(),
       dalil_sumber: String(body.dalil_sumber || "").trim(),
       info_utama: infoUtama,
@@ -178,3 +184,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });
   }
 }
+```[cite: 26]
+
+---
+
+### 3. Tambahkan Slot CRUD Foto Dokumentasi di `app/admin/syiar/page.tsx`
+
+Tambahkan *state* `galeriFoto` di dalam `AdminSyiarPage`:
+```tsx
+const [galeriFoto, setGaleriFoto] = useState<string[]>([]);
