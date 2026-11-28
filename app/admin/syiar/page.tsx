@@ -29,6 +29,7 @@ export default function AdminSyiarPage() {
   const [posterUrl, setPosterUrl] = useState("");
   const [posterFallbackIdx, setPosterFallbackIdx] = useState(0);
   const [galeriFoto, setGaleriFoto] = useState<string[]>([]);
+  const [bulkFotoInput, setBulkFotoInput] = useState("");
   const [dalilTeks, setDalilTeks] = useState("");
   const [dalilSumber, setDalilSumber] = useState("");
   const [urutan, setUrutan] = useState(1);
@@ -73,6 +74,7 @@ export default function AdminSyiarPage() {
     setPosterUrl("");
     setPosterFallbackIdx(0);
     setGaleriFoto([]);
+    setBulkFotoInput("");
     setDalilTeks("");
     setDalilSumber("");
     setUrutan(items.length + 1);
@@ -94,6 +96,7 @@ export default function AdminSyiarPage() {
     setPosterUrl(item.poster_url || "");
     setPosterFallbackIdx(0);
     setGaleriFoto(Array.isArray(item.galeri_foto) ? item.galeri_foto : []);
+    setBulkFotoInput("");
     setDalilTeks(item.dalil_teks || "");
     setDalilSumber(item.dalil_sumber || "");
     setUrutan(item.urutan || 1);
@@ -102,6 +105,17 @@ export default function AdminSyiarPage() {
     setPaketList(Array.isArray(item.paket_list) ? item.paket_list : []);
     setKontakWa(Array.isArray(item.kontak_wa) && item.kontak_wa.length > 0 ? item.kontak_wa : []);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleAddBulkPhotos = () => {
+    const parsed = bulkFotoInput
+      .split(/[\n,]+/)
+      .map((s) => normalizeDriveImageUrl(s.trim()))
+      .filter(Boolean);
+
+    if (parsed.length === 0) return;
+    setGaleriFoto((prev) => Array.from(new Set([...prev, ...parsed])));
+    setBulkFotoInput("");
   };
 
   const handleLogout = async () => {
@@ -122,9 +136,17 @@ export default function AdminSyiarPage() {
     setSaving(true);
     try {
       const normalizedPoster = normalizeDriveImageUrl(posterUrl);
-      const normalizedGaleri = galeriFoto
-        .map((u) => normalizeDriveImageUrl(u))
+      const pendingBulk = bulkFotoInput
+        .split(/[\n,]+/)
+        .map((s) => normalizeDriveImageUrl(s.trim()))
         .filter(Boolean);
+
+      const normalizedGaleri = Array.from(
+        new Set([
+          ...galeriFoto.map((u) => normalizeDriveImageUrl(u)).filter(Boolean),
+          ...pendingBulk,
+        ])
+      );
 
       const res = await fetch("/api/syiar", {
         method: "POST",
@@ -280,7 +302,7 @@ export default function AdminSyiarPage() {
                     min={1}
                     value={urutan}
                     onChange={(e) => setUrutan(Number(e.target.value) || 1)}
-                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                   />
                 </div>
                 <div>
@@ -394,16 +416,38 @@ export default function AdminSyiarPage() {
                     Dokumentasi Foto Kegiatan ({galeriFoto.length} Foto)
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    Tambahkan link berbagi foto Google Drive (Anyone with the link → Viewer) atau path `/foto.jpg`.
+                    Klik + Tambah Foto untuk menambah satu per satu, atau tempel banyak link sekaligus di bawah.
                   </span>
                 </div>
                 <button
                   type="button"
-                  onClick={() => setGaleriFoto([...galeriFoto, ""])}
+                  onClick={() => setGaleriFoto((prev) => [...prev, ""])}
                   className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0"
                 >
                   + Tambah Foto
                 </button>
+              </div>
+
+              <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80 space-y-2">
+                <label className="block text-[11px] font-bold text-emerald-900">
+                  Tambah Sekaligus Banyak Link Google Drive (1 link per baris atau pisahkan dengan koma)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <textarea
+                    rows={2}
+                    value={bulkFotoInput}
+                    onChange={(e) => setBulkFotoInput(e.target.value)}
+                    placeholder="https://drive.google.com/file/d/ID_FOTO_1/view&#10;https://drive.google.com/file/d/ID_FOTO_2/view"
+                    className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddBulkPhotos}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shrink-0 self-start sm:self-stretch"
+                  >
+                    Masukkan Link
+                  </button>
+                </div>
               </div>
 
               {galeriFoto.map((url, idx) => {
@@ -411,10 +455,13 @@ export default function AdminSyiarPage() {
                 const previewSrc = candidates[0] || "";
                 return (
                   <div
-                    key={idx}
+                    key={`${idx}-${url}`}
                     className="p-3 rounded-xl bg-white border border-slate-200 space-y-2"
                   >
                     <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-bold text-slate-400 w-6 text-center shrink-0">
+                        #{idx + 1}
+                      </span>
                       <input
                         type="text"
                         placeholder="Tempel link foto Google Drive atau /nama-foto.jpg"
@@ -433,15 +480,16 @@ export default function AdminSyiarPage() {
                       />
                       <button
                         type="button"
-                        onClick={() => setGaleriFoto(galeriFoto.filter((_, i) => i !== idx))}
+                        onClick={() => setGaleriFoto((prev) => prev.filter((_, i) => i !== idx))}
                         className="px-2.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold shrink-0"
+                        title="Hapus foto"
                       >
                         ✕
                       </button>
                     </div>
 
                     {previewSrc && (
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 pl-8">
                         <img
                           src={previewSrc}
                           alt={`Dokumentasi ${idx + 1}`}
