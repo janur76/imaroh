@@ -25,6 +25,7 @@ export interface SyiarProgramRecord {
   ringkasan: string;
   deskripsi: string;
   poster_url: string;
+  galeri_foto?: string[];
   dalil_teks: string;
   dalil_sumber: string;
   info_utama: InfoUtamaItem[];
@@ -124,6 +125,7 @@ export const DEFAULT_SYIAR_PROGRAMS: SyiarProgramRecord[] = [
     deskripsi:
       "Kajian rutin pekanan pembahasan Kitab Nashoihud Diniyah yang terbuka untuk seluruh jamaah Masjid Baitul Mu'minin dan warga sekitar Citra Mandiri Regency.",
     poster_url: "/kajian-rutin.jpg",
+    galeri_foto: [],
     dalil_teks:
       "“Siapa yang menempuh jalan untuk mencari ilmu, maka Allah akan mudahkan baginya jalan menuju surga.”",
     dalil_sumber: "HR. Muslim, no. 2699",
@@ -156,6 +158,7 @@ export const DEFAULT_SYIAR_PROGRAMS: SyiarProgramRecord[] = [
     deskripsi:
       "Program tabungan dan angsuran Qurban yang dikelola Takmir Masjid Baitul Mu'minin untuk memudahkan jamaah merencanakan ibadah Qurban secara ringan dan terstruktur. Seluruh paket sudah termasuk biaya operasional.",
     poster_url: "/tabungan-qurban.jpg",
+    galeri_foto: [],
     dalil_teks: "“Maka laksanakanlah shalat karena Tuhanmu, dan berkurbanlah.”",
     dalil_sumber: "Q.S. Al-Kautsar: 2",
     info_utama: [
