@@ -1,0 +1,685 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import {
+  buildPhotoCandidates,
+  InfoUtamaItem,
+  KontakWaItem,
+  normalizeDriveImageUrl,
+  PaketQurbanItem,
+  slugifySyiar,
+  SyiarProgramRecord,
+} from "@/lib/syiar";
+
+export default function AdminSyiarPage() {
+  const router = useRouter();
+  const [items, setItems] = useState<SyiarProgramRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [slug, setSlug] = useState("");
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [badge, setBadge] = useState("Syiar Qurban");
+  const [judul, setJudul] = useState("");
+  const [subjudul, setSubjudul] = useState("");
+  const [ringkasan, setRingkasan] = useState("");
+  const [deskripsi, setDeskripsi] = useState("");
+  const [posterUrl, setPosterUrl] = useState("");
+  const [posterFallbackIdx, setPosterFallbackIdx] = useState(0);
+  const [dalilTeks, setDalilTeks] = useState("");
+  const [dalilSumber, setDalilSumber] = useState("");
+  const [urutan, setUrutan] = useState(1);
+  const [tampilPublik, setTampilPublik] = useState(true);
+
+  const [infoUtama, setInfoUtama] = useState<InfoUtamaItem[]>([
+    { label: "Penyelenggara", nilai: "Takmir Masjid Baitul Mu'minin" },
+  ]);
+  const [paketList, setPaketList] = useState<PaketQurbanItem[]>([]);
+  const [kontakWa, setKontakWa] = useState<KontakWaItem[]>([
+    { nama: "Takmir / Panitia", nomorTampil: "", waLink: "" },
+  ]);
+
+  const loadSyiar = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/syiar?all=1", { cache: "no-store" });
+      const data = await res.json();
+      if (data?.ok && Array.isArray(data.items)) {
+        setItems(data.items);
+      }
+    } catch (err) {
+      console.error("Gagal memuat data syiar:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadSyiar();
+  }, []);
+
+  const resetForm = () => {
+    setEditingId(null);
+    setSlug("");
+    setSlugTouched(false);
+    setBadge("Syiar Qurban");
+    setJudul("");
+    setSubjudul("");
+    setRingkasan("");
+    setDeskripsi("");
+    setPosterUrl("");
+    setPosterFallbackIdx(0);
+    setDalilTeks("");
+    setDalilSumber("");
+    setUrutan(items.length + 1);
+    setTampilPublik(true);
+    setInfoUtama([{ label: "Penyelenggara", nilai: "Takmir Masjid Baitul Mu'minin" }]);
+    setPaketList([]);
+    setKontakWa([{ nama: "Takmir / Panitia", nomorTampil: "", waLink: "" }]);
+  };
+
+  const handleStartEdit = (item: SyiarProgramRecord) => {
+    setEditingId(item.id || null);
+    setSlug(item.slug || "");
+    setSlugTouched(true);
+    setBadge(item.badge || "Syiar Masjid");
+    setJudul(item.judul || "");
+    setSubjudul(item.subjudul || "");
+    setRingkasan(item.ringkasan || "");
+    setDeskripsi(item.deskripsi || "");
+    setPosterUrl(item.poster_url || "");
+    setPosterFallbackIdx(0);
+    setDalilTeks(item.dalil_teks || "");
+    setDalilSumber(item.dalil_sumber || "");
+    setUrutan(item.urutan || 1);
+    setTampilPublik(item.tampil_publik !== false);
+    setInfoUtama(Array.isArray(item.info_utama) && item.info_utama.length > 0 ? item.info_utama : []);
+    setPaketList(Array.isArray(item.paket_list) ? item.paket_list : []);
+    setKontakWa(Array.isArray(item.kontak_wa) && item.kontak_wa.length > 0 ? item.kontak_wa : []);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {}
+    router.replace("/admin/login");
+    router.refresh();
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!judul.trim()) {
+      alert("Judul program wajib diisi.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const normalizedPoster = normalizeDriveImageUrl(posterUrl);
+      const res = await fetch("/api/syiar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingId,
+          slug: slugifySyiar(slug || judul),
+          badge,
+          judul,
+          subjudul,
+          ringkasan,
+          deskripsi,
+          poster_url: normalizedPoster,
+          dalil_teks: dalilTeks,
+          dalil_sumber: dalilSumber,
+          info_utama: infoUtama,
+          paket_list: paketList,
+          kontak_wa: kontakWa,
+          urutan,
+          tampil_publik: tampilPublik,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Gagal menyimpan program syiar.");
+      }
+      alert(data.message || "Program syiar berhasil disimpan.");
+      resetForm();
+      await loadSyiar();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menyimpan data syiar.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (item: SyiarProgramRecord) => {
+    if (!item.id) return;
+    if (!confirm(`Yakin ingin menghapus program "${item.judul}"?`)) return;
+    try {
+      const res = await fetch("/api/syiar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id: item.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Gagal menghapus program.");
+      }
+      if (editingId === item.id) resetForm();
+      await loadSyiar();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menghapus program.");
+    }
+  };
+
+  const posterCandidates = buildPhotoCandidates(posterUrl);
+  const activePosterPreview =
+    posterFallbackIdx < posterCandidates.length ? posterCandidates[posterFallbackIdx] : "";
+
+  return (
+    <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8">
+      <div className="max-w-5xl mx-auto space-y-6">
+        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div>
+            <span className="text-xs uppercase font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+              Modul Syiar &amp; Program Qurban
+            </span>
+            <h1 className="text-2xl font-extrabold text-[#0b1c30] mt-2">
+              Kelola Program Syiar &amp; Tabungan Qurban
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              Atur poster dari link Google Drive, dalil, informasi utama, paket Qurban, serta kontak WhatsApp panitia.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/admin")}
+              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+            >
+              ← Kembali ke Dashboard Kas
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition"
+            >
+              Keluar
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-white p-6 md:p-7 rounded-2xl shadow-sm border border-slate-200">
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="font-bold text-lg text-[#0b1c30]">
+                {editingId ? `Edit Program (${slug})` : "Tambah Program Syiar / Qurban Baru"}
+              </h2>
+              <p className="text-xs text-slate-500">
+                Slug otomatis membentuk URL halaman detail:{" "}
+                <code className="font-mono">/syiar/{slug || "nama-program"}</code>
+              </p>
+            </div>
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+              >
+                Batal Edit
+              </button>
+            )}
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Badge / Label *
+                </label>
+                <input
+                  type="text"
+                  value={badge}
+                  onChange={(e) => setBadge(e.target.value)}
+                  placeholder="Kajian Rutin / Syiar Qurban"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Slug URL *
+                </label>
+                <input
+                  type="text"
+                  value={slug}
+                  onChange={(e) => {
+                    setSlugTouched(true);
+                    setSlug(slugifySyiar(e.target.value));
+                  }}
+                  placeholder="tabungan-qurban"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Urutan</label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={urutan}
+                    onChange={(e) => setUrutan(Number(e.target.value) || 1)}
+                    className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+                  <select
+                    value={tampilPublik ? "ya" : "tidak"}
+                    onChange={(e) => setTampilPublik(e.target.value === "ya")}
+                    className="w-full px-2.5 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+                  >
+                    <option value="ya">Tayang</option>
+                    <option value="tidak">Sembunyi</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Judul Program *
+                </label>
+                <input
+                  type="text"
+                  value={judul}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setJudul(val);
+                    if (!slugTouched) setSlug(slugifySyiar(val));
+                  }}
+                  placeholder="Contoh: Ayoo Menabung Qurban Baitul Mu'minin"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Subjudul</label>
+                <input
+                  type="text"
+                  value={subjudul}
+                  onChange={(e) => setSubjudul(e.target.value)}
+                  placeholder="Persiapkan Ibadah Qurban Anda Lebih Awal & Mudah"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Ringkasan Kartu Beranda *
+              </label>
+              <textarea
+                rows={2}
+                value={ringkasan}
+                onChange={(e) => setRingkasan(e.target.value)}
+                placeholder="Teks ringkas yang muncul pada kartu program di halaman depan..."
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Deskripsi Lengkap Halaman Detail
+              </label>
+              <textarea
+                rows={3}
+                value={deskripsi}
+                onChange={(e) => setDeskripsi(e.target.value)}
+                placeholder="Penjelasan lengkap mengenai program syiar atau tabungan qurban..."
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs"
+              />
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Link Poster Google Drive (atau path `/nama-file.jpg`)
+                </label>
+                <input
+                  type="text"
+                  value={posterUrl}
+                  onChange={(e) => {
+                    setPosterUrl(e.target.value);
+                    setPosterFallbackIdx(0);
+                  }}
+                  onBlur={() => setPosterUrl((prev) => normalizeDriveImageUrl(prev))}
+                  placeholder="Tempel link berbagi Google Drive poster (Anyone with the link → Viewer)"
+                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-white font-mono"
+                />
+              </div>
+              {activePosterPreview && (
+                <div className="flex items-center gap-4">
+                  <img
+                    src={activePosterPreview}
+                    alt="Pratinjau Poster"
+                    onError={() => setPosterFallbackIdx((i) => i + 1)}
+                    className="w-24 h-32 object-cover rounded-xl border border-slate-300 bg-white"
+                  />
+                  <p className="text-[11px] text-slate-500">
+                    Pratinjau poster otomatis dikonversi ke format gambar langsung Google Drive.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Kutipan Dalil / Ayat / Hadits (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={dalilTeks}
+                  onChange={(e) => setDalilTeks(e.target.value)}
+                  placeholder="“Maka laksanakanlah shalat karena Tuhanmu, dan berkurbanlah.”"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Sumber Dalil
+                </label>
+                <input
+                  type="text"
+                  value={dalilSumber}
+                  onChange={(e) => setDalilSumber(e.target.value)}
+                  placeholder="Q.S. Al-Kautsar: 2"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800">
+                  Baris Informasi Utama ({infoUtama.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setInfoUtama([...infoUtama, { label: "", nilai: "" }])}
+                  className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold"
+                >
+                  + Tambah Baris Info
+                </button>
+              </div>
+              {infoUtama.map((row, idx) => (
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Label (misal: Pemateri)"
+                    value={row.label}
+                    onChange={(e) => {
+                      const next = [...infoUtama];
+                      next[idx] = { ...row, label: e.target.value };
+                      setInfoUtama(next);
+                    }}
+                    className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Nilai (misal: Ust. Habib Al Amin)"
+                    value={row.nilai}
+                    onChange={(e) => {
+                      const next = [...infoUtama];
+                      next[idx] = { ...row, nilai: e.target.value };
+                      setInfoUtama(next);
+                    }}
+                    className="sm:col-span-7 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setInfoUtama(infoUtama.filter((_, i) => i !== idx))}
+                    className="sm:col-span-1 px-2 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-bold text-emerald-900 block">
+                    Daftar Paket Qurban / Program Angsuran ({paketList.length})
+                  </span>
+                  <span className="text-[11px] text-emerald-700">
+                    Kosongkan jika program ini bukan program paket/angsuran Qurban.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPaketList([
+                      ...paketList,
+                      { kode: "", judul: "", nominal: "", keterangan: "" },
+                    ])
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold"
+                >
+                  + Tambah Paket Qurban
+                </button>
+              </div>
+              {paketList.map((paket, idx) => (
+                <div
+                  key={idx}
+                  className="p-3 rounded-xl bg-white border border-emerald-200 space-y-2"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                    <input
+                      type="text"
+                      placeholder="Kode (PAKET A (SAPI))"
+                      value={paket.kode}
+                      onChange={(e) => {
+                        const next = [...paketList];
+                        next[idx] = { ...paket, kode: e.target.value };
+                        setPaketList(next);
+                      }}
+                      className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Nominal (Rp 350.000 / bulan)"
+                      value={paket.nominal}
+                      onChange={(e) => {
+                        const next = [...paketList];
+                        next[idx] = { ...paket, nominal: e.target.value };
+                        setPaketList(next);
+                      }}
+                      className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-emerald-700"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Judul Paket"
+                      value={paket.judul}
+                      onChange={(e) => {
+                        const next = [...paketList];
+                        next[idx] = { ...paket, judul: e.target.value };
+                        setPaketList(next);
+                      }}
+                      className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPaketList(paketList.filter((_, i) => i !== idx))}
+                      className="sm:col-span-1 px-2 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    placeholder="Keterangan singkat paket..."
+                    value={paket.keterangan}
+                    onChange={(e) => {
+                      const next = [...paketList];
+                      next[idx] = { ...paket, keterangan: e.target.value };
+                      setPaketList(next);
+                    }}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-800">
+                  Kontak WhatsApp Panitia / Takmir ({kontakWa.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setKontakWa([...kontakWa, { nama: "", nomorTampil: "", waLink: "" }])
+                  }
+                  className="px-3 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold"
+                >
+                  + Tambah Kontak WA
+                </button>
+              </div>
+              {kontakWa.map((k, idx) => (
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                  <input
+                    type="text"
+                    placeholder="Nama Panitia (misal: Panitia Qurban (Huda))"
+                    value={k.nama}
+                    onChange={(e) => {
+                      const next = [...kontakWa];
+                      next[idx] = { ...k, nama: e.target.value };
+                      setKontakWa(next);
+                    }}
+                    className="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Nomor HP / WA (misal: 0856 4561 8290)"
+                    value={k.nomorTampil}
+                    onChange={(e) => {
+                      const next = [...kontakWa];
+                      next[idx] = { ...k, nomorTampil: e.target.value };
+                      setKontakWa(next);
+                    }}
+                    className="sm:col-span-6 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setKontakWa(kontakWa.filter((_, i) => i !== idx))}
+                    className="sm:col-span-1 px-2 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold"
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end pt-2">
+              <button
+                type="submit"
+                disabled={saving}
+                className="py-3 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition shadow-md disabled:opacity-50"
+              >
+                {saving
+                  ? "Menyimpan..."
+                  : editingId
+                  ? "Simpan Perubahan Program"
+                  : "Simpan Program Syiar / Qurban"}
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <div className="bg-white p-6 md:p-7 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-lg font-bold text-[#0b1c30]">
+                Daftar Program Syiar &amp; Qurban ({items.length})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Kelola program yang tampil di papan syiar halaman publik dan halaman detailnya.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={loadSyiar}
+              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
+            >
+              Refresh Data
+            </button>
+          </div>
+
+          {loading ? (
+            <p className="text-xs text-slate-400 text-center py-8">Memuat data syiar...</p>
+          ) : items.length === 0 ? (
+            <p className="text-xs text-slate-400 text-center py-8">
+              Belum ada data program syiar di database.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {items.map((item) => (
+                <div
+                  key={item.id || item.slug}
+                  className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                      <span className="font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+                        {item.badge}
+                      </span>
+                      <span className="font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                        /syiar/{item.slug}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                          item.tampil_publik
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {item.tampil_publik ? "Tayang Publik" : "Disembunyikan"}
+                      </span>
+                    </div>
+                    <h3 className="text-sm sm:text-base font-bold text-slate-900">{item.judul}</h3>
+                    <p className="text-xs text-slate-500 line-clamp-2">{item.ringkasan}</p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleStartEdit(item)}
+                      className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(item)}
+                      className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
