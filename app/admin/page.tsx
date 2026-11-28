@@ -623,6 +623,13 @@ export default function AdminDashboard() {
             </button>
             <button
               type="button"
+              onClick={() => router.push("/admin/syiar")}
+              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold"
+            >
+              🕌 Syiar &amp; Qurban
+            </button>
+            <button
+              type="button"
               onClick={() => router.push("/admin/profil")}
               className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold"
             >
