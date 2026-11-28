@@ -184,12 +184,3 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: msg }, { status: 500 });
   }
 }
-```[cite: 26]
-
----
-
-### 3. Tambahkan Slot CRUD Foto Dokumentasi di `app/admin/syiar/page.tsx`
-
-Tambahkan *state* `galeriFoto` di dalam `AdminSyiarPage`:
-```tsx
-const [galeriFoto, setGaleriFoto] = useState<string[]>([]);
