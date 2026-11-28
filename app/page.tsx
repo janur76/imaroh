@@ -6,6 +6,7 @@ import { fetchImarohData } from "@/lib/api";
 import SyiarMasjidSection, { SyiarItem } from "@/components/SyiarMasjidSection";
 import PhbiSection from "@/components/home/PhbiSection";
 import BaitulMumininNewsSection from "@/components/BaitulMumininNewsSection";
+import { DEFAULT_SYIAR_PROGRAMS, SyiarProgramRecord } from "@/lib/syiar";
 
 type FilterMutasi = "semua" | "masuk" | "keluar" | "qris" | "phbi";
 
@@ -134,6 +135,7 @@ export default function PublicPortal() {
   const [kasList, setKasList] = useState<any[]>([]);
   const [inventarisList, setInventarisList] = useState<any[]>([]);
   const [kajianList, setKajianList] = useState<KajianRecord[]>([]);
+  const [syiarRecords, setSyiarRecords] = useState<SyiarProgramRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [filterMutasi, setFilterMutasi] = useState<FilterMutasi>("semua");
 
@@ -169,6 +171,14 @@ export default function PublicPortal() {
 
   useEffect(() => {
     loadPublicData();
+    fetch("/api/syiar", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.ok && Array.isArray(data.items) && data.items.length > 0) {
+          setSyiarRecords(data.items);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   let totalMasuk = 0;
@@ -200,28 +210,19 @@ export default function PublicPortal() {
 
   const syiarItemsWithPhotos = useMemo<SyiarItem[]>(() => {
     const fotoKajian = parseKajianFotoList(kajianList);
-    return [
-      {
-        id: "kajian-rutin",
-        badge: "Kajian Rutin",
-        judul: "Kajian Rutin Kitab Nashoihud Diniyah",
-        ringkasan:
-          "Setiap hari Sabtu ba'da Subuh (04.30 – Syuruq) bersama Ust. Habib Al Amin, S.Th.I.M.Sy di Masjid Baitul Mu'minin.",
-        posterUrl: "/kajian-rutin.jpg",
-        href: "/syiar/kajian-rutin",
-        galeriFoto: fotoKajian,
-      },
-      {
-        id: "tabungan-qurban",
-        badge: "Syiar Qurban",
-        judul: "Ayoo Menabung Qurban Baitul Mu'minin",
-        ringkasan:
-          "Program tabungan & angsuran Qurban Paket Sapi dan Kambing untuk persiapan ibadah Qurban lebih awal dan terencana.",
-        posterUrl: "/tabungan-qurban.jpg",
-        href: "/syiar/tabungan-qurban",
-      },
-    ];
-  }, [kajianList]);
+    const sourcePrograms =
+      syiarRecords.length > 0 ? syiarRecords : DEFAULT_SYIAR_PROGRAMS;
+
+    return sourcePrograms.map((prog) => ({
+      id: prog.id || prog.slug,
+      badge: prog.badge,
+      judul: prog.judul,
+      ringkasan: prog.ringkasan,
+      posterUrl: prog.poster_url || "/kajian-rutin.jpg",
+      href: `/syiar/${prog.slug}`,
+      galeriFoto: prog.slug === "kajian-rutin" ? fotoKajian : undefined,
+    }));
+  }, [kajianList, syiarRecords]);
 
   const handleKajianPhotoError = (key: string, totalCandidates: number) => {
     setPhotoFallbackIdx((prev) => {
