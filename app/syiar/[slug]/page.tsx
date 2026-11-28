@@ -1,5 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { createClient } from "@supabase/supabase-js";
+import {
+  buildPhotoCandidates,
+  DEFAULT_SYIAR_PROGRAMS,
+  SyiarProgramRecord,
+} from "@/lib/syiar";
+
+export const dynamic = "force-dynamic";
 
 interface InfoUtamaItem {
   label: string;
@@ -35,92 +43,49 @@ interface SyiarDetailData {
   kontakWa: KontakWaItem[];
 }
 
-const SYIAR_DATABASE: Record<string, SyiarDetailData> = {
-  "kajian-rutin": {
-    slug: "kajian-rutin",
-    badge: "Kajian Rutin",
-    judul: "Kajian Rutin Kitab Nashoihud Diniyah",
-    subjudul: "Masjid Baitul Mu'minin • Perumahan Citra Mandiri Regency",
-    posterUrl: "/kajian-rutin.jpg",
+function toDetailData(record: SyiarProgramRecord): SyiarDetailData {
+  return {
+    slug: record.slug,
+    badge: record.badge,
+    judul: record.judul,
+    subjudul: record.subjudul,
+    posterUrl: record.poster_url || "/kajian-rutin.jpg",
     dalil: {
-      teks: "“Siapa yang menempuh jalan untuk mencari ilmu, maka Allah akan mudahkan baginya jalan menuju surga.”",
-      sumber: "HR. Muslim, no. 2699",
+      teks: record.dalil_teks,
+      sumber: record.dalil_sumber,
     },
-    deskripsi:
-      "Kajian rutin pekanan pembahasan Kitab Nashoihud Diniyah yang terbuka untuk seluruh jamaah Masjid Baitul Mu'minin dan warga sekitar Citra Mandiri Regency.",
-    infoUtama: [
-      { label: "Kitab Kajian", nilai: "Nashoihud Diniyah" },
-      { label: "Pemateri", nilai: "Ust. Habib Al Amin, S.Th.I.M.Sy" },
-      { label: "Hari / Waktu", nilai: "Setiap hari Sabtu, ba'da Subuh" },
-      { label: "Pukul", nilai: "04.30 WIB – Syuruq" },
-      { label: "Lokasi", nilai: "Masjid Baitul Mu'minin, Citra Mandiri Regency" },
-    ],
-    paketList: [],
-    kontakWa: [
-      {
-        nama: "Takmir / Informasi Kajian",
-        nomorTampil: "0856-4561-8290",
-        waLink:
-          "https://wa.me/6285645618290?text=Assalamu'alaikum%2C%20saya%20ingin%20bertanya%20informasi%20Kajian%20Rutin%20Kitab%20Nashoihud%20Diniyah%20di%20Masjid%20Baitul%20Mu'minin.",
-      },
-    ],
-  },
-  "tabungan-qurban": {
-    slug: "tabungan-qurban",
-    badge: "Syiar Qurban",
-    judul: "Ayoo Menabung Qurban Baitul Mu'minin",
-    subjudul: "Persiapkan Ibadah Qurban Anda Lebih Awal & Mudah",
-    posterUrl: "/tabungan-qurban.jpg",
-    dalil: {
-      teks: "“Maka laksanakanlah shalat karena Tuhanmu, dan berkurbanlah.”",
-      sumber: "Q.S. Al-Kautsar: 2",
-    },
-    deskripsi:
-      "Program tabungan dan angsuran Qurban yang dikelola Takmir Masjid Baitul Mu'minin untuk memudahkan jamaah merencanakan ibadah Qurban secara ringan dan terstruktur. Seluruh paket sudah termasuk biaya operasional.",
-    infoUtama: [
-      { label: "Penyelenggara", nilai: "Takmir Masjid Baitul Mu'minin" },
-      { label: "Biaya Operasional", nilai: "Sudah termasuk dalam seluruh paket" },
-      { label: "Instagram Resmi", nilai: "@baitulmuminin" },
-    ],
-    paketList: [
-      {
-        kode: "PAKET A (SAPI)",
-        judul: "Sapi Kolektif 7 Orang (Program 10 Bulan)",
-        nominal: "Rp 350.000 / bulan",
-        keterangan:
-          "Angsuran per orang selama 10 bulan (1 Sapi untuk 7 orang). Biaya operasional sudah termasuk.",
-      },
-      {
-        kode: "PAKET B (SAPI • 2 TAHUN)",
-        judul: "Sapi Kelompok 14 Orang (Program 22 Bulan)",
-        nominal: "Rp 150.000 / bulan",
-        keterangan:
-          "Angsuran per orang selama 22 bulan (1 Sapi untuk 7 orang per tahun pelaksanaan). Biaya operasional sudah termasuk.",
-      },
-      {
-        kode: "PAKET C (KAMBING)",
-        judul: "Domba / Kambing Mandiri (Program 10 Bulan)",
-        nominal: "Rp 350.000 / bulan",
-        keterangan:
-          "Angsuran per orang selama 10 bulan (1 Domba/Kambing untuk 1 orang). Biaya operasional sudah termasuk.",
-      },
-    ],
-    kontakWa: [
-      {
-        nama: "Panitia Qurban (Huda)",
-        nomorTampil: "0856 4561 8290",
-        waLink:
-          "https://wa.me/6285645618290?text=Assalamu'alaikum%20Mas%20Huda%2C%20saya%20ingin%20mendaftar%20/%20tanya%20program%20Tabungan%20Qurban%20Masjid%20Baitul%20Mu'minin.",
-      },
-      {
-        nama: "Panitia Qurban (Sarwanto)",
-        nomorTampil: "0878 6694 4929",
-        waLink:
-          "https://wa.me/6287866944929?text=Assalamu'alaikum%20Mas%20Sarwanto%2C%20saya%20ingin%20mendaftar%20/%20tanya%20program%20Tabungan%20Qurban%20Masjid%20Baitul%20Mu'minin.",
-      },
-    ],
-  },
-};
+    deskripsi: record.deskripsi || record.ringkasan,
+    infoUtama: Array.isArray(record.info_utama) ? record.info_utama : [],
+    paketList: Array.isArray(record.paket_list) ? record.paket_list : [],
+    kontakWa: Array.isArray(record.kontak_wa) ? record.kontak_wa : [],
+  };
+}
+
+async function getSyiarDetail(slug: string): Promise<SyiarDetailData | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
+  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
+
+  if (url && key) {
+    try {
+      const supabase = createClient(url, key, { auth: { persistSession: false } });
+      const { data, error } = await supabase
+        .from("syiar_program")
+        .select("*")
+        .eq("slug", slug)
+        .eq("tampil_publik", true)
+        .maybeSingle();
+
+      if (!error && data) {
+        return toDetailData(data as SyiarProgramRecord);
+      }
+    } catch (err) {
+      console.error("Gagal membaca detail syiar dari Supabase:", err);
+    }
+  }
+
+  const fallbackRecord = DEFAULT_SYIAR_PROGRAMS.find((item) => item.slug === slug);
+  return fallbackRecord ? toDetailData(fallbackRecord) : null;
+}
 
 async function SyiarDetailContent({
   params,
@@ -128,7 +93,7 @@ async function SyiarDetailContent({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const data = SYIAR_DATABASE[slug];
+  const data = await getSyiarDetail(slug);
 
   if (!data) {
     return (
@@ -154,6 +119,9 @@ async function SyiarDetailContent({
     );
   }
 
+  const posterCandidates = buildPhotoCandidates(data.posterUrl);
+  const posterSrc = posterCandidates[0] || data.posterUrl;
+
   return (
     <main className="min-h-screen bg-gradient-to-b from-[#f0fdf4] via-[#f8f9ff] to-[#f0fdf4] text-[#0b1c30]">
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-emerald-100 px-4 md:px-8 py-3.5 shadow-xs">
@@ -176,7 +144,7 @@ async function SyiarDetailContent({
           <div className="lg:col-span-5 bg-white rounded-3xl p-3 sm:p-4 border border-slate-200 shadow-sm">
             <div className="rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/70">
               <img
-                src={data.posterUrl}
+                src={posterSrc}
                 alt={data.judul}
                 className="w-full h-auto object-contain"
               />
@@ -200,14 +168,18 @@ async function SyiarDetailContent({
                 </p>
               </div>
 
-              <blockquote className="rounded-2xl bg-emerald-50/70 border border-emerald-200/70 p-4 space-y-1">
-                <p className="text-xs md:text-sm italic font-medium text-[#064e3b] leading-relaxed">
-                  {data.dalil.teks}
-                </p>
-                <footer className="text-[11px] font-bold text-[#047857]">
-                  ({data.dalil.sumber})
-                </footer>
-              </blockquote>
+              {data.dalil.teks && (
+                <blockquote className="rounded-2xl bg-emerald-50/70 border border-emerald-200/70 p-4 space-y-1">
+                  <p className="text-xs md:text-sm italic font-medium text-[#064e3b] leading-relaxed">
+                    {data.dalil.teks}
+                  </p>
+                  {data.dalil.sumber && (
+                    <footer className="text-[11px] font-bold text-[#047857]">
+                      ({data.dalil.sumber})
+                    </footer>
+                  )}
+                </blockquote>
+              )}
 
               <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
                 {data.deskripsi}
@@ -234,9 +206,9 @@ async function SyiarDetailContent({
                   Pilihan Paket Tabungan Qurban
                 </h2>
                 <div className="space-y-3">
-                  {data.paketList.map((paket) => (
+                  {data.paketList.map((paket, idx) => (
                     <div
-                      key={paket.kode}
+                      key={`${paket.kode}-${idx}`}
                       className="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4 space-y-1.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -270,9 +242,9 @@ async function SyiarDetailContent({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {data.kontakWa.map((kontak) => (
+                {data.kontakWa.map((kontak, idx) => (
                   <a
-                    key={kontak.nomorTampil}
+                    key={`${kontak.nomorTampil}-${idx}`}
                     href={kontak.waLink}
                     target="_blank"
                     rel="noopener noreferrer"
