@@ -7,8 +7,6 @@ import {
   SyiarProgramRecord,
 } from "@/lib/syiar";
 
-export const dynamic = "force-dynamic";
-
 interface InfoUtamaItem {
   label: string;
   nilai: string;
@@ -61,7 +59,7 @@ function toDetailData(record: SyiarProgramRecord): SyiarDetailData {
   };
 }
 
-async function getSyiarDetail(slug: string): Promise<SyiarDetailData | null> {
+async function getSyiarDetail(slug: string): Promise<SyiarDetailData null |> {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 
@@ -108,10 +106,7 @@ async function SyiarDetailContent({
           <p className="text-xs text-slate-500">
             Program atau informasi yang Anda cari tidak ditemukan atau sudah diperbarui.
           </p>
-          <Link
-            href="/"
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
-          >
+          <Link className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition" href="/">
             <span>← Kembali ke Portal Utama</span>
           </Link>
         </div>
@@ -126,10 +121,7 @@ async function SyiarDetailContent({
     <main className="min-h-screen bg-gradient-to-b from-[#f0fdf4] via-[#f8f9ff] to-[#f0fdf4] text-[#0b1c30]">
       <header className="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-emerald-100 px-4 md:px-8 py-3.5 shadow-xs">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-4">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#047857] hover:text-emerald-800 transition"
-          >
+          <Link className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#047857] hover:text-emerald-800 transition" href="/">
             <span aria-hidden="true">←</span>
             <span>Kembali ke Portal Masjid</span>
           </Link>
@@ -291,7 +283,7 @@ export default function SyiarDetailPage({
         </main>
       }
     >
-      <SyiarDetailContent params={params} />
+      <SyiarDetailContent params="{params}"/>
     </Suspense>
   );
 }
