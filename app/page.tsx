@@ -106,19 +106,6 @@ function splitRawFotoUrls(item?: KajianRecord): string[] {
     .filter(Boolean);
 }
 
-function parseKajianFotoList(kajianList: KajianRecord[]): string[] {
-  if (!Array.isArray(kajianList) || kajianList.length === 0) return [];
-  const collected: string[] = [];
-
-  kajianList.forEach((item) => {
-    splitRawFotoUrls(item).forEach((url) => {
-      if (!collected.includes(url)) collected.push(url);
-    });
-  });
-
-  return collected;
-}
-
 function getDeskripsiKajian(item: KajianRecord, namaMasjid: string): string {
   const isiDeskripsi = String(item.deskripsi || "").trim();
   if (isiDeskripsi) return isiDeskripsi;
@@ -209,7 +196,6 @@ export default function PublicPortal() {
   } = resolveHeaderDanAlamat(profil.nama_masjid, profil.alamat);
 
   const syiarItemsWithPhotos = useMemo<SyiarItem[]>(() => {
-    const fotoKajian = parseKajianFotoList(kajianList);
     const sourcePrograms =
       syiarRecords.length > 0 ? syiarRecords : DEFAULT_SYIAR_PROGRAMS;
 
@@ -217,10 +203,6 @@ export default function PublicPortal() {
       const programGaleri = Array.isArray(prog.galeri_foto)
         ? prog.galeri_foto.filter((u): u is string => typeof u === "string" && u.trim().length > 0)
         : [];
-      const combinedGaleri =
-        prog.slug === "kajian-rutin"
-          ? Array.from(new Set([...programGaleri, ...fotoKajian]))
-          : programGaleri;
 
       return {
         id: prog.id || prog.slug,
@@ -229,10 +211,10 @@ export default function PublicPortal() {
         ringkasan: prog.ringkasan,
         posterUrl: prog.poster_url || "/kajian-rutin.jpg",
         href: `/syiar/${prog.slug}`,
-        galeriFoto: combinedGaleri,
+        galeriFoto: programGaleri,
       };
     });
-  }, [kajianList, syiarRecords]);
+  }, [syiarRecords]);
 
   const handleKajianPhotoError = (key: string, totalCandidates: number) => {
     setPhotoFallbackIdx((prev) => {
