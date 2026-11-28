@@ -213,15 +213,25 @@ export default function PublicPortal() {
     const sourcePrograms =
       syiarRecords.length > 0 ? syiarRecords : DEFAULT_SYIAR_PROGRAMS;
 
-    return sourcePrograms.map((prog) => ({
-      id: prog.id || prog.slug,
-      badge: prog.badge,
-      judul: prog.judul,
-      ringkasan: prog.ringkasan,
-      posterUrl: prog.poster_url || "/kajian-rutin.jpg",
-      href: `/syiar/${prog.slug}`,
-      galeriFoto: prog.slug === "kajian-rutin" ? fotoKajian : undefined,
-    }));
+    return sourcePrograms.map((prog) => {
+      const programGaleri = Array.isArray(prog.galeri_foto)
+        ? prog.galeri_foto.filter((u): u is string => typeof u === "string" && u.trim().length > 0)
+        : [];
+      const combinedGaleri =
+        prog.slug === "kajian-rutin"
+          ? Array.from(new Set([...programGaleri, ...fotoKajian]))
+          : programGaleri;
+
+      return {
+        id: prog.id || prog.slug,
+        badge: prog.badge,
+        judul: prog.judul,
+        ringkasan: prog.ringkasan,
+        posterUrl: prog.poster_url || "/kajian-rutin.jpg",
+        href: `/syiar/${prog.slug}`,
+        galeriFoto: combinedGaleri,
+      };
+    });
   }, [kajianList, syiarRecords]);
 
   const handleKajianPhotoError = (key: string, totalCandidates: number) => {
@@ -317,7 +327,6 @@ export default function PublicPortal() {
           `}</style>
 
           <div className="ticker-wrap font-medium">
-            {/* Blok Teks Pertama */}
             <div className="flex items-center shrink-0">
               <span>📢 {profil.running_text}</span>
               <span className="mx-8">&bull;</span>
@@ -326,7 +335,6 @@ export default function PublicPortal() {
               <span>🕌 Selamat Datang di Portal Resmi Masjid Digital Baitul Mu&apos;minin</span>
               <span className="mx-8">&bull;</span>
             </div>
-            {/* Blok Teks Kedua (Duplikat persis untuk sambungan mulus) */}
             <div className="flex items-center shrink-0" aria-hidden="true">
               <span>📢 {profil.running_text}</span>
               <span className="mx-8">&bull;</span>
@@ -392,7 +400,6 @@ export default function PublicPortal() {
               </span>
             </div>
 
-            {/* Filter Cepat Mutasi */}
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -484,7 +491,6 @@ export default function PublicPortal() {
             <div id="qris" className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3">
               <h3 className="font-extrabold text-sm text-[#0b1c30]">💳 QRIS Donasi / Infak</h3>
 
-              {/* Blok Identitas Merchant QRIS */}
               <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 px-3.5 py-3 text-center space-y-1">
                 <p className="font-serif text-sm sm:text-base font-bold tracking-wide text-slate-900 uppercase">
                   MASJID BAITUL MUMININ
@@ -513,7 +519,6 @@ export default function PublicPortal() {
                 )}
               </div>
 
-              {/* Catatan Singkat Transparansi Rekap QRIS */}
               <p className="text-[11px] leading-relaxed text-slate-500 bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 text-left">
                 Pencatatan infak QRIS dilakukan berkala sesuai mutasi/rekap yang terverifikasi takmir
                 dengan label <span className="font-mono font-semibold text-emerald-800">[QRIS]</span>,
