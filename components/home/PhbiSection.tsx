@@ -6,7 +6,8 @@ import { buildPhotoCandidates } from "@/lib/syiar";
 import { DEFAULT_PHBI_AGENDAS, PhbiAgendaRecord } from "@/lib/phbi";
 
 export default function PhbiSection() {
-  const [agenda, setAgenda] = useState<PhbiAgendaRecord>(DEFAULT_PHBI_AGENDAS[0]);
+  const [agendas, setAgendas] = useState<PhbiAgendaRecord[]>(DEFAULT_PHBI_AGENDAS);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [posterFallbackIdx, setPosterFallbackIdx] = useState(0);
 
   useEffect(() => {
@@ -14,12 +15,16 @@ export default function PhbiSection() {
       .then((res) => res.json())
       .then((data) => {
         if (data?.ok && Array.isArray(data.items) && data.items.length > 0) {
-          setAgenda(data.items[0]);
+          setAgendas(data.items);
+          setActiveIndex(0);
           setPosterFallbackIdx(0);
         }
       })
       .catch(() => {});
   }, []);
+
+  const safeIndex = activeIndex < agendas.length ? activeIndex : 0;
+  const agenda = agendas[safeIndex] || DEFAULT_PHBI_AGENDAS[0];
 
   const posterRaw = agenda.poster_url || "/phbi_isra.jpg";
   const posterCandidates = buildPhotoCandidates(posterRaw);
@@ -37,7 +42,7 @@ export default function PhbiSection() {
     <section id="phbi" className="py-12 md:py-16 bg-slate-50/80">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header Section */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-8">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
           <div className="flex items-center gap-3">
             <span className="w-1.5 h-8 rounded-full bg-emerald-600" />
             <div>
@@ -57,6 +62,45 @@ export default function PhbiSection() {
             </span>
           )}
         </div>
+
+        {/* Navigasi Pill Ringkas jika terdapat lebih dari 1 Agenda PHBI yang Tayang */}
+        {agendas.length > 1 && (
+          <div className="flex flex-wrap items-center gap-2 mb-6">
+            <span className="text-xs font-semibold text-slate-500 mr-1">
+              Agenda PHBI:
+            </span>
+            {agendas.map((item, idx) => {
+              const isActive = idx === safeIndex;
+              const pillTitle = item.tag_peringatan || item.judul;
+              return (
+                <button
+                  key={item.id || item.slug || idx}
+                  type="button"
+                  onClick={() => {
+                    setActiveIndex(idx);
+                    setPosterFallbackIdx(0);
+                  }}
+                  className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition border ${
+                    isActive
+                      ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                      : "bg-white text-slate-700 border-slate-200 hover:bg-emerald-50 hover:border-emerald-200 hover:text-emerald-800"
+                  }`}
+                >
+                  <span>{pillTitle}</span>
+                  {item.badge_tanggal && (
+                    <span
+                      className={`text-[11px] font-normal ${
+                        isActive ? "text-emerald-100" : "text-slate-400"
+                      }`}
+                    >
+                      • {item.badge_tanggal}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* Konten Utama: Poster Vertikal Utuh + Kartu Informasi */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
