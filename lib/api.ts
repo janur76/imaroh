@@ -16,6 +16,7 @@ export interface FetchImarohOptions {
   ttlMs?: number;
   forceRefresh?: boolean;
   allowStale?: boolean;
+  timeoutMs?: number;
   onBackgroundUpdate?: (freshData: ImarohApiResponse) => void;
 }
 
@@ -24,7 +25,8 @@ interface CacheEntry {
   data: ImarohApiResponse;
 }
 
-const DEFAULT_TTL_MS = 45_000; // 45 detik
+const DEFAULT_TTL_MS = 60_000; // 60 detik
+const DEFAULT_TIMEOUT_MS = 8_000; // 8 detik
 const MEMORY_CACHE = new Map<string, CacheEntry>();
 const IN_FLIGHT_REQUESTS = new Map<string, Promise<ImarohApiResponse>>();
 
@@ -119,13 +121,22 @@ export function clearImarohCache(action?: string): void {
   }
 }
 
-async function requestFreshImarohData(safeAction: string): Promise<ImarohApiResponse> {
+async function requestFreshImarohData(
+  safeAction: string,
+  timeoutMs = DEFAULT_TIMEOUT_MS
+): Promise<ImarohApiResponse> {
   const existingInFlight = IN_FLIGHT_REQUESTS.get(safeAction);
   if (existingInFlight) {
     return existingInFlight;
   }
 
   const promise = (async (): Promise<ImarohApiResponse> => {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer =
+      controller && timeoutMs > 0
+        ? setTimeout(() => controller.abort(), timeoutMs)
+        : null;
+
     try {
       const encodedAction = encodeURIComponent(safeAction);
       const targetUrl = `${IMAROH_APPS_SCRIPT_URL}?action=${encodedAction}`;
@@ -133,6 +144,7 @@ async function requestFreshImarohData(safeAction: string): Promise<ImarohApiResp
       const res = await fetch(targetUrl, {
         method: "GET",
         cache: "no-store",
+        signal: controller?.signal,
       });
 
       if (!res.ok) {
@@ -157,6 +169,7 @@ async function requestFreshImarohData(safeAction: string): Promise<ImarohApiResp
         profil: [],
       };
     } finally {
+      if (timer) clearTimeout(timer);
       IN_FLIGHT_REQUESTS.delete(safeAction);
     }
   })();
@@ -171,6 +184,9 @@ export async function fetchImarohData(
 ): Promise<ImarohApiResponse> {
   const safeAction = normalizeAction(action);
   const ttlMs = typeof options.ttlMs === "number" ? options.ttlMs : DEFAULT_TTL_MS;
+  const timeoutMs = typeof options.timeoutMs === "number" ? options.timeoutMs : DEFAULT_TIMEOUT_MS;
+  const shouldAllowStale =
+    options.allowStale !== undefined ? options.allowStale : Boolean(options.onBackgroundUpdate);
   const cached = readCachedEntry(safeAction);
   const isFresh = Boolean(cached && Date.now() - cached.timestamp < ttlMs);
 
@@ -178,8 +194,8 @@ export async function fetchImarohData(
     return cached.data;
   }
 
-  if (!options.forceRefresh && options.allowStale && cached) {
-    requestFreshImarohData(safeAction)
+  if (!options.forceRefresh && shouldAllowStale && cached) {
+    requestFreshImarohData(safeAction, timeoutMs)
       .then((fresh) => {
         if (options.onBackgroundUpdate && fresh.status !== "error") {
           options.onBackgroundUpdate(fresh);
@@ -191,5 +207,5 @@ export async function fetchImarohData(
     return cached.data;
   }
 
-  return requestFreshImarohData(safeAction);
+  return requestFreshImarohData(safeAction, timeoutMs);
 }
