@@ -90,6 +90,70 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, message: "Agenda PHBI berhasil dihapus." });
     }
 
+    if (action === "setPriority") {
+      const id = String(body.id || "").trim();
+      if (!id) {
+        return NextResponse.json({ ok: false, error: "ID agenda PHBI wajib diisi." }, { status: 400 });
+      }
+
+      const { data: allRows, error: fetchErr } = await supabase
+        .from("phbi_agenda")
+        .select("id, urutan, tampil_publik, created_at")
+        .order("urutan", { ascending: true })
+        .order("created_at", { ascending: true });
+
+      if (fetchErr) {
+        return NextResponse.json({ ok: false, error: fetchErr.message }, { status: 400 });
+      }
+
+      const target = (allRows || []).find((r) => String(r.id) === id);
+      if (!target) {
+        return NextResponse.json({ ok: false, error: "Agenda PHBI tidak ditemukan." }, { status: 404 });
+      }
+
+      const nowIso = new Date().toISOString();
+
+      // Jadikan target sebagai urutan #1 dan pastikan tayang publik
+      const { error: updateTargetErr } = await supabase
+        .from("phbi_agenda")
+        .update({
+          urutan: 1,
+          tampil_publik: true,
+          updated_by: session.email,
+          updated_at: nowIso,
+        })
+        .eq("id", id);
+
+      if (updateTargetErr) {
+        return NextResponse.json({ ok: false, error: updateTargetErr.message }, { status: 400 });
+      }
+
+      // Rapikan urutan item lain yang berstatus tayang publik agar mulai dari #2
+      const others = (allRows || []).filter((r) => String(r.id) !== id && r.tampil_publik !== false);
+      for (let i = 0; i < others.length; i++) {
+        const nextOrder = i + 2;
+        if (Number(others[i].urutan) !== nextOrder) {
+          const { error: shiftErr } = await supabase
+            .from("phbi_agenda")
+            .update({
+              urutan: nextOrder,
+              updated_by: session.email,
+              updated_at: nowIso,
+            })
+            .eq("id", others[i].id);
+
+          if (shiftErr) {
+            return NextResponse.json({ ok: false, error: shiftErr.message }, { status: 400 });
+          }
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        message: "Agenda berhasil ditetapkan sebagai prioritas utama (#1).",
+      });
+    }
+
     const judul = String(body.judul || "").trim();
     if (!judul) {
       return NextResponse.json({ ok: false, error: "Judul agenda PHBI wajib diisi." }, { status: 400 });
