@@ -5,6 +5,8 @@ import { createClient } from "@supabase/supabase-js";
 import {
   buildPhotoCandidates,
   DEFAULT_SYIAR_PROGRAMS,
+  resolveOgPosterUrl,
+  SYIAR_SITE_URL,
   SyiarProgramRecord,
 } from "@/lib/syiar";
 import SyiarShareActions from "@/components/SyiarShareActions";
@@ -42,8 +44,6 @@ interface SyiarDetailData {
   paketList: PaketQurbanItem[];
   kontakWa: KontakWaItem[];
 }
-
-const SITE_BASE_URL = "https://imaroh.kalibu.id";
 
 function toDetailData(record: SyiarProgramRecord): SyiarDetailData {
   return {
@@ -89,18 +89,6 @@ async function getSyiarDetail(slug: string): Promise<SyiarDetailData | null> {
   return fallbackRecord ? toDetailData(fallbackRecord) : null;
 }
 
-function resolveOpenGraphImageUrl(posterUrl: string, slug: string): string {
-  const candidates = buildPhotoCandidates(posterUrl);
-  const chosen = candidates[0] || posterUrl || "/kajian-rutin.jpg";
-  if (/^https?:\/\//i.test(chosen)) {
-    return chosen;
-  }
-  const normalizedPath = chosen.startsWith("/") ? chosen : `/${chosen}`;
-  const fallbackSlugPath =
-    slug.includes("qurban") ? "/tabungan-qurban.jpg" : "/kajian-rutin.jpg";
-  return `${SITE_BASE_URL}${normalizedPath || fallbackSlugPath}`;
-}
-
 export async function generateMetadata({
   params,
 }: {
@@ -117,8 +105,8 @@ export async function generateMetadata({
     };
   }
 
-  const pageUrl = `${SITE_BASE_URL}/syiar/${data.slug}`;
-  const ogImageUrl = resolveOpenGraphImageUrl(data.posterUrl, data.slug);
+  const pageUrl = `${SYIAR_SITE_URL}/syiar/${data.slug}`;
+  const ogImageUrl = resolveOgPosterUrl(data.posterUrl, data.slug, data.judul);
   const cleanDescription =
     (data.subjudul || data.deskripsi || "Informasi resmi Takmir Masjid Baitul Mu'minin.")
       .replace(/\s+/g, " ")
