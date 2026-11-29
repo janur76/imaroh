@@ -13,6 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://imaroh.kalibu.id"),
   title: {
     default: "Imaroh — Portal Resmi Masjid Baitul Mu'minin",
     template: "%s | Imaroh — Masjid Baitul Mu'minin",
@@ -20,6 +21,27 @@ export const metadata: Metadata = {
   description:
     "Portal transparansi kas masjid, jadwal kajian, kabar kegiatan, dan informasi resmi Masjid Baitul Mu'minin.",
   applicationName: "Imaroh",
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    siteName: "Masjid Baitul Mu'minin",
+    title: "Imaroh — Portal Resmi Masjid Baitul Mu'minin",
+    description:
+      "Portal transparansi kas masjid, jadwal kajian, kabar kegiatan, dan informasi resmi Masjid Baitul Mu'minin.",
+    images: [
+      {
+        url: "/kajian-rutin.jpg",
+        alt: "Masjid Baitul Mu'minin — Citra Mandiri Regency",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Imaroh — Portal Resmi Masjid Baitul Mu'minin",
+    description:
+      "Portal transparansi kas masjid, jadwal kajian, kabar kegiatan, dan informasi resmi Masjid Baitul Mu'minin.",
+    images: ["/kajian-rutin.jpg"],
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
