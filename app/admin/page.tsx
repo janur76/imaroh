@@ -149,7 +149,7 @@ export default function AdminDashboard() {
   const [transaksiList, setTransaksiList] = useState<Transaction[]>([]);
   const [profil, setProfil] = useState<ProfilInfo>({
     nama_masjid: "Masjid Baitul Mu'minin",
-    alamat: "Perum Citra Mandiri Regency, Sidoarjo",
+    alamat: "Perumahan Citra Mandiri Regency, Urangagung, Kec. Sidoarjo, Kab. Sidoarjo, 61234",
     logo_url: "/logo_mbm.png",
   });
   const [printMeta, setPrintMeta] = useState<PrintMeta>({
@@ -193,7 +193,10 @@ export default function AdminDashboard() {
         if (rawProfil && typeof rawProfil === "object") {
           setProfil({
             nama_masjid: String(rawProfil.nama_masjid || "Masjid Baitul Mu'minin").trim(),
-            alamat: String(rawProfil.alamat || "Perum Citra Mandiri Regency, Sidoarjo").trim(),
+            alamat: String(
+              rawProfil.alamat ||
+                "Perumahan Citra Mandiri Regency, Urangagung, Kec. Sidoarjo, Kab. Sidoarjo, 61234"
+            ).trim(),
             logo_url: String(rawProfil.logo_url || "/logo_mbm.png").trim() || "/logo_mbm.png",
           });
         }
@@ -522,11 +525,6 @@ export default function AdminDashboard() {
     return matchBulan && matchJenis;
   });
 
-  const totalNominalFilter = filteredTransaksi.reduce(
-    (acc, item) => acc + Number(item.nominal || 0),
-    0
-  );
-
   const totalMasukFilter = filteredTransaksi.reduce((acc, item) => {
     const j = String(item.jenis || "").toLowerCase();
     return j.includes("masuk") ? acc + Number(item.nominal || 0) : acc;
@@ -536,6 +534,8 @@ export default function AdminDashboard() {
     const j = String(item.jenis || "").toLowerCase();
     return j.includes("keluar") ? acc + Number(item.nominal || 0) : acc;
   }, 0);
+
+  const saldoFilter = totalMasukFilter - totalKeluarFilter;
 
   const daftarBulanUnik = Array.from(
     new Set(
@@ -568,7 +568,9 @@ export default function AdminDashboard() {
   };
 
   const namaMasjidJudul = (profil.nama_masjid || "MASJID BAITUL MU'MININ").toUpperCase();
-  const alamatMasjid = profil.alamat || "Perum Citra Mandiri Regency, Sidoarjo";
+  const alamatMasjid =
+    profil.alamat ||
+    "Perumahan Citra Mandiri Regency, Urangagung, Kec. Sidoarjo, Kab. Sidoarjo, 61234";
   const logoMasjid = profil.logo_url || "/logo_mbm.png";
 
   const activeEditNotaUrl = editNotaPreview
@@ -578,8 +580,22 @@ export default function AdminDashboard() {
     : "";
 
   return (
-    <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8 print:bg-white print:p-0">
-      <div className="max-w-7xl mx-auto space-y-6 print:max-w-full print:space-y-3">
+    <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8 print:bg-white print:p-0 print:text-slate-900">
+      <style jsx global>{`
+        @media print {
+          @page {
+            size: A4 portrait;
+            margin: 12mm;
+          }
+          body {
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+            background: #ffffff !important;
+          }
+        }
+      `}</style>
+
+      <div className="max-w-7xl mx-auto space-y-6 print:max-w-full print:space-y-4">
         {/* Top Bar Admin */}
         <div className="print:hidden bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
@@ -845,25 +861,33 @@ export default function AdminDashboard() {
 
         {/* Tabel Riwayat Mutasi Kas */}
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 print:p-0 print:border-0 print:shadow-none print:bg-white">
-          {/* Kop Cetak A4 (Logo Kiri Atas + Judul + Alamat + Periode/Kategori) */}
-          <div className="hidden print:block space-y-2 mb-3">
+          {/* Kop Cetak A4 (Logo Proporsional + Jarak Lega + Judul & Alamat Seimbang) */}
+          <div className="hidden print:block space-y-2.5 mb-3">
             <div className="flex items-center justify-between text-[10px] text-slate-500">
               <span>{printMeta.stamp}</span>
               <span className="font-mono">{printMeta.code}</span>
             </div>
 
-            <div className="flex items-center gap-3 pb-2.5 border-b border-slate-300">
-              <img
-                src={logoMasjid}
-                alt="Logo Masjid"
-                className="w-11 h-11 object-contain shrink-0"
-              />
-              <div className="flex-1 text-center pr-8">
-                <h1 className="text-base font-black tracking-tight text-slate-900 uppercase">
-                  LAPORAN KEUANGAN KAS {namaMasjidJudul}
-                </h1>
-                <p className="text-xs text-slate-600 mt-0.5">{alamatMasjid}</p>
+            <div className="grid grid-cols-[72px_1fr_72px] items-center gap-4 pb-3 border-b border-slate-300">
+              <div className="flex items-center justify-start">
+                <img
+                  src={logoMasjid}
+                  alt="Logo Masjid"
+                  className="w-16 h-16 object-contain shrink-0"
+                />
               </div>
+
+              <div className="text-center px-2">
+                <p className="text-[11px] font-bold tracking-wider text-emerald-800 uppercase">
+                  LAPORAN KEUANGAN KAS
+                </p>
+                <h1 className="text-base font-black tracking-tight text-slate-900 uppercase mt-0.5">
+                  {namaMasjidJudul}
+                </h1>
+                <p className="text-[11px] text-slate-600 leading-snug mt-1">{alamatMasjid}</p>
+              </div>
+
+              <div aria-hidden="true" className="w-[72px]" />
             </div>
 
             <div className="py-1.5 text-center text-xs text-slate-700 border-b-2 border-slate-800">
@@ -919,39 +943,46 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          <div className="flex flex-wrap justify-between items-start gap-2 px-4 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs print:bg-white">
-            <span className="text-slate-600 font-medium">
-              Menampilkan <strong className="text-slate-900">{filteredTransaksi.length}</strong> transaksi
-            </span>
-            <div className="text-right space-y-1">
-              <div className="text-slate-600 font-medium">
-                Total Nominal Filter:{" "}
-                <strong className="text-[#047857]">
-                  Rp {totalNominalFilter.toLocaleString("id-ID")}
-                </strong>
-              </div>
-              {filterJenis === "semua" && (
-                <div className="flex flex-wrap justify-end gap-x-4 gap-y-0.5 text-[11px] text-slate-600">
-                  <span>
-                    Total Masuk:{" "}
-                    <strong className="text-[#047857]">
-                      Rp {totalMasukFilter.toLocaleString("id-ID")}
-                    </strong>
-                  </span>
-                  <span>
-                    Total Keluar:{" "}
-                    <strong className="text-rose-600">
-                      Rp {totalKeluarFilter.toLocaleString("id-ID")}
-                    </strong>
-                  </span>
-                </div>
-              )}
+          {/* Ringkasan Kas (Menampilkan Kas Masuk, Kas Keluar, dan Saldo Bersih) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs print:bg-slate-50/70 print:border-slate-300">
+            <div className="flex sm:flex-col justify-between sm:justify-center">
+              <span className="text-slate-500 text-[11px] font-medium">Jumlah Transaksi</span>
+              <strong className="text-slate-900 text-sm font-bold mt-0.5">
+                {filteredTransaksi.length} Transaksi
+              </strong>
+            </div>
+
+            <div className="flex sm:flex-col justify-between sm:justify-center">
+              <span className="text-slate-500 text-[11px] font-medium">Total Kas Masuk</span>
+              <strong className="text-[#047857] text-sm font-bold mt-0.5">
+                Rp {totalMasukFilter.toLocaleString("id-ID")}
+              </strong>
+            </div>
+
+            <div className="flex sm:flex-col justify-between sm:justify-center">
+              <span className="text-slate-500 text-[11px] font-medium">Total Kas Keluar</span>
+              <strong className="text-rose-600 text-sm font-bold mt-0.5">
+                Rp {totalKeluarFilter.toLocaleString("id-ID")}
+              </strong>
+            </div>
+
+            <div className="flex sm:flex-col justify-between sm:justify-center sm:border-l sm:border-slate-200 sm:pl-4">
+              <span className="text-slate-700 text-[11px] font-semibold">
+                Saldo {filterBulan === "semua" ? "Kas" : `(${filterBulan})`}
+              </span>
+              <strong
+                className={`text-sm font-extrabold mt-0.5 ${
+                  saldoFilter < 0 ? "text-rose-700" : "text-[#064e3b]"
+                }`}
+              >
+                Rp {saldoFilter.toLocaleString("id-ID")}
+              </strong>
             </div>
           </div>
 
           <div className="overflow-x-auto print:overflow-visible">
             <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200 print:bg-white">
+              <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200 print:bg-slate-100 print:text-slate-800">
                 <tr>
                   <th className="p-3">ID Transaksi</th>
                   <th className="p-3">Tanggal</th>
@@ -962,7 +993,7 @@ export default function AdminDashboard() {
                   <th className="print:hidden p-3 text-center">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 print:divide-slate-200">
                 {loadingData ? (
                   <tr>
                     <td colSpan={7} className="p-8 text-center text-slate-400">
@@ -984,10 +1015,10 @@ export default function AdminDashboard() {
                       <td className="p-3 font-medium text-slate-800">{item.keterangan || "-"}</td>
                       <td className="p-3 whitespace-nowrap">
                         <span
-                          className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${
+                          className={`px-2.5 py-1 rounded-full font-semibold text-[10px] print:px-0 print:py-0 print:bg-transparent ${
                             String(item.jenis).toLowerCase().includes("masuk")
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-rose-100 text-rose-800"
+                              ? "bg-emerald-100 text-emerald-800 print:text-emerald-800"
+                              : "bg-rose-100 text-rose-800 print:text-rose-700"
                           }`}
                         >
                           {item.jenis || "Masuk"}
@@ -995,19 +1026,24 @@ export default function AdminDashboard() {
                       </td>
                       <td className="p-3 whitespace-nowrap">
                         {item.bukti_url ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setViewingNota({
-                                url: String(item.bukti_url),
-                                title: String(item.keterangan || "Bukti Nota"),
-                                id: String(item.id_transaksi || "-"),
-                              })
-                            }
-                            className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[11px] font-semibold transition"
-                          >
-                            🧾 Lihat Nota
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setViewingNota({
+                                  url: String(item.bukti_url),
+                                  title: String(item.keterangan || "Bukti Nota"),
+                                  id: String(item.id_transaksi || "-"),
+                                })
+                              }
+                              className="print:hidden px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[11px] font-semibold transition"
+                            >
+                              🧾 Lihat Nota
+                            </button>
+                            <span className="hidden print:inline text-[11px] font-medium text-slate-700">
+                              Terlampir
+                            </span>
+                          </>
                         ) : (
                           <span className="text-[11px] text-slate-400">-</span>
                         )}
@@ -1042,6 +1078,29 @@ export default function AdminDashboard() {
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Blok Pengesahan Laporan saat Cetak / PDF */}
+          <div className="hidden print:grid grid-cols-2 gap-12 pt-8 mt-6 border-t border-slate-200 text-xs text-slate-700">
+            <div className="text-center space-y-14">
+              <div>
+                <p className="font-semibold text-slate-800">Bendahara Kas</p>
+                <p className="text-[10px] text-slate-500">{namaMasjidJudul}</p>
+              </div>
+              <div className="border-t border-slate-400 w-44 mx-auto pt-1 text-[11px] text-slate-600">
+                ( ................................. )
+              </div>
+            </div>
+
+            <div className="text-center space-y-14">
+              <div>
+                <p className="font-semibold text-slate-800">Ketua Takmir / DKM</p>
+                <p className="text-[10px] text-slate-500">{namaMasjidJudul}</p>
+              </div>
+              <div className="border-t border-slate-400 w-44 mx-auto pt-1 text-[11px] text-slate-600">
+                ( ................................. )
+              </div>
+            </div>
           </div>
         </div>
       </div>
