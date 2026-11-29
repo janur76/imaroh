@@ -10,6 +10,7 @@ export default function AdminPhbiPage() {
   const [items, setItems] = useState<PhbiAgendaRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [prioritizingId, setPrioritizingId] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [slug, setSlug] = useState("");
@@ -97,6 +98,31 @@ export default function AdminPhbiPage() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  const handleSetPriorityOne = async (item: PhbiAgendaRecord) => {
+    if (!item.id) return;
+    setPrioritizingId(item.id);
+    try {
+      const res = await fetch("/api/phbi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "setPriority", id: item.id }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || "Gagal menetapkan prioritas #1.");
+      }
+      if (editingId === item.id) {
+        setUrutan(1);
+        setTampilPublik(true);
+      }
+      await loadPhbi();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menetapkan prioritas #1.");
+    } finally {
+      setPrioritizingId(null);
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
@@ -176,6 +202,9 @@ export default function AdminPhbiPage() {
   const activePosterPreview =
     posterFallbackIdx < posterCandidates.length ? posterCandidates[posterFallbackIdx] : "";
 
+  const tayangCount = items.filter((i) => i.tampil_publik !== false).length;
+  const sembunyiCount = items.length - tayangCount;
+
   return (
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8">
       <div className="max-w-5xl mx-auto space-y-6">
@@ -188,7 +217,7 @@ export default function AdminPhbiPage() {
               Kelola Agenda PHBI Masjid
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Atur poster PHBI (link Google Drive atau `/phbi_isra.jpg`), tanggal Hijriah/Masehi, waktu, lokasi, serta catatan transparansi kas PHBI.
+              Atur poster PHBI (link Google Drive atau `/phbi_isra.jpg`), tanggal Hijriah/Masehi, waktu, lokasi, prioritas tayang, serta catatan transparansi kas PHBI.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -216,7 +245,7 @@ export default function AdminPhbiPage() {
                 {editingId ? `Edit Agenda PHBI (${slug})` : "Tambah Agenda PHBI Baru"}
               </h2>
               <p className="text-xs text-slate-500">
-                Kontainer khusus Agenda PHBI Terdekat di halaman beranda.
+                Kontainer khusus Agenda PHBI Terdekat di halaman beranda. Gunakan status Sembunyi untuk agenda yang sudah terlewat.
               </p>
             </div>
             {editingId && (
@@ -464,19 +493,21 @@ export default function AdminPhbiPage() {
         </div>
 
         <div className="bg-white p-6 md:p-7 rounded-2xl shadow-sm border border-slate-200 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-[#0b1c30]">
                 Daftar Agenda PHBI ({items.length})
               </h2>
               <p className="text-xs text-slate-500">
-                Agenda yang tampil di kontainer Agenda PHBI Terdekat pada halaman publik.
+                Tayang: <strong className="text-emerald-700">{tayangCount}</strong> &bull; Disembunyikan:{" "}
+                <strong className="text-slate-700">{sembunyiCount}</strong>. Klik{" "}
+                <strong>Jadikan #1</strong> untuk menaikkan agenda ke prioritas terdepan.
               </p>
             </div>
             <button
               type="button"
               onClick={loadPhbi}
-              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
+              className="self-start sm:self-auto px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700"
             >
               Refresh Data
             </button>
@@ -490,53 +521,76 @@ export default function AdminPhbiPage() {
             </p>
           ) : (
             <div className="divide-y divide-slate-100">
-              {items.map((item) => (
-                <div
-                  key={item.id || item.slug}
-                  className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                      {item.badge_tanggal && (
-                        <span className="font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">
-                          {item.badge_tanggal}
-                        </span>
-                      )}
-                      <span className="font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
-                        {item.label_kas || "[PHBI]"}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
-                          item.tampil_publik
-                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
-                            : "bg-slate-100 text-slate-500"
-                        }`}
-                      >
-                        {item.tampil_publik ? "Tayang Publik" : "Disembunyikan"}
-                      </span>
-                    </div>
-                    <h3 className="text-sm sm:text-base font-bold text-slate-900">{item.judul}</h3>
-                    <p className="text-xs text-slate-500 line-clamp-2">{item.deskripsi}</p>
-                  </div>
+              {items.map((item, idx) => {
+                const isTayang = item.tampil_publik !== false;
+                const isTopTayang = isTayang && idx === 0;
+                const isBusy = prioritizingId === item.id;
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleStartEdit(item)}
-                      className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDelete(item)}
-                      className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition"
-                    >
-                      Hapus
-                    </button>
+                return (
+                  <div
+                    key={item.id || item.slug}
+                    className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                        <span className="font-mono font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-md">
+                          Urutan #{item.urutan || idx + 1}
+                        </span>
+                        {item.badge_tanggal && (
+                          <span className="font-bold text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+                            {item.badge_tanggal}
+                          </span>
+                        )}
+                        <span className="font-mono text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
+                          {item.label_kas || "[PHBI]"}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                            isTayang
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          {isTayang ? "Tayang Publik" : "Disembunyikan"}
+                        </span>
+                      </div>
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900">{item.judul}</h3>
+                      <p className="text-xs text-slate-500 line-clamp-2">{item.deskripsi}</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {isTayang && (
+                        <button
+                          type="button"
+                          disabled={isTopTayang || isBusy}
+                          onClick={() => handleSetPriorityOne(item)}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold transition border ${
+                            isTopTayang
+                              ? "bg-emerald-600 text-white border-emerald-600 cursor-default"
+                              : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200 disabled:opacity-50"
+                          }`}
+                        >
+                          {isBusy ? "Menyimpan..." : isTopTayang ? "★ Prioritas #1" : "Jadikan #1"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(item)}
+                        className="px-3.5 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item)}
+                        className="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition"
+                      >
+                        Hapus
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
