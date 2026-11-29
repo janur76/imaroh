@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { fetchImarohData } from "@/lib/api";
+import { fetchImarohData, ImarohApiResponse } from "@/lib/api";
 import SyiarMasjidSection, { SyiarItem } from "@/components/SyiarMasjidSection";
 import PhbiSection from "@/components/home/PhbiSection";
 import BaitulMumininNewsSection from "@/components/BaitulMumininNewsSection";
@@ -116,14 +116,41 @@ function getDeskripsiKajian(item: KajianRecord, namaMasjid: string): string {
   return `Sesi kajian "${tema}" bersama ${pemateri} di ${tempat} yang membahas materi utama kajian serta hikmah penerapannya bagi jamaah.`;
 }
 
+function readInitialCachedAllData(): ImarohApiResponse | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem("imaroh_cache_v1_all");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data?: ImarohApiResponse };
+    if (parsed?.data && parsed.data.status !== "error") {
+      return parsed.data;
+    }
+  } catch {
+    // Abaikan error akses sessionStorage
+  }
+  return null;
+}
+
 export default function PublicPortal() {
   const router = useRouter();
-  const [profil, setProfil] = useState<any>({});
-  const [kasList, setKasList] = useState<any[]>([]);
-  const [inventarisList, setInventarisList] = useState<any[]>([]);
-  const [kajianList, setKajianList] = useState<KajianRecord[]>([]);
+  const initialCached = useMemo(() => readInitialCachedAllData(), []);
+
+  const [profil, setProfil] = useState<any>(() =>
+    Array.isArray(initialCached?.profil) && initialCached.profil.length > 0
+      ? initialCached.profil[0]
+      : {}
+  );
+  const [kasList, setKasList] = useState<any[]>(() =>
+    Array.isArray(initialCached?.kas) ? [...initialCached.kas].reverse() : []
+  );
+  const [inventarisList, setInventarisList] = useState<any[]>(() =>
+    Array.isArray(initialCached?.inventaris) ? initialCached.inventaris : []
+  );
+  const [kajianList, setKajianList] = useState<KajianRecord[]>(() =>
+    Array.isArray(initialCached?.kajian) ? initialCached.kajian : []
+  );
   const [syiarRecords, setSyiarRecords] = useState<SyiarProgramRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState<boolean>(() => !initialCached);
   const [filterMutasi, setFilterMutasi] = useState<FilterMutasi>("semua");
 
   // Modal Detail Agenda Kajian & Lightbox Foto
@@ -131,34 +158,42 @@ export default function PublicPortal() {
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; judul: string } | null>(null);
   const [photoFallbackIdx, setPhotoFallbackIdx] = useState<Record<string, number>>({});
 
-  const loadPublicData = async () => {
+  const applyPayloadToState = useCallback((data?: ImarohApiResponse | null) => {
+    if (!data || data.status === "error") return;
+    if (Array.isArray(data.profil) && data.profil.length > 0) {
+      setProfil(data.profil[0]);
+    }
+    if (Array.isArray(data.kas)) {
+      // Tampilkan data terbaru lebih dulu tanpa mengubah ID dari database.
+      setKasList([...data.kas].reverse());
+    }
+    if (Array.isArray(data.inventaris)) {
+      setInventarisList(data.inventaris);
+    }
+    if (Array.isArray(data.kajian)) {
+      setKajianList(data.kajian);
+    }
+  }, []);
+
+  const loadPublicData = useCallback(async () => {
     try {
-      const data = await fetchImarohData("all");
-      if (data) {
-        if (data.profil && data.profil.length > 0) {
-          setProfil(data.profil[0]);
-        }
-        if (data.kas) {
-          // Tampilkan data terbaru lebih dulu tanpa mengubah ID dari database.
-          setKasList([...data.kas].reverse());
-        }
-        if (data.inventaris) {
-          setInventarisList(data.inventaris);
-        }
-        if (data.kajian) {
-          setKajianList(data.kajian);
-        }
-      }
+      const data = await fetchImarohData("all", {
+        allowStale: true,
+        onBackgroundUpdate: (fresh) => {
+          applyPayloadToState(fresh);
+        },
+      });
+      applyPayloadToState(data);
     } catch (error) {
       console.error("Gagal memuat data portal:", error);
     } finally {
       setLoading(false);
     }
-  };
+  }, [applyPayloadToState]);
 
   useEffect(() => {
     loadPublicData();
-    fetch("/api/syiar", { cache: "no-store" })
+    fetch("/api/syiar")
       .then((res) => res.json())
       .then((data) => {
         if (data?.ok && Array.isArray(data.items) && data.items.length > 0) {
@@ -166,28 +201,36 @@ export default function PublicPortal() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [loadPublicData]);
 
-  let totalMasuk = 0;
-  let totalKeluar = 0;
-  kasList.forEach((item) => {
-    const nom = Number(item.nominal || 0);
-    const jns = String(item.jenis || "").toLowerCase();
-    if (jns.includes("masuk")) totalMasuk += nom;
-    if (jns.includes("keluar")) totalKeluar += nom;
-  });
-  const saldoBersih = totalMasuk - totalKeluar;
+  const { totalMasuk, totalKeluar, saldoBersih } = useMemo(() => {
+    let masuk = 0;
+    let keluar = 0;
+    kasList.forEach((item) => {
+      const nom = Number(item.nominal || 0);
+      const jns = String(item.jenis || "").toLowerCase();
+      if (jns.includes("masuk")) masuk += nom;
+      if (jns.includes("keluar")) keluar += nom;
+    });
+    return {
+      totalMasuk: masuk,
+      totalKeluar: keluar,
+      saldoBersih: masuk - keluar,
+    };
+  }, [kasList]);
 
-  const filteredKasList = kasList.filter((item) => {
-    const jns = String(item.jenis || "").toLowerCase();
-    const ket = String(item.keterangan || "").toLowerCase();
+  const filteredKasList = useMemo(() => {
+    return kasList.filter((item) => {
+      const jns = String(item.jenis || "").toLowerCase();
+      const ket = String(item.keterangan || "").toLowerCase();
 
-    if (filterMutasi === "masuk") return jns.includes("masuk");
-    if (filterMutasi === "keluar") return jns.includes("keluar");
-    if (filterMutasi === "qris") return ket.includes("[qris]") || ket.includes("qris");
-    if (filterMutasi === "phbi") return ket.includes("[phbi") || ket.includes("phbi");
-    return true;
-  });
+      if (filterMutasi === "masuk") return jns.includes("masuk");
+      if (filterMutasi === "keluar") return jns.includes("keluar");
+      if (filterMutasi === "qris") return ket.includes("[qris]") || ket.includes("qris");
+      if (filterMutasi === "phbi") return ket.includes("[phbi") || ket.includes("phbi");
+      return true;
+    });
+  }, [kasList, filterMutasi]);
 
   const {
     nama: namaMasjidHeader,
@@ -353,7 +396,9 @@ export default function PublicPortal() {
                 Saldo Kas Bersih Saat Ini
               </span>
               <h3 className="text-3xl md:text-4xl font-black mt-2 text-white">
-                {loading ? "Memuat..." : `Rp ${saldoBersih.toLocaleString("id-ID")}`}
+                {loading && kasList.length === 0
+                  ? "Memuat..."
+                  : `Rp ${saldoBersih.toLocaleString("id-ID")}`}
               </h3>
               <div className="mt-3 pt-3 border-t border-white/10 flex justify-between gap-2 text-xs">
                 <span className="text-[#7dd3fc] font-semibold">
@@ -422,7 +467,7 @@ export default function PublicPortal() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {loading ? (
+                  {loading && kasList.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="p-8 text-center text-slate-400">
                         Memuat data mutasi kas...
@@ -521,7 +566,7 @@ export default function PublicPortal() {
               </div>
 
               <div className="space-y-3">
-                {loading ? (
+                {loading && kajianList.length === 0 ? (
                   <p className="text-xs text-slate-400 text-center py-4">Memuat jadwal kajian...</p>
                 ) : kajianList.length > 0 ? (
                   kajianList.slice(0, 4).map((kajian, idx) => {
