@@ -16,6 +16,154 @@ const ALLOWED_ACTIONS = new Set([
   "updateProfil",
 ]);
 
+const ALLOWED_GET_ACTIONS = new Set(["all", "profil", "kas", "inventaris", "kajian"]);
+
+interface ServerCacheEntry {
+  expiresAt: number;
+  staleUntil: number;
+  payload: Record<string, unknown>;
+}
+
+const SERVER_GET_CACHE = new Map<string, ServerCacheEntry>();
+const IN_FLIGHT_GET = new Map<string, Promise<Record<string, unknown>>>();
+const SERVER_CACHE_TTL_MS = 30_000; // 30 detik fresh
+const SERVER_STALE_WINDOW_MS = 90_000; // 90 detik toleransi stale saat revalidasi
+
+function resolveScriptUrl(): string {
+  return (
+    process.env.APPS_SCRIPT_URL ||
+    process.env.IMAROH_APPS_SCRIPT_URL ||
+    IMAROH_APPS_SCRIPT_URL ||
+    ""
+  );
+}
+
+async function fetchFromAppsScriptGet(action: string): Promise<Record<string, unknown>> {
+  const existing = IN_FLIGHT_GET.get(action);
+  if (existing) return existing;
+
+  const task = (async (): Promise<Record<string, unknown>> => {
+    try {
+      const scriptUrl = resolveScriptUrl();
+      if (!scriptUrl) {
+        return {
+          status: "error",
+          message: "APPS_SCRIPT_URL belum dikonfigurasi.",
+          kas: [],
+          inventaris: [],
+          kajian: [],
+          profil: [],
+        };
+      }
+
+      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const timer = controller ? setTimeout(() => controller.abort(), 8_000) : null;
+
+      try {
+        const url = `${scriptUrl}?action=${encodeURIComponent(action)}`;
+        const res = await fetch(url, {
+          method: "GET",
+          redirect: "follow",
+          cache: "no-store",
+          signal: controller?.signal,
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const data = (await res.json()) as Record<string, unknown>;
+        return {
+          ...data,
+          kas: Array.isArray(data?.kas) ? data.kas : [],
+          inventaris: Array.isArray(data?.inventaris) ? data.inventaris : [],
+          kajian: Array.isArray(data?.kajian) ? data.kajian : [],
+          profil: Array.isArray(data?.profil) ? data.profil : [],
+        };
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    } catch {
+      return {
+        status: "error",
+        message: "Gagal memuat data dari Google Sheets.",
+        kas: [],
+        inventaris: [],
+        kajian: [],
+        profil: [],
+      };
+    } finally {
+      IN_FLIGHT_GET.delete(action);
+    }
+  })();
+
+  IN_FLIGHT_GET.set(action, task);
+  return task;
+}
+
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const rawAction = String(searchParams.get("action") || "all").trim().toLowerCase();
+  const action = ALLOWED_GET_ACTIONS.has(rawAction) ? rawAction : "all";
+
+  const now = Date.now();
+  const cached = SERVER_GET_CACHE.get(action);
+
+  if (cached && now < cached.expiresAt) {
+    return NextResponse.json(cached.payload, {
+      status: 200,
+      headers: {
+        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=90",
+        "X-Imaroh-Cache": "HIT",
+      },
+    });
+  }
+
+  if (cached && now < cached.staleUntil) {
+    fetchFromAppsScriptGet(action)
+      .then((fresh) => {
+        if (fresh.status !== "error") {
+          const ts = Date.now();
+          SERVER_GET_CACHE.set(action, {
+            expiresAt: ts + SERVER_CACHE_TTL_MS,
+            staleUntil: ts + SERVER_CACHE_TTL_MS + SERVER_STALE_WINDOW_MS,
+            payload: fresh,
+          });
+        }
+      })
+      .catch(() => {});
+
+    return NextResponse.json(cached.payload, {
+      status: 200,
+      headers: {
+        "Cache-Control": "public, s-maxage=30, stale-while-revalidate=90",
+        "X-Imaroh-Cache": "STALE",
+      },
+    });
+  }
+
+  const fresh = await fetchFromAppsScriptGet(action);
+  if (fresh.status !== "error") {
+    const ts = Date.now();
+    SERVER_GET_CACHE.set(action, {
+      expiresAt: ts + SERVER_CACHE_TTL_MS,
+      staleUntil: ts + SERVER_CACHE_TTL_MS + SERVER_STALE_WINDOW_MS,
+      payload: fresh,
+    });
+  }
+
+  return NextResponse.json(fresh, {
+    status: fresh.status === "error" ? 502 : 200,
+    headers: {
+      "Cache-Control":
+        fresh.status === "error"
+          ? "no-store"
+          : "public, s-maxage=30, stale-while-revalidate=90",
+      "X-Imaroh-Cache": "MISS",
+    },
+  });
+}
+
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as Record<string, unknown>;
@@ -33,11 +181,7 @@ export async function POST(request: Request) {
     const session = verifySessionToken(rawSessionCookie);
     const sessionEmail = session?.email ? session.email.trim().toLowerCase() : "";
 
-    const scriptUrl =
-      process.env.APPS_SCRIPT_URL ||
-      process.env.IMAROH_APPS_SCRIPT_URL ||
-      IMAROH_APPS_SCRIPT_URL ||
-      "";
+    const scriptUrl = resolveScriptUrl();
 
     if (!scriptUrl) {
       return NextResponse.json(
@@ -107,6 +251,8 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+
+    SERVER_GET_CACHE.clear();
 
     return NextResponse.json({
       ok: true,
