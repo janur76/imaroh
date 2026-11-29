@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 import {
@@ -6,6 +7,7 @@ import {
   DEFAULT_SYIAR_PROGRAMS,
   SyiarProgramRecord,
 } from "@/lib/syiar";
+import SyiarShareActions from "@/components/SyiarShareActions";
 
 interface InfoUtamaItem {
   label: string;
@@ -40,6 +42,8 @@ interface SyiarDetailData {
   paketList: PaketQurbanItem[];
   kontakWa: KontakWaItem[];
 }
+
+const SITE_BASE_URL = "https://imaroh.kalibu.id";
 
 function toDetailData(record: SyiarProgramRecord): SyiarDetailData {
   return {
@@ -85,6 +89,70 @@ async function getSyiarDetail(slug: string): Promise<SyiarDetailData | null> {
   return fallbackRecord ? toDetailData(fallbackRecord) : null;
 }
 
+function resolveOpenGraphImageUrl(posterUrl: string, slug: string): string {
+  const candidates = buildPhotoCandidates(posterUrl);
+  const chosen = candidates[0] || posterUrl || "/kajian-rutin.jpg";
+  if (/^https?:\/\//i.test(chosen)) {
+    return chosen;
+  }
+  const normalizedPath = chosen.startsWith("/") ? chosen : `/${chosen}`;
+  const fallbackSlugPath =
+    slug.includes("qurban") ? "/tabungan-qurban.jpg" : "/kajian-rutin.jpg";
+  return `${SITE_BASE_URL}${normalizedPath || fallbackSlugPath}`;
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const data = await getSyiarDetail(slug);
+
+  if (!data) {
+    return {
+      title: "Program Syiar | Masjid Baitul Mu'minin",
+      description:
+        "Informasi dan agenda syiar resmi Masjid Baitul Mu'minin, Citra Mandiri Regency, Sidoarjo.",
+    };
+  }
+
+  const pageUrl = `${SITE_BASE_URL}/syiar/${data.slug}`;
+  const ogImageUrl = resolveOpenGraphImageUrl(data.posterUrl, data.slug);
+  const cleanDescription =
+    (data.subjudul || data.deskripsi || "Informasi resmi Takmir Masjid Baitul Mu'minin.")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 180);
+
+  return {
+    title: `${data.judul} | Masjid Baitul Mu'minin`,
+    description: cleanDescription,
+    alternates: {
+      canonical: pageUrl,
+    },
+    openGraph: {
+      type: "article",
+      url: pageUrl,
+      siteName: "Masjid Baitul Mu'minin",
+      title: data.judul,
+      description: cleanDescription,
+      images: [
+        {
+          url: ogImageUrl,
+          alt: data.judul,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: data.judul,
+      description: cleanDescription,
+      images: [ogImageUrl],
+    },
+  };
+}
+
 async function SyiarDetailContent({
   params,
 }: {
@@ -119,6 +187,7 @@ async function SyiarDetailContent({
 
   const posterCandidates = buildPhotoCandidates(data.posterUrl);
   const posterSrc = posterCandidates[0] || data.posterUrl;
+  const sharePath = `/syiar/${data.slug}`;
 
   return (
     <main className="min-h-screen bg-gradient-to-b from-[#f0fdf4] via-[#f8f9ff] to-[#f0fdf4] text-[#0b1c30]">
@@ -139,7 +208,7 @@ async function SyiarDetailContent({
 
       <div className="max-w-6xl mx-auto px-4 md:px-8 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          <div className="lg:col-span-5 bg-white rounded-3xl p-3 sm:p-4 border border-slate-200 shadow-sm">
+          <div className="lg:col-span-5 bg-white rounded-3xl p-3 sm:p-4 border border-slate-200 shadow-sm space-y-3">
             <div className="rounded-2xl overflow-hidden bg-slate-100 border border-slate-200/70">
               <img
                 src={posterSrc}
@@ -147,7 +216,7 @@ async function SyiarDetailContent({
                 className="w-full h-auto object-contain"
               />
             </div>
-            <p className="text-[11px] text-center text-slate-400 mt-3">
+            <p className="text-[11px] text-center text-slate-400">
               Poster Resmi Takmir Masjid Baitul Mu&apos;minin
             </p>
           </div>
@@ -165,6 +234,14 @@ async function SyiarDetailContent({
                   {data.subjudul}
                 </p>
               </div>
+
+              <SyiarShareActions
+                badge={data.badge}
+                judul={data.judul}
+                ringkasan={data.subjudul || data.deskripsi}
+                sharePath={sharePath}
+                posterUrl={posterSrc}
+              />
 
               {data.dalil.teks && (
                 <blockquote className="rounded-2xl bg-emerald-50/70 border border-emerald-200/70 p-4 space-y-1">
