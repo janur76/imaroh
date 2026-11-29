@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { buildPhotoCandidates } from "@/lib/syiar";
 
@@ -20,6 +20,87 @@ function normalizeGaleriList(galeriFoto?: string[]): string[][] {
     .flatMap((entry) => String(entry || "").split(/[\n,]+/))
     .map((url) => buildPhotoCandidates(url))
     .filter((candidates) => candidates.length > 0);
+}
+
+function buildAbsoluteShareUrl(href?: string, origin?: string): string {
+  const cleanHref = String(href || "").trim();
+  const baseOrigin = String(origin || "").trim();
+
+  if (cleanHref.startsWith("http://") || cleanHref.startsWith("https://")) {
+    return cleanHref;
+  }
+
+  if (baseOrigin) {
+    if (cleanHref.startsWith("/")) {
+      return `${baseOrigin}${cleanHref}`;
+    }
+    return `${baseOrigin}/#syiar-masjid-heading`;
+  }
+
+  return cleanHref || "#syiar-masjid-heading";
+}
+
+function buildShareText(item: SyiarItem, namaMasjid: string, shareUrl: string): string {
+  const lines = [
+    `🕌 *${item.badge}* — ${namaMasjid}`,
+    `*${item.judul}*`,
+    item.ringkasan.trim(),
+  ].filter(Boolean);
+
+  if (shareUrl && shareUrl.startsWith("http")) {
+    lines.push(`Info selengkapnya: ${shareUrl}`);
+  }
+
+  return lines.join("\n\n");
+}
+
+function ShareActionButtons({
+  item,
+  namaMasjid,
+  origin,
+  compact = false,
+}: {
+  item: SyiarItem;
+  namaMasjid: string;
+  origin: string;
+  compact?: boolean;
+}) {
+  const shareUrl = buildAbsoluteShareUrl(item.href, origin);
+  const shareText = buildShareText(item, namaMasjid, shareUrl);
+
+  const waHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+  const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+    shareUrl.startsWith("http") ? shareUrl : "https://imaroh.kalibu.id"
+  )}`;
+
+  const sizeClass = compact
+    ? "px-2.5 py-1.5 text-[11px] rounded-lg"
+    : "px-3 py-2 text-xs rounded-xl";
+
+  return (
+    <div className="inline-flex items-center gap-1.5" role="group" aria-label={`Bagikan ${item.judul}`}>
+      <a
+        href={waHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className={`inline-flex items-center gap-1 ${sizeClass} font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition`}
+        title="Bagikan ke WhatsApp / WA Group"
+      >
+        <span>WhatsApp</span>
+      </a>
+      <a
+        href={fbHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className={`inline-flex items-center gap-1 ${sizeClass} font-semibold bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition`}
+        title="Bagikan ke Facebook"
+      >
+        <span>Facebook</span>
+      </a>
+    </div>
+  );
 }
 
 const DEFAULT_SYIAR_ITEMS: SyiarItem[] = [
@@ -53,9 +134,16 @@ export default function SyiarMasjidSection({
   items = DEFAULT_SYIAR_ITEMS,
   namaMasjid = "Masjid Baitul Mu'minin",
 }: SyiarMasjidSectionProps) {
+  const [origin, setOrigin] = useState("");
   const [selectedItem, setSelectedItem] = useState<SyiarItem | null>(null);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; judul: string } | null>(null);
   const [candidateIndexMap, setCandidateIndexMap] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setOrigin(window.location.origin);
+    }
+  }, []);
 
   if (!items || items.length === 0) return null;
 
@@ -151,7 +239,7 @@ export default function SyiarMasjidSection({
                   </p>
                 </div>
 
-                <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70">
+                <div className="pt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70">
                   <button
                     type="button"
                     onClick={() => setSelectedItem(item)}
@@ -161,14 +249,22 @@ export default function SyiarMasjidSection({
                     <span aria-hidden="true">→</span>
                   </button>
 
-                  {item.href && (
-                    <Link
-                      href={item.href}
-                      className="text-[11px] font-semibold text-emerald-700 hover:underline"
-                    >
-                      Halaman Info
-                    </Link>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ShareActionButtons
+                      item={item}
+                      namaMasjid={namaMasjid}
+                      origin={origin}
+                      compact
+                    />
+                    {item.href && (
+                      <Link
+                        href={item.href}
+                        className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                      >
+                        Halaman Info
+                      </Link>
+                    )}
+                  </div>
                 </div>
               </div>
             </article>
@@ -207,6 +303,17 @@ export default function SyiarMasjidSection({
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               {selectedItem.ringkasan}
             </p>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5">
+              <span className="text-[11px] font-semibold text-slate-600">
+                Bagikan informasi ini:
+              </span>
+              <ShareActionButtons
+                item={selectedItem}
+                namaMasjid={namaMasjid}
+                origin={origin}
+              />
+            </div>
 
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
