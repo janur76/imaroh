@@ -35,6 +35,9 @@ export interface SyiarProgramRecord {
   tampil_publik: boolean;
 }
 
+export const SYIAR_SITE_URL = "https://imaroh.kalibu.id";
+export const JUMAT_PERDANA_POSTER_PATH = "/sholat-jumat-perdana-januari-2027.jpg";
+
 export function extractDriveFileId(rawUrl: string): string | null {
   const trimmed = String(rawUrl || "").trim();
   if (!trimmed) return null;
@@ -85,6 +88,42 @@ export function buildPhotoCandidates(rawUrl: string): string[] {
   const ucView = `https://drive.google.com/uc?export=view&id=${fileId}`;
 
   return Array.from(new Set([primary, thumb, ucView, trimmed]));
+}
+
+export function resolveOgPosterUrl(
+  posterUrl: string,
+  slug = "",
+  judul = ""
+): string {
+  const trimmed = String(posterUrl || "").trim();
+  const combinedText = `${slug} ${judul}`.toLowerCase();
+
+  if (trimmed.startsWith("/")) {
+    return `${SYIAR_SITE_URL}${trimmed}`;
+  }
+
+  const isDriveOrLh3 =
+    Boolean(extractDriveFileId(trimmed)) ||
+    trimmed.includes("drive.google.com") ||
+    trimmed.includes("googleusercontent.com");
+
+  if (trimmed && /^https?:\/\//i.test(trimmed) && !isDriveOrLh3) {
+    return trimmed;
+  }
+
+  if (
+    combinedText.includes("jumat") ||
+    combinedText.includes("jum-at") ||
+    combinedText.includes("perdana")
+  ) {
+    return `${SYIAR_SITE_URL}${JUMAT_PERDANA_POSTER_PATH}`;
+  }
+
+  if (combinedText.includes("qurban")) {
+    return `${SYIAR_SITE_URL}/tabungan-qurban.jpg`;
+  }
+
+  return `${SYIAR_SITE_URL}/kajian-rutin.jpg`;
 }
 
 export function buildWhatsAppLink(
