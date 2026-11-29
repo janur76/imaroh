@@ -12,37 +12,184 @@ export interface ImarohApiResponse {
   [key: string]: any;
 }
 
-export async function fetchImarohData(action = "all"): Promise<ImarohApiResponse> {
-  try {
-    const safeAction = encodeURIComponent(String(action || "all").trim() || "all");
-    const targetUrl = `${IMAROH_APPS_SCRIPT_URL}?action=${safeAction}`;
+export interface FetchImarohOptions {
+  ttlMs?: number;
+  forceRefresh?: boolean;
+  allowStale?: boolean;
+  onBackgroundUpdate?: (freshData: ImarohApiResponse) => void;
+}
 
-    const res = await fetch(targetUrl, {
-      method: "GET",
-      cache: "no-store",
-    });
+interface CacheEntry {
+  timestamp: number;
+  data: ImarohApiResponse;
+}
 
-    if (!res.ok) {
-      throw new Error(`HTTP error! status: ${res.status}`);
+const DEFAULT_TTL_MS = 45_000; // 45 detik
+const MEMORY_CACHE = new Map<string, CacheEntry>();
+const IN_FLIGHT_REQUESTS = new Map<string, Promise<ImarohApiResponse>>();
+
+function normalizeAction(action: string): string {
+  return String(action || "all").trim() || "all";
+}
+
+function getStorageKey(safeAction: string): string {
+  return `imaroh_cache_v1_${safeAction}`;
+}
+
+function normalizeResponsePayload(raw: any): ImarohApiResponse {
+  return {
+    ...raw,
+    kas: Array.isArray(raw?.kas) ? raw.kas : [],
+    inventaris: Array.isArray(raw?.inventaris) ? raw.inventaris : [],
+    kajian: Array.isArray(raw?.kajian) ? raw.kajian : [],
+    profil: Array.isArray(raw?.profil) ? raw.profil : [],
+  };
+}
+
+function readCachedEntry(safeAction: string): CacheEntry | null {
+  const mem = MEMORY_CACHE.get(safeAction);
+  if (mem) return mem;
+
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.sessionStorage.getItem(getStorageKey(safeAction));
+      if (raw) {
+        const parsed = JSON.parse(raw) as CacheEntry;
+        if (parsed && typeof parsed.timestamp === "number" && parsed.data) {
+          const normalized = normalizeResponsePayload(parsed.data);
+          const entry: CacheEntry = { timestamp: parsed.timestamp, data: normalized };
+          MEMORY_CACHE.set(safeAction, entry);
+          return entry;
+        }
+      }
+    } catch {
+      // Abaikan error akses sessionStorage
     }
-
-    const data = await res.json();
-    return {
-      ...data,
-      kas: Array.isArray(data?.kas) ? data.kas : [],
-      inventaris: Array.isArray(data?.inventaris) ? data.inventaris : [],
-      kajian: Array.isArray(data?.kajian) ? data.kajian : [],
-      profil: Array.isArray(data?.profil) ? data.profil : [],
-    };
-  } catch (error) {
-    console.error("Gagal mengambil data dari Google Sheets:", error);
-    // Kembalikan struktur kosong agar halaman tidak crash / blank
-    return {
-      status: "error",
-      kas: [],
-      inventaris: [],
-      kajian: [],
-      profil: [],
-    };
   }
+
+  return null;
+}
+
+function writeCachedEntry(safeAction: string, data: ImarohApiResponse): void {
+  if (data.status === "error") return;
+
+  const entry: CacheEntry = {
+    timestamp: Date.now(),
+    data: normalizeResponsePayload(data),
+  };
+  MEMORY_CACHE.set(safeAction, entry);
+
+  if (typeof window !== "undefined") {
+    try {
+      window.sessionStorage.setItem(getStorageKey(safeAction), JSON.stringify(entry));
+    } catch {
+      // Abaikan jika kuota sessionStorage penuh
+    }
+  }
+}
+
+export function clearImarohCache(action?: string): void {
+  if (action) {
+    const safeAction = normalizeAction(action);
+    MEMORY_CACHE.delete(safeAction);
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.removeItem(getStorageKey(safeAction));
+      } catch {
+        // Abaikan
+      }
+    }
+    return;
+  }
+
+  MEMORY_CACHE.clear();
+  if (typeof window !== "undefined") {
+    try {
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < window.sessionStorage.length; i++) {
+        const key = window.sessionStorage.key(i);
+        if (key && key.startsWith("imaroh_cache_v1_")) {
+          keysToRemove.push(key);
+        }
+      }
+      keysToRemove.forEach((k) => window.sessionStorage.removeItem(k));
+    } catch {
+      // Abaikan
+    }
+  }
+}
+
+async function requestFreshImarohData(safeAction: string): Promise<ImarohApiResponse> {
+  const existingInFlight = IN_FLIGHT_REQUESTS.get(safeAction);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const promise = (async (): Promise<ImarohApiResponse> => {
+    try {
+      const encodedAction = encodeURIComponent(safeAction);
+      const targetUrl = `${IMAROH_APPS_SCRIPT_URL}?action=${encodedAction}`;
+
+      const res = await fetch(targetUrl, {
+        method: "GET",
+        cache: "no-store",
+      });
+
+      if (!res.ok) {
+        throw new Error(`HTTP error! status: ${res.status}`);
+      }
+
+      const data = await res.json();
+      const normalized = normalizeResponsePayload(data);
+      writeCachedEntry(safeAction, normalized);
+      return normalized;
+    } catch (error) {
+      console.error("Gagal mengambil data dari Google Sheets:", error);
+      const fallbackCache = readCachedEntry(safeAction);
+      if (fallbackCache) {
+        return fallbackCache.data;
+      }
+      return {
+        status: "error",
+        kas: [],
+        inventaris: [],
+        kajian: [],
+        profil: [],
+      };
+    } finally {
+      IN_FLIGHT_REQUESTS.delete(safeAction);
+    }
+  })();
+
+  IN_FLIGHT_REQUESTS.set(safeAction, promise);
+  return promise;
+}
+
+export async function fetchImarohData(
+  action = "all",
+  options: FetchImarohOptions = {}
+): Promise<ImarohApiResponse> {
+  const safeAction = normalizeAction(action);
+  const ttlMs = typeof options.ttlMs === "number" ? options.ttlMs : DEFAULT_TTL_MS;
+  const cached = readCachedEntry(safeAction);
+  const isFresh = Boolean(cached && Date.now() - cached.timestamp < ttlMs);
+
+  if (!options.forceRefresh && isFresh && cached) {
+    return cached.data;
+  }
+
+  if (!options.forceRefresh && options.allowStale && cached) {
+    requestFreshImarohData(safeAction)
+      .then((fresh) => {
+        if (options.onBackgroundUpdate && fresh.status !== "error") {
+          options.onBackgroundUpdate(fresh);
+        }
+      })
+      .catch(() => {
+        // Sudah ditangani di requestFreshImarohData
+      });
+    return cached.data;
+  }
+
+  return requestFreshImarohData(safeAction);
 }
