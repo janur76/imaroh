@@ -581,7 +581,7 @@ export default function AdminDashboard() {
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8 print:bg-white print:p-0">
       <div className="max-w-7xl mx-auto space-y-6 print:max-w-full print:space-y-3">
         {/* Top Bar Admin */}
-        <div className="print:hidden bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div className="print:hidden bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <span className="text-xs uppercase tracking-wider font-semibold text-[#047857] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
               Panel Superadmin DKM
@@ -591,61 +591,61 @@ export default function AdminDashboard() {
             </h1>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="w-full md:w-auto flex flex-nowrap md:flex-wrap items-center gap-2 overflow-x-auto md:overflow-visible pb-1 md:pb-0">
             <a
               href={GOOGLE_SHEETS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-semibold shadow-sm"
+              className="px-3 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-semibold shadow-sm whitespace-nowrap shrink-0"
             >
               📊 Buka Sheets
             </a>
             <button
               type="button"
               onClick={() => router.push("/admin/kegiatan")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold"
+              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               📰 Berita Kegiatan
             </button>
             <button
               type="button"
               onClick={() => router.push("/admin/inventaris")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold"
+              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               📦 Inventaris
             </button>
             <button
               type="button"
               onClick={() => router.push("/admin/kajian")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold"
+              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               📅 Kajian
             </button>
             <button
               type="button"
               onClick={() => router.push("/admin/syiar")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold"
+              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               🕌 Syiar &amp; Qurban
             </button>
             <button
               type="button"
               onClick={() => router.push("/admin/phbi")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold"
+              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               🕌 Agenda PHBI
             </button>
             <button
               type="button"
               onClick={() => router.push("/admin/profil")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold"
+              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               ⚙️ Profil
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold"
+              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold whitespace-nowrap shrink-0"
             >
               Keluar
             </button>
