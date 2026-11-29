@@ -19,6 +19,8 @@ interface ProfilInfo {
   nama_masjid?: string;
   alamat?: string;
   logo_url?: string;
+  bendahara?: string;
+  ketua_dkm?: string;
 }
 
 interface PrintMeta {
@@ -151,6 +153,8 @@ export default function AdminDashboard() {
     nama_masjid: "Masjid Baitul Mu'minin",
     alamat: "Perumahan Citra Mandiri Regency, Urangagung, Kec. Sidoarjo, Kab. Sidoarjo, 61234",
     logo_url: "/logo_mbm.png",
+    bendahara: "",
+    ketua_dkm: "",
   });
   const [printMeta, setPrintMeta] = useState<PrintMeta>({
     code: "MBM-REPORT",
@@ -198,6 +202,8 @@ export default function AdminDashboard() {
                 "Perumahan Citra Mandiri Regency, Urangagung, Kec. Sidoarjo, Kab. Sidoarjo, 61234"
             ).trim(),
             logo_url: String(rawProfil.logo_url || "/logo_mbm.png").trim() || "/logo_mbm.png",
+            bendahara: String(rawProfil.bendahara || rawProfil.bendahara_kas || "").trim(),
+            ketua_dkm: String(rawProfil.ketua_dkm || rawProfil.ketua_takmir || "").trim(),
           });
         }
 
@@ -572,6 +578,8 @@ export default function AdminDashboard() {
     profil.alamat ||
     "Perumahan Citra Mandiri Regency, Urangagung, Kec. Sidoarjo, Kab. Sidoarjo, 61234";
   const logoMasjid = profil.logo_url || "/logo_mbm.png";
+  const namaBendahara = (profil.bendahara || "").trim();
+  const namaKetuaDkm = (profil.ketua_dkm || "").trim();
 
   const activeEditNotaUrl = editNotaPreview
     ? editNotaPreview
@@ -1082,23 +1090,23 @@ export default function AdminDashboard() {
 
           {/* Blok Pengesahan Laporan saat Cetak / PDF */}
           <div className="hidden print:grid grid-cols-2 gap-12 pt-8 mt-6 border-t border-slate-200 text-xs text-slate-700">
-            <div className="text-center space-y-14">
+            <div className="text-center">
               <div>
                 <p className="font-semibold text-slate-800">Bendahara Kas</p>
                 <p className="text-[10px] text-slate-500">{namaMasjidJudul}</p>
               </div>
-              <div className="border-t border-slate-400 w-44 mx-auto pt-1 text-[11px] text-slate-600">
-                ( ................................. )
+              <div className="mt-14 border-t border-slate-400 w-48 mx-auto pt-1 text-xs font-semibold text-slate-800">
+                {namaBendahara || "( ................................. )"}
               </div>
             </div>
 
-            <div className="text-center space-y-14">
+            <div className="text-center">
               <div>
                 <p className="font-semibold text-slate-800">Ketua Takmir / DKM</p>
                 <p className="text-[10px] text-slate-500">{namaMasjidJudul}</p>
               </div>
-              <div className="border-t border-slate-400 w-44 mx-auto pt-1 text-[11px] text-slate-600">
-                ( ................................. )
+              <div className="mt-14 border-t border-slate-400 w-48 mx-auto pt-1 text-xs font-semibold text-slate-800">
+                {namaKetuaDkm || "( ................................. )"}
               </div>
             </div>
           </div>
