@@ -521,19 +521,19 @@ export default function PublicPortal() {
         </div>
 
         {/* Transparansi Saldo per Pos Dana (ISAK 35) - Emerald Soft Gradient + Glassmorphism KPI */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#d1fae5] via-[#ecfdf5] to-[#a7f3d0]/80 p-5 md:p-7 rounded-3xl shadow-sm border border-emerald-200/90 space-y-4">
-          <div className="pointer-events-none absolute -right-12 -top-12 w-48 h-48 rounded-full bg-emerald-400/20 blur-2xl" />
-          <div className="pointer-events-none absolute -left-10 -bottom-14 w-44 h-44 rounded-full bg-teal-300/25 blur-2xl" />
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#a7f3d0] via-[#d1fae5] to-[#6ee7b7]/75 p-5 md:p-7 rounded-3xl shadow-[0_12px_30px_-8px_rgba(6,78,59,0.16)] border border-emerald-300/80 space-y-4">
+          <div className="pointer-events-none absolute -right-12 -top-12 w-52 h-52 rounded-full bg-emerald-400/25 blur-2xl" />
+          <div className="pointer-events-none absolute -left-10 -bottom-14 w-48 h-48 rounded-full bg-teal-400/25 blur-2xl" />
 
           <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-[#065f46] bg-white/70 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-white/80 mb-1">
+              <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-emerald-50 bg-[#065f46]/90 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-emerald-400/40 shadow-[0_2px_8px_rgba(6,78,59,0.22)] mb-1">
                 Alokasi Dana Syariah &amp; ISAK 35
               </span>
               <h3 className="font-extrabold text-base md:text-lg text-[#064e3b]">
                 Rincian Amanah Saldo per Pos Dana
               </h3>
-              <p className="text-xs text-[#065f46]/85">
+              <p className="text-xs font-medium text-[#065f46]/90">
                 Dana terikat (pembangunan, sosial/yatim, dan program khusus) dipisahkan dari kas operasional harian.
               </p>
             </div>
@@ -541,7 +541,7 @@ export default function PublicPortal() {
               <button
                 type="button"
                 onClick={() => setFilterPosPublik("semua")}
-                className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-white/80 hover:bg-white text-xs font-bold text-[#047857] border border-white shadow-xs transition"
+                className="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-white/85 hover:bg-white text-xs font-bold text-[#047857] border border-white shadow-[0_4px_12px_-2px_rgba(6,78,59,0.14)] transition"
               >
                 Reset Filter Pos Dana
               </button>
@@ -559,17 +559,17 @@ export default function PublicPortal() {
                   onClick={() => setFilterPosPublik(active ? "semua" : posName)}
                   className={`group p-4 rounded-2xl text-left transition-all duration-200 backdrop-blur-md ${
                     active
-                      ? "bg-white/90 border-2 border-[#047857] shadow-md ring-2 ring-emerald-500/20 -translate-y-0.5"
-                      : "bg-white/60 hover:bg-white/80 border border-white/85 shadow-[0_4px_20px_-4px_rgba(6,78,59,0.08)] hover:-translate-y-0.5"
+                      ? "bg-white/95 border-2 border-[#047857] shadow-[0_12px_24px_-6px_rgba(4,120,87,0.25)] ring-2 ring-emerald-500/25 -translate-y-0.5"
+                      : "bg-white/75 hover:bg-white/90 border border-white/95 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.16),0_2px_6px_-1px_rgba(6,78,59,0.08)] hover:shadow-[0_12px_24px_-6px_rgba(6,78,59,0.22)] hover:-translate-y-0.5"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="block text-[11px] font-bold text-[#065f46] line-clamp-1">
+                    <span className="block text-[11px] font-bold text-[#064e3b] line-clamp-1">
                       {posName}
                     </span>
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 transition ${
-                        active ? "bg-[#047857]" : "bg-emerald-500/50 group-hover:bg-[#047857]"
+                        active ? "bg-[#047857]" : "bg-[#059669]/65 group-hover:bg-[#047857]"
                       }`}
                     />
                   </div>
@@ -578,7 +578,7 @@ export default function PublicPortal() {
                       ? "..."
                       : `Rp ${val.toLocaleString("id-ID")}`}
                   </strong>
-                  <span className="block text-[10px] font-medium text-[#047857]/85 mt-1">
+                  <span className="block text-[10px] font-semibold text-[#047857] mt-1">
                     {active ? "Menampilkan mutasi pos ini" : "Klik untuk filter mutasi"}
                   </span>
                 </button>
