@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 
+export const dynamic = "force-dynamic";
+
 const SITE_URL = "https://imaroh.kalibu.id";
 const NEWS_OG_IMAGE = `${SITE_URL}/mbm_news.jpg`;
 
