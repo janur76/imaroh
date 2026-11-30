@@ -55,6 +55,13 @@ const POS_DANA_OPTIONS = [
 
 const AKUN_KAS_OPTIONS = ["Tunai / Brankas", "Bank / QRIS"];
 
+const QUICK_TAG_CHIPS = [
+  { label: "+ [QRIS]", tag: "[QRIS]" },
+  { label: "+ [PHBI]", tag: "[PHBI]" },
+  { label: "+ [Qurban]", tag: "[Qurban]" },
+  { label: "+ [Pembangunan]", tag: "[Pembangunan]" },
+];
+
 function normalizePosDanaLabel(rawKategori: unknown): string {
   const val = String(rawKategori ?? "").trim().toLowerCase();
   if (!val) return "Operasional & Infak Umum";
@@ -138,7 +145,11 @@ async function postKasAction(payload: Record<string, unknown>) {
   };
 
   if (!res.ok || !data.ok) {
-    throw new Error(data.error || "Gagal memproses permintaan kas.");
+    const err = new Error(data.error || "Gagal memproses permintaan kas.") as Error & {
+      code?: string;
+    };
+    err.code = data.code;
+    throw err;
   }
 
   return data;
@@ -315,6 +326,14 @@ export default function AdminDashboard() {
 
     const matchedPeriode = periodes.find((p) => p.periode === txPeriode);
     return String(matchedPeriode?.status || "").toUpperCase() === "CLOSED";
+  };
+
+  const handleInsertQuickTag = (tag: string) => {
+    setKeterangan((prev) => {
+      const current = prev.trim();
+      if (current.toLowerCase().includes(tag.toLowerCase())) return prev;
+      return current ? `${tag} ${current}` : `${tag} `;
+    });
   };
 
   const loadDataKas = async () => {
@@ -729,23 +748,56 @@ export default function AdminDashboard() {
         buktiUrl = String(uploadRes.bukti_url || "");
       }
 
-      const res = await postKasAction({
-        action: "CREATE_TRANSACTION",
-        tanggal,
-        keterangan: ket,
-        jenis: jenisNormalized,
-        kategori: kategoriInput,
-        akun: akunInput,
-        nominal: nilaiNominal,
-        pencatat: pencatatAktif,
-        bukti_url: buktiUrl,
-        periode: targetPeriode,
-      });
+      let forceBalanceOverride = false;
+      let res: Awaited<ReturnType<typeof postKasAction>> | null = null;
+
+      try {
+        res = await postKasAction({
+          action: "CREATE_TRANSACTION",
+          tanggal,
+          keterangan: ket,
+          jenis: jenisNormalized,
+          kategori: kategoriInput,
+          akun: akunInput,
+          nominal: nilaiNominal,
+          pencatat: pencatatAktif,
+          bukti_url: buktiUrl,
+          periode: targetPeriode,
+          forceBalanceOverride: false,
+        });
+      } catch (err) {
+        const errWithCode = err as Error & { code?: string };
+        if (errWithCode?.code === "INSUFFICIENT_BALANCE") {
+          const proceed = confirm(
+            `${errWithCode.message}\n\nLanjutkan menyimpan transaksi ini?`
+          );
+          if (!proceed) {
+            setLoading(false);
+            return;
+          }
+          forceBalanceOverride = true;
+          res = await postKasAction({
+            action: "CREATE_TRANSACTION",
+            tanggal,
+            keterangan: ket,
+            jenis: jenisNormalized,
+            kategori: kategoriInput,
+            akun: akunInput,
+            nominal: nilaiNominal,
+            pencatat: pencatatAktif,
+            bukti_url: buktiUrl,
+            periode: targetPeriode,
+            forceBalanceOverride,
+          });
+        } else {
+          throw err;
+        }
+      }
 
       alert(
-        res.message ||
+        res?.message ||
           `Transaksi kas (${kategoriInput} • ${akunInput}) berhasil disimpan ke periode ${
-            res.targetPeriode || targetPeriode
+            res?.targetPeriode || targetPeriode
           }.`
       );
       setNominal("");
@@ -770,6 +822,12 @@ export default function AdminDashboard() {
       return;
     }
 
+    const tanggalClean = editingTx.tanggal ? String(editingTx.tanggal).split("T")[0] : "";
+    const jenisNormalized = editingTx.jenis === "keluar" ? "Keluar" : "Masuk";
+    const kategoriNormalized = editingTx.kategori || "Operasional & Infak Umum";
+    const akunNormalized = editingTx.akun || "Tunai / Brankas";
+    const nominalNum = Number(editingTx.nominal);
+
     setSavingEdit(true);
     try {
       let updatedBuktiUrl: string | undefined = undefined;
@@ -777,25 +835,55 @@ export default function AdminDashboard() {
         const uploadRes = await postImarohAction({
           action: "uploadNotaOnly",
           bukti_base64: editNotaPreview,
-          tanggal: editingTx.tanggal ? String(editingTx.tanggal).split("T")[0] : "",
+          tanggal: tanggalClean,
           keterangan: String(editingTx.keterangan || ""),
         });
         updatedBuktiUrl = String(uploadRes.bukti_url || "");
       }
 
-      await postKasAction({
-        action: "UPDATE_TRANSACTION",
-        id_transaksi: editingTx.id_transaksi,
-        tanggal: editingTx.tanggal ? String(editingTx.tanggal).split("T")[0] : "",
-        keterangan: editingTx.keterangan,
-        jenis: editingTx.jenis === "keluar" ? "Keluar" : "Masuk",
-        kategori: editingTx.kategori || "Operasional & Infak Umum",
-        akun: editingTx.akun || "Tunai / Brankas",
-        nominal: Number(editingTx.nominal),
-        pencatat: pencatatAktif,
-        bukti_url: updatedBuktiUrl,
-        hapus_bukti: editHapusBukti,
-      });
+      try {
+        await postKasAction({
+          action: "UPDATE_TRANSACTION",
+          id_transaksi: editingTx.id_transaksi,
+          tanggal: tanggalClean,
+          keterangan: editingTx.keterangan,
+          jenis: jenisNormalized,
+          kategori: kategoriNormalized,
+          akun: akunNormalized,
+          nominal: nominalNum,
+          pencatat: pencatatAktif,
+          bukti_url: updatedBuktiUrl,
+          hapus_bukti: editHapusBukti,
+          forceBalanceOverride: false,
+        });
+      } catch (err) {
+        const errWithCode = err as Error & { code?: string };
+        if (errWithCode?.code === "INSUFFICIENT_BALANCE") {
+          const proceed = confirm(
+            `${errWithCode.message}\n\nLanjutkan menyimpan perubahan transaksi ini?`
+          );
+          if (!proceed) {
+            setSavingEdit(false);
+            return;
+          }
+          await postKasAction({
+            action: "UPDATE_TRANSACTION",
+            id_transaksi: editingTx.id_transaksi,
+            tanggal: tanggalClean,
+            keterangan: editingTx.keterangan,
+            jenis: jenisNormalized,
+            kategori: kategoriNormalized,
+            akun: akunNormalized,
+            nominal: nominalNum,
+            pencatat: pencatatAktif,
+            bukti_url: updatedBuktiUrl,
+            hapus_bukti: editHapusBukti,
+            forceBalanceOverride: true,
+          });
+        } else {
+          throw err;
+        }
+      }
 
       alert("Transaksi kas berhasil diperbarui.");
       handleCloseEditModal();
@@ -814,7 +902,10 @@ export default function AdminDashboard() {
       return;
     }
     const id_transaksi = item.id_transaksi || "";
-    if (!confirm(`Yakin ingin menghapus transaksi dengan ID ${id_transaksi}?`)) return;
+    const detailRingkas = `${item.keterangan || "-"} (${normalizePosDanaLabel(
+      item.kategori
+    )} • Rp ${Number(item.nominal || 0).toLocaleString("id-ID")})`;
+    if (!confirm(`Yakin ingin menghapus transaksi ${id_transaksi}?\n${detailRingkas}`)) return;
 
     try {
       const res = await postImarohAction({
@@ -1230,7 +1321,7 @@ export default function AdminDashboard() {
                   >
                     {POS_DANA_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
-                        {opt}
+                        {opt} (Saldo: Rp {(kpi.posSaldo[opt] || 0).toLocaleString("id-ID")})
                       </option>
                     ))}
                   </select>
@@ -1244,11 +1335,12 @@ export default function AdminDashboard() {
                     onChange={(e) => setAkunInput(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
                   >
-                    {AKUN_KAS_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
+                    <option value="Tunai / Brankas">
+                      Tunai / Brankas (Rp {kpi.saldoTunai.toLocaleString("id-ID")})
+                    </option>
+                    <option value="Bank / QRIS">
+                      Bank / QRIS (Rp {kpi.saldoBank.toLocaleString("id-ID")})
+                    </option>
                   </select>
                 </div>
               </div>
@@ -1266,10 +1358,26 @@ export default function AdminDashboard() {
                   required
                 />
               </div>
+
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Keterangan / Uraian
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-1.5 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Keterangan / Uraian
+                  </label>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {QUICK_TAG_CHIPS.map((chip) => (
+                      <button
+                        key={chip.tag}
+                        type="button"
+                        onClick={() => handleInsertQuickTag(chip.tag)}
+                        className="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[10px] font-semibold transition"
+                        title={`Sisipkan label ${chip.tag} ke keterangan`}
+                      >
+                        {chip.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <input
                   type="text"
                   value={keterangan}
