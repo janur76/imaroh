@@ -5,8 +5,6 @@ import Link from "next/link";
 import { buildPhotoCandidates } from "@/lib/syiar";
 import { DEFAULT_PHBI_AGENDAS, PhbiAgendaRecord } from "@/lib/phbi";
 
-const PHBI_PREVIEW_IMAGE_PATH = "/agenda_phbi.jpg";
-
 function WhatsAppIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -23,21 +21,13 @@ function FacebookIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   );
 }
 
-function buildPhbiShareUrl(origin: string): string {
-  return origin ? `${origin}/#phbi` : "https://imaroh.kalibu.id/#phbi";
+function buildPhbiDetailUrl(agenda: PhbiAgendaRecord, origin: string): string {
+  const base = origin || "https://imaroh.kalibu.id";
+  const slug = String(agenda.slug || agenda.id || "terdekat").trim();
+  return `${base}/phbi/${encodeURIComponent(slug)}`;
 }
 
-function buildPhbiPreviewUrl(origin: string): string {
-  return origin
-    ? `${origin}${PHBI_PREVIEW_IMAGE_PATH}`
-    : `https://imaroh.kalibu.id${PHBI_PREVIEW_IMAGE_PATH}`;
-}
-
-function buildPhbiShareText(
-  agenda: PhbiAgendaRecord,
-  shareUrl: string,
-  previewImageUrl: string
-): string {
+function buildPhbiShareText(agenda: PhbiAgendaRecord, shareUrl: string): string {
   const header = agenda.label_atas || "Syiar Masjid Baitul Mu'minin";
   const lines = [
     `🕌 *${header}*`,
@@ -51,9 +41,6 @@ function buildPhbiShareText(
   if (agenda.lokasi_utama) {
     lines.push(`📍 Lokasi: ${agenda.lokasi_utama}`);
   }
-  if (previewImageUrl) {
-    lines.push(`🖼️ Poster PHBI: ${previewImageUrl}`);
-  }
   lines.push(`Info agenda: ${shareUrl}`);
 
   return lines.join("\n\n");
@@ -66,9 +53,8 @@ function PhbiShareButtons({
   agenda: PhbiAgendaRecord;
   origin: string;
 }) {
-  const shareUrl = buildPhbiShareUrl(origin);
-  const previewImageUrl = buildPhbiPreviewUrl(origin);
-  const shareText = buildPhbiShareText(agenda, shareUrl, previewImageUrl);
+  const shareUrl = buildPhbiDetailUrl(agenda, origin);
+  const shareText = buildPhbiShareText(agenda, shareUrl);
 
   const waHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
   const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
