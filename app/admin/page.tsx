@@ -76,12 +76,14 @@ async function postKasAction(payload: Record<string, unknown>) {
 
   const data = (await res.json()) as {
     ok?: boolean;
+    code?: string;
+    periode?: string;
     error?: string;
     message?: string;
   };
 
   if (!res.ok || !data.ok) {
-    throw new Error(data.error || "Gagal memproses tutup buku kas.");
+    throw new Error(data.error || "Gagal memproses status tutup buku.");
   }
 
   return data;
@@ -203,15 +205,18 @@ export default function AdminDashboard() {
     stamp: "",
   });
 
+  // State untuk Filter & Pencarian
   const [filterBulan, setFilterBulan] = useState("semua");
   const [filterJenis, setFilterJenis] = useState("semua");
 
+  // State untuk Modal Edit Transaksi & Nota Edit
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [editNotaPreview, setEditNotaPreview] = useState("");
   const [editNotaName, setEditNotaName] = useState("");
   const [editHapusBukti, setEditHapusBukti] = useState(false);
   const [processingEditNota, setProcessingEditNota] = useState(false);
 
+  // State untuk Modal Lihat Nota
   const [viewingNota, setViewingNota] = useState<{
     url: string;
     title: string;
@@ -365,7 +370,7 @@ export default function AdminDashboard() {
     };
   }, []);
 
-  const handleTutupBuku = async () => {
+  const handleClosePeriode = async () => {
     const targetPeriode = activePeriode?.periode;
     if (!targetPeriode) {
       alert("Periode aktif tidak ditemukan.");
@@ -374,7 +379,7 @@ export default function AdminDashboard() {
 
     if (
       !confirm(
-        `Yakin ingin menutup buku periode ${targetPeriode}? Transaksi pada periode ${targetPeriode} akan dikunci (CLOSED).`
+        `Yakin ingin menutup buku periode ${targetPeriode}? Transaksi pada periode ini akan berstatus CLOSED.`
       )
     ) {
       return;
@@ -383,18 +388,43 @@ export default function AdminDashboard() {
     setClosingPeriode(true);
     try {
       const res = await postKasAction({
-        action: "tutupBuku",
+        action: "CLOSE_PERIOD",
         periode: targetPeriode,
-        ditutup_oleh: pencatatAktif,
+        actor: pencatatAktif,
         catatan_dkm:
           catatanTutupBuku.trim() || `Tutup buku periode ${targetPeriode} oleh ${pencatatAktif}`,
       });
-      alert(res.message || `Tutup buku periode ${targetPeriode} berhasil.`);
+      alert(res.message || `Periode ${targetPeriode} berhasil ditutup (CLOSED).`);
       setCatatanTutupBuku("");
       await loadDataKas();
     } catch (err) {
-      console.error("Gagal tutup buku:", err);
-      alert(err instanceof Error ? err.message : "Gagal melakukan tutup buku.");
+      console.error("Gagal menutup periode:", err);
+      alert(err instanceof Error ? err.message : "Gagal menutup periode.");
+    } finally {
+      setClosingPeriode(false);
+    }
+  };
+
+  const handleReopenPeriode = async (targetPeriode: string) => {
+    if (!targetPeriode) return;
+
+    if (!confirm(`Yakin ingin membuka kembali (REOPEN) periode ${targetPeriode}?`)) {
+      return;
+    }
+
+    setClosingPeriode(true);
+    try {
+      const res = await postKasAction({
+        action: "REOPEN_PERIOD",
+        periode: targetPeriode,
+        actor: pencatatAktif,
+        catatan_dkm: `Buka kembali periode ${targetPeriode} oleh ${pencatatAktif}`,
+      });
+      alert(res.message || `Periode ${targetPeriode} berhasil dibuka kembali.`);
+      await loadDataKas();
+    } catch (err) {
+      console.error("Gagal membuka kembali periode:", err);
+      alert(err instanceof Error ? err.message : "Gagal membuka kembali periode.");
     } finally {
       setClosingPeriode(false);
     }
@@ -450,7 +480,7 @@ export default function AdminDashboard() {
 
   const handleOpenEditModal = (item: Transaction) => {
     if (isTxClosed(item)) {
-      alert("Transaksi pada periode yang sudah CLOSED tidak dapat diubah.");
+      alert("Transaksi pada periode CLOSED tidak dapat diubah.");
       return;
     }
     setEditingTx({
@@ -553,7 +583,6 @@ export default function AdminDashboard() {
         keterangan: ket,
         tanggal,
         periode: periodeTransaksi,
-        status_buku: "OPEN",
         pencatat: pencatatAktif,
       };
       if (notaPreview) {
@@ -615,7 +644,7 @@ export default function AdminDashboard() {
 
   const handleDelete = async (item: Transaction) => {
     if (isTxClosed(item)) {
-      alert("Transaksi pada periode yang sudah CLOSED tidak dapat dihapus.");
+      alert("Transaksi pada periode CLOSED tidak dapat dihapus.");
       return;
     }
     const id_transaksi = item.id_transaksi || "";
@@ -837,12 +866,12 @@ export default function AdminDashboard() {
             <div>
               <h2 className="font-bold text-lg text-[#0b1c30]">Manajemen Periode &amp; Tutup Buku</h2>
               <p className="text-xs text-slate-500">
-                Periode yang sudah CLOSED akan terkunci agar mutasi terverifikasi tidak berubah.
+                Periode berstatus CLOSED mengunci mutasi terkait agar saldo &amp; audit tetap konsisten.
               </p>
             </div>
             {activePeriode && (
               <div className="text-xs bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 text-emerald-950">
-                Periode Berjalan: <strong>{activePeriode.periode}</strong> &bull; Status:{" "}
+                Periode Aktif: <strong>{activePeriode.periode}</strong> &bull; Status:{" "}
                 <strong>{activePeriode.status}</strong> &bull; Saldo Awal:{" "}
                 <strong>Rp {Number(activePeriode.saldo_awal || 0).toLocaleString("id-ID")}</strong>
               </div>
@@ -858,13 +887,13 @@ export default function AdminDashboard() {
                 type="text"
                 value={catatanTutupBuku}
                 onChange={(e) => setCatatanTutupBuku(e.target.value)}
-                placeholder={`Contoh: Tutup buku periode ${activePeriode?.periode || "2026-12"} terverifikasi DKM`}
+                placeholder={`Contoh: Tutup buku periode ${activePeriode?.periode || "2026-12"} selesai dan diverifikasi.`}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
             <button
               type="button"
-              onClick={handleTutupBuku}
+              onClick={handleClosePeriode}
               disabled={closingPeriode || !activePeriode}
               className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm disabled:opacity-50 whitespace-nowrap"
             >
@@ -883,13 +912,23 @@ export default function AdminDashboard() {
                 {closedPeriodes.map((p, idx) => (
                   <div
                     key={`${p.periode}-${idx}`}
-                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1"
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5"
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-slate-800">Periode {p.periode}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-slate-800 text-white text-[10px] font-bold">
-                        CLOSED
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-full bg-slate-800 text-white text-[10px] font-bold">
+                          CLOSED
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleReopenPeriode(p.periode)}
+                          disabled={closingPeriode}
+                          className="px-2 py-0.5 rounded-md bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-[10px] font-semibold disabled:opacity-50"
+                        >
+                          Buka Ulang
+                        </button>
+                      </div>
                     </div>
                     <p className="text-slate-600">
                       Saldo Akhir:{" "}
@@ -1054,7 +1093,9 @@ export default function AdminDashboard() {
               <div className="mt-4 p-4 rounded-xl bg-emerald-50 border border-emerald-100 space-y-2 text-xs">
                 <div className="flex justify-between">
                   <span className="text-slate-600 font-medium">Proxy &amp; Web App:</span>
-                  <span className="text-[#047857] font-semibold">connected (/api/imaroh &amp; /api/kas)</span>
+                  <span className="text-[#047857] font-semibold">
+                    connected (/api/imaroh &amp; /api/kas)
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600 font-medium">Penyimpanan Bukti Nota:</span>
@@ -1124,7 +1165,7 @@ export default function AdminDashboard() {
             <div>
               <h2 className="font-bold text-lg text-[#0b1c30]">Riwayat Mutasi &amp; Laporan Kas</h2>
               <p className="print:hidden text-xs text-slate-500">
-                Filter transaksi berdasarkan bulan dan jenis pengeluaran/pemasukan.
+                Filter transaksi berdasarkan periode dan jenis pengeluaran/pemasukan.
               </p>
             </div>
 
@@ -1223,7 +1264,8 @@ export default function AdminDashboard() {
                   filteredTransaksi.map((item, idx) => {
                     const closed = isTxClosed(item);
                     const periodeLabel =
-                      item.periode || (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "-");
+                      item.periode ||
+                      (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "-");
 
                     return (
                       <tr
@@ -1238,7 +1280,9 @@ export default function AdminDashboard() {
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[11px] text-slate-700">{periodeLabel}</span>
+                            <span className="font-mono text-[11px] text-slate-700">
+                              {periodeLabel}
+                            </span>
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                 closed
