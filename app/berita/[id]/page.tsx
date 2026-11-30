@@ -1,8 +1,7 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
-
-export const dynamic = "force-dynamic";
 
 const SITE_URL = "https://imaroh.kalibu.id";
 const NEWS_OG_IMAGE = `${SITE_URL}/mbm_news.jpg`;
@@ -81,7 +80,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function BeritaSharePage({
+async function BeritaDetailContent({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -90,49 +89,67 @@ export default async function BeritaSharePage({
   const berita = await getBeritaById(id);
 
   return (
-    <main className="min-h-screen bg-gradient-to-b from-[#f0fdf4] via-[#f8f9ff] to-[#f0fdf4] text-[#0b1c30] flex items-center justify-center p-4 md:p-8">
-      <div className="max-w-xl w-full bg-white rounded-3xl shadow-md border border-slate-200 p-6 md:p-8 space-y-5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-            Baitul Mu&apos;minin News
+    <div className="max-w-xl w-full bg-white rounded-3xl shadow-md border border-slate-200 p-6 md:p-8 space-y-5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+          Baitul Mu&apos;minin News
+        </span>
+        {berita?.tanggal_update && (
+          <span className="text-xs font-medium text-slate-400">
+            {berita.tanggal_update}
           </span>
-          {berita?.tanggal_update && (
-            <span className="text-xs font-medium text-slate-400">
-              {berita.tanggal_update}
-            </span>
-          )}
-        </div>
-
-        <h1 className="text-xl md:text-2xl font-extrabold text-[#0b1c30] leading-snug">
-          {berita?.judul || "Kabar Kegiatan & Perawatan Masjid Baitul Mu'minin"}
-        </h1>
-
-        <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
-          {berita?.ringkasan ||
-            "Silakan kunjungi portal utama Masjid Baitul Mu'minin untuk melihat dokumentasi lengkap dan update kegiatan terbaru."}
-        </p>
-
-        {berita?.petugas && (
-          <p className="text-xs text-slate-500">
-            Petugas Lapangan: <strong className="text-slate-700">{berita.petugas}</strong>
-          </p>
         )}
-
-        <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href="/#baitul-muminin-news"
-            className="inline-flex items-center justify-center rounded-xl bg-[#047857] hover:bg-[#064e3b] text-white text-xs font-bold px-5 py-2.5 transition"
-          >
-            Lihat Galeri &amp; Semua Kabar →
-          </Link>
-          <Link
-            href="/"
-            className="text-xs font-semibold text-slate-500 hover:text-slate-800"
-          >
-            Beranda Portal
-          </Link>
-        </div>
       </div>
+
+      <h1 className="text-xl md:text-2xl font-extrabold text-[#0b1c30] leading-snug">
+        {berita?.judul || "Kabar Kegiatan & Perawatan Masjid Baitul Mu'minin"}
+      </h1>
+
+      <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+        {berita?.ringkasan ||
+          "Silakan kunjungi portal utama Masjid Baitul Mu'minin untuk melihat dokumentasi lengkap dan update kegiatan terbaru."}
+      </p>
+
+      {berita?.petugas && (
+        <p className="text-xs text-slate-500">
+          Petugas Lapangan: <strong className="text-slate-700">{berita.petugas}</strong>
+        </p>
+      )}
+
+      <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+        <Link
+          href="/#baitul-muminin-news"
+          className="inline-flex items-center justify-center rounded-xl bg-[#047857] hover:bg-[#064e3b] text-white text-xs font-bold px-5 py-2.5 transition"
+        >
+          Lihat Galeri &amp; Semua Kabar →
+        </Link>
+        <Link
+          href="/"
+          className="text-xs font-semibold text-slate-500 hover:text-slate-800"
+        >
+          Beranda Portal
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+export default function BeritaSharePage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  return (
+    <main className="min-h-screen bg-gradient-to-b from-[#f0fdf4] via-[#f8f9ff] to-[#f0fdf4] text-[#0b1c30] flex items-center justify-center p-4 md:p-8">
+      <Suspense
+        fallback={
+          <div className="max-w-xl w-full bg-white rounded-3xl shadow-md border border-slate-200 p-6 md:p-8 text-xs text-slate-500">
+            Memuat kabar kegiatan masjid...
+          </div>
+        }
+      >
+        <BeritaDetailContent params={params} />
+      </Suspense>
     </main>
   );
 }
