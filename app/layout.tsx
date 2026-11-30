@@ -30,7 +30,9 @@ export const metadata: Metadata = {
       "Portal transparansi kas masjid, jadwal kajian, kabar kegiatan, dan informasi resmi Masjid Baitul Mu'minin.",
     images: [
       {
-        url: "/kajian-rutin.jpg",
+        url: "/mbm_news.jpg",
+        width: 1080,
+        height: 1350,
         alt: "Masjid Baitul Mu'minin — Citra Mandiri Regency",
       },
     ],
@@ -40,7 +42,7 @@ export const metadata: Metadata = {
     title: "Imaroh — Portal Resmi Masjid Baitul Mu'minin",
     description:
       "Portal transparansi kas masjid, jadwal kajian, kabar kegiatan, dan informasi resmi Masjid Baitul Mu'minin.",
-    images: ["/kajian-rutin.jpg"],
+    images: ["/mbm_news.jpg"],
   },
 };
 
