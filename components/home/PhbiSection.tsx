@@ -25,7 +25,23 @@ function buildPhbiShareUrl(origin: string): string {
   return origin ? `${origin}/#phbi` : "https://imaroh.kalibu.id/#phbi";
 }
 
-function buildPhbiShareText(agenda: PhbiAgendaRecord, shareUrl: string): string {
+function resolvePosterShareUrl(posterSrc: string, origin: string): string {
+  const clean = String(posterSrc || "").trim();
+  if (!clean) return "";
+  if (clean.startsWith("http://") || clean.startsWith("https://")) {
+    return clean;
+  }
+  if (origin && clean.startsWith("/")) {
+    return `${origin}${clean}`;
+  }
+  return "";
+}
+
+function buildPhbiShareText(
+  agenda: PhbiAgendaRecord,
+  shareUrl: string,
+  posterShareUrl: string
+): string {
   const header = agenda.label_atas || "Syiar Masjid Baitul Mu'minin";
   const lines = [
     `🕌 *${header}*`,
@@ -39,6 +55,9 @@ function buildPhbiShareText(agenda: PhbiAgendaRecord, shareUrl: string): string 
   if (agenda.lokasi_utama) {
     lines.push(`📍 Lokasi: ${agenda.lokasi_utama}`);
   }
+  if (posterShareUrl) {
+    lines.push(`🖼️ Poster: ${posterShareUrl}`);
+  }
   lines.push(`Info agenda: ${shareUrl}`);
 
   return lines.join("\n\n");
@@ -47,12 +66,14 @@ function buildPhbiShareText(agenda: PhbiAgendaRecord, shareUrl: string): string 
 function PhbiShareButtons({
   agenda,
   origin,
+  posterShareUrl,
 }: {
   agenda: PhbiAgendaRecord;
   origin: string;
+  posterShareUrl: string;
 }) {
   const shareUrl = buildPhbiShareUrl(origin);
-  const shareText = buildPhbiShareText(agenda, shareUrl);
+  const shareText = buildPhbiShareText(agenda, shareUrl, posterShareUrl);
 
   const waHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
   const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
@@ -120,6 +141,7 @@ export default function PhbiSection() {
   const posterSrc =
     posterCandidates[Math.min(posterFallbackIdx, Math.max(0, posterCandidates.length - 1))] ||
     posterRaw;
+  const posterShareUrl = resolvePosterShareUrl(posterSrc, origin);
 
   const catatanDanaText =
     agenda.catatan_dana ||
@@ -284,7 +306,11 @@ export default function PhbiSection() {
                 </Link>
               </div>
 
-              <PhbiShareButtons agenda={agenda} origin={origin} />
+              <PhbiShareButtons
+                agenda={agenda}
+                origin={origin}
+                posterShareUrl={posterShareUrl}
+              />
             </div>
           </div>
         </div>
