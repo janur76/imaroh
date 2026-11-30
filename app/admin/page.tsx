@@ -203,7 +203,7 @@ export default function AdminDashboard() {
   const editGalleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const [jenis, setJenis] = useState("masuk");
-  const [tanggalInput, setTanggalInput] = useState(() => getTodayJakartaIso());
+  const [tanggalInput, setTanggalInput] = useState("");
   const [kategoriInput, setKategoriInput] = useState("Operasional & Infak Umum");
   const [nominal, setNominal] = useState("");
   const [keterangan, setKeterangan] = useState("");
@@ -403,6 +403,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     setPrintMeta(createPrintStamp());
+    setTanggalInput((prev) => prev || getTodayJakartaIso());
     loadDataKas();
   }, []);
 
