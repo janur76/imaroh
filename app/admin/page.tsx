@@ -275,39 +275,69 @@ export default function AdminDashboard() {
         setPeriodes(Array.isArray(kasRes.periodes) ? kasRes.periodes : []);
       }
 
-      const sourceTransactions =
-        Array.isArray(kasRes?.transactions) && kasRes.transactions.length > 0
-          ? kasRes.transactions
-          : Array.isArray(result?.kas)
+      const kasMetaById = new Map<string, any>();
+      if (Array.isArray(kasRes?.transactions)) {
+        kasRes.transactions.forEach((ktx: any) => {
+          const key = String(ktx?.id_transaksi || ktx?.id || "").trim();
+          if (key) kasMetaById.set(key, ktx);
+        });
+      }
+
+      const baseTransactions =
+        Array.isArray(result?.kas) && result.kas.length > 0
           ? result.kas
+          : Array.isArray(kasRes?.transactions)
+          ? kasRes.transactions
           : [];
 
-      const formattedData = sourceTransactions.map((item: any, index: number) => {
-        const originalId = item.id_transaksi || item.id;
-        const tanggalClean = item.tanggal ? String(item.tanggal).split("T")[0] : "";
-        const computedPeriode = item.periode || (tanggalClean ? tanggalClean.slice(0, 7) : "");
+      const formattedData = baseTransactions.map((item: any, index: number) => {
+        const originalId = String(item.id_transaksi || item.id || "").trim();
+        const meta = originalId ? kasMetaById.get(originalId) : undefined;
 
-        if (originalId) {
-          return {
-            ...item,
-            id_transaksi: originalId,
-            periode: computedPeriode,
-            status_buku: item.status_buku || "OPEN",
-          };
-        }
+        const mergedNominal =
+          Number(item.nominal ?? 0) !== 0
+            ? Number(item.nominal ?? 0)
+            : Number(meta?.nominal ?? 0);
 
-        const dateStr = tanggalClean || "2026-11-01";
-        const [y, m] = dateStr.split("-");
-        const ym = y && m ? `${y}${m}` : "202611";
-        const jenisStr = String(item.jenis || "").toLowerCase();
-        const prefix = jenisStr.includes("keluar") ? "OUT-" : "IN-";
-        const paddedIdx = String(index + 1).padStart(3, "0");
+        const mergedTanggal = String(item.tanggal || meta?.tanggal || "");
+        const tanggalClean = mergedTanggal ? mergedTanggal.split("T")[0] : "";
+        const computedPeriode = String(
+          item.periode || meta?.periode || (tanggalClean ? tanggalClean.slice(0, 7) : "")
+        );
+        const mergedStatusBuku = String(
+          item.status_buku || meta?.status_buku || "OPEN"
+        ).toUpperCase();
+        const mergedCatatanAudit = String(
+          item.catatan_audit || meta?.catatan_audit || ""
+        );
+        const mergedBuktiUrl = String(item.bukti_url || meta?.bukti_url || "");
+        const mergedJenis = String(item.jenis || meta?.jenis || "Masuk");
+        const mergedKeterangan = String(item.keterangan || meta?.keterangan || "");
+
+        const resolvedId =
+          originalId ||
+          (() => {
+            const dateStr = tanggalClean || "2026-11-01";
+            const [y, m] = dateStr.split("-");
+            const ym = y && m ? `${y}${m}` : "202611";
+            const jenisStr = mergedJenis.toLowerCase();
+            const prefix = jenisStr.includes("keluar") ? "OUT-" : "IN-";
+            const paddedIdx = String(index + 1).padStart(3, "0");
+            return `${prefix}${ym}-${paddedIdx}`;
+          })();
 
         return {
+          ...meta,
           ...item,
-          id_transaksi: `${prefix}${ym}-${paddedIdx}`,
+          id_transaksi: resolvedId,
+          tanggal: mergedTanggal,
+          keterangan: mergedKeterangan,
+          jenis: mergedJenis,
+          nominal: mergedNominal,
+          bukti_url: mergedBuktiUrl,
           periode: computedPeriode,
-          status_buku: item.status_buku || "OPEN",
+          status_buku: mergedStatusBuku,
+          catatan_audit: mergedCatatanAudit,
         };
       });
 
