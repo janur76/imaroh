@@ -2,9 +2,6 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { DEFAULT_SYIAR_PROGRAMS, SyiarProgramRecord } from "@/lib/syiar";
 
-export const runtime = "nodejs";
-export const dynamic = "force-dynamic";
-
 function extractGoogleDriveId(rawUrl: string): string | null {
   const trimmed = String(rawUrl || "").trim();
   if (!trimmed) return null;
@@ -107,7 +104,6 @@ export async function GET(
         const contentType = (res.headers.get("content-type") || "").toLowerCase();
         const arrayBuffer = await res.arrayBuffer();
 
-        // Pastikan benar-benar gambar (bukan halaman HTML login/error Google Drive)
         if (
           arrayBuffer.byteLength > 200 &&
           (contentType.startsWith("image/") ||
@@ -121,7 +117,8 @@ export async function GET(
             status: 200,
             headers: {
               "Content-Type": finalType,
-              "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+              "Cache-Control":
+                "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
               "X-Content-Type-Options": "nosniff",
             },
           });
