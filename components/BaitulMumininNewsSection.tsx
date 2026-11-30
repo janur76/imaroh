@@ -40,6 +40,54 @@ function FacebookIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   );
 }
 
+function extractDriveFileId(rawUrl: string): string | null {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  const filePathMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (filePathMatch?.[1]) return filePathMatch[1];
+
+  const dPathMatch = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/);
+  if (dPathMatch?.[1] && trimmed.includes("drive.google.com")) return dPathMatch[1];
+
+  const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (
+    idParamMatch?.[1] &&
+    (trimmed.includes("drive.google.com") || trimmed.includes("googleusercontent.com"))
+  ) {
+    return idParamMatch[1];
+  }
+
+  const lhMatch = trimmed.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
+  if (lhMatch?.[1]) return lhMatch[1];
+
+  return null;
+}
+
+function buildPhotoCandidates(rawUrl: string): string[] {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return [];
+
+  const fileId = extractDriveFileId(trimmed);
+  if (!fileId) {
+    return [trimmed];
+  }
+
+  const primary = `https://lh3.googleusercontent.com/d/${fileId}`;
+  const thumb = `https://drive.google.com/thumbnail?id=${fileId}&sz=w1200`;
+  const ucView = `https://drive.google.com/uc?export=view&id=${fileId}`;
+
+  return Array.from(new Set([primary, thumb, ucView, trimmed]));
+}
+
+function parsePhotoGroups(fotoUrl: string | null): string[][] {
+  if (!fotoUrl) return [];
+  return fotoUrl
+    .split(/[\n,]+/)
+    .map((entry) => buildPhotoCandidates(entry))
+    .filter((candidates) => candidates.length > 0);
+}
+
 function buildNewsShareText(item: BeritaItem, shareUrl: string): string {
   const lines = [
     `🕌 *Baitul Mu'minin News* (${item.status || "Update"})`,
@@ -50,6 +98,13 @@ function buildNewsShareText(item: BeritaItem, shareUrl: string): string {
   if (item.tanggal_update) {
     lines.push(`Update: ${item.tanggal_update}`);
   }
+
+  const firstPhotoGroup = parsePhotoGroups(item.foto_url)[0];
+  const firstPhotoUrl = firstPhotoGroup?.[0] || "";
+  if (firstPhotoUrl && firstPhotoUrl.startsWith("http")) {
+    lines.push(`Foto kegiatan: ${firstPhotoUrl}`);
+  }
+
   if (shareUrl) {
     lines.push(`Selengkapnya: ${shareUrl}`);
   }
@@ -110,54 +165,6 @@ function NewsShareButtons({
       </a>
     </div>
   );
-}
-
-function extractDriveFileId(rawUrl: string): string | null {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return null;
-
-  const filePathMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-  if (filePathMatch?.[1]) return filePathMatch[1];
-
-  const dPathMatch = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/);
-  if (dPathMatch?.[1] && trimmed.includes("drive.google.com")) return dPathMatch[1];
-
-  const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  if (
-    idParamMatch?.[1] &&
-    (trimmed.includes("drive.google.com") || trimmed.includes("googleusercontent.com"))
-  ) {
-    return idParamMatch[1];
-  }
-
-  const lhMatch = trimmed.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
-  if (lhMatch?.[1]) return lhMatch[1];
-
-  return null;
-}
-
-function buildPhotoCandidates(rawUrl: string): string[] {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return [];
-
-  const fileId = extractDriveFileId(trimmed);
-  if (!fileId) {
-    return [trimmed];
-  }
-
-  const primary = `https://lh3.googleusercontent.com/d/${fileId}`;
-  const thumb = `https://drive.google.com/thumbnail?id=${fileId}&sz=w1200`;
-  const ucView = `https://drive.google.com/uc?export=view&id=${fileId}`;
-
-  return Array.from(new Set([primary, thumb, ucView, trimmed]));
-}
-
-function parsePhotoGroups(fotoUrl: string | null): string[][] {
-  if (!fotoUrl) return [];
-  return fotoUrl
-    .split(/[\n,]+/)
-    .map((entry) => buildPhotoCandidates(entry))
-    .filter((candidates) => candidates.length > 0);
 }
 
 function statusBadgeStyle(status: string) {
