@@ -4,6 +4,7 @@ import {
   executeTutupBukuAction,
   getKasTransactions,
   getTutupBukuPeriodes,
+  updateKasTransaction,
 } from "@/lib/sheets";
 
 export async function GET(request: Request) {
@@ -58,17 +59,38 @@ export async function POST(request: Request) {
       });
     }
 
+    if (action === "UPDATE_TRANSACTION") {
+      const updated = await updateKasTransaction({
+        id_transaksi: String(body.id_transaksi || ""),
+        tanggal: String(body.tanggal || ""),
+        keterangan: String(body.keterangan || ""),
+        jenis: String(body.jenis || "Masuk"),
+        kategori: String(body.kategori || "Operasional & Infak Umum"),
+        nominal: (body.nominal as number | string) ?? 0,
+        pencatat: String(body.pencatat || "Admin DKM"),
+        bukti_url: body.bukti_url !== undefined ? String(body.bukti_url) : undefined,
+        hapus_bukti: Boolean(body.hapus_bukti),
+        akun: body.akun ? String(body.akun) : undefined,
+      });
+
+      return NextResponse.json({
+        ok: true,
+        transaction: updated,
+      });
+    }
+
     const created = await createKasTransaction({
       id_transaksi: body.id_transaksi ? String(body.id_transaksi) : undefined,
       tanggal: String(body.tanggal || ""),
       keterangan: String(body.keterangan || ""),
       jenis: String(body.jenis || "Masuk") === "Keluar" ? "Keluar" : "Masuk",
-      kategori: String(body.kategori || "Umum"),
+      kategori: String(body.kategori || "Operasional & Infak Umum"),
       nominal: (body.nominal as number | string) ?? 0,
-      pencatat: String(body.pencatat || "Admin"),
+      pencatat: String(body.pencatat || "Admin DKM"),
       bukti_url: body.bukti_url ? String(body.bukti_url) : "",
       periode: body.periode ? String(body.periode) : undefined,
       catatan_audit: body.catatan_audit ? String(body.catatan_audit) : "",
+      akun: body.akun ? String(body.akun) : "Tunai / Brankas",
       allowRollForwardIfClosed: Boolean(body.allowRollForwardIfClosed),
     });
 
