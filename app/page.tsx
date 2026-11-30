@@ -22,6 +22,56 @@ interface KajianRecord {
   [key: string]: any;
 }
 
+const POS_DANA_LIST = [
+  "Operasional & Infak Umum",
+  "Pembangunan & Renovasi",
+  "Sosial, Yatim & Dhuafa",
+  "Program Khusus (Qurban / PHBI / Kajian)",
+];
+
+function resolvePosDana(item: any): string {
+  const kat = String(item?.kategori || "").trim().toLowerCase();
+  const ket = String(item?.keterangan || "").trim().toLowerCase();
+
+  if (kat.includes("pembangunan") || kat.includes("renovasi") || ket.includes("[pembangunan]")) {
+    return "Pembangunan & Renovasi";
+  }
+  if (
+    kat.includes("sosial") ||
+    kat.includes("yatim") ||
+    kat.includes("dhuafa") ||
+    ket.includes("[yatim]") ||
+    ket.includes("[sosial]")
+  ) {
+    return "Sosial, Yatim & Dhuafa";
+  }
+  if (
+    kat.includes("program") ||
+    kat.includes("qurban") ||
+    kat.includes("phbi") ||
+    kat.includes("kajian") ||
+    ket.includes("[qurban]") ||
+    ket.includes("[phbi")
+  ) {
+    return "Program Khusus (Qurban / PHBI / Kajian)";
+  }
+  return "Operasional & Infak Umum";
+}
+
+function resolveAkunKas(item: any): "Tunai / Brankas" | "Bank / QRIS" {
+  const akun = String(item?.akun || "").trim().toLowerCase();
+  const ket = String(item?.keterangan || "").trim().toLowerCase();
+  if (
+    akun.includes("bank") ||
+    akun.includes("qris") ||
+    akun.includes("transfer") ||
+    ket.includes("[qris]")
+  ) {
+    return "Bank / QRIS";
+  }
+  return "Tunai / Brankas";
+}
+
 function resolveHeaderDanAlamat(rawNama?: string, rawAlamat?: string) {
   const cleanNama = String(rawNama || "Masjid Baitul Mu'minin").trim();
   const cleanAlamat = String(rawAlamat || "").trim();
@@ -143,17 +193,14 @@ export default function PublicPortal() {
   const [kasList, setKasList] = useState<any[]>(() =>
     Array.isArray(initialCached?.kas) ? [...initialCached.kas].reverse() : []
   );
-  const [inventarisList, setInventarisList] = useState<any[]>(() =>
-    Array.isArray(initialCached?.inventaris) ? initialCached.inventaris : []
-  );
   const [kajianList, setKajianList] = useState<KajianRecord[]>(() =>
     Array.isArray(initialCached?.kajian) ? initialCached.kajian : []
   );
   const [syiarRecords, setSyiarRecords] = useState<SyiarProgramRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(() => !initialCached);
   const [filterMutasi, setFilterMutasi] = useState<FilterMutasi>("semua");
+  const [filterPosPublik, setFilterPosPublik] = useState<string>("semua");
 
-  // Modal Detail Agenda Kajian & Lightbox Foto
   const [selectedKajian, setSelectedKajian] = useState<KajianRecord | null>(null);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; judul: string } | null>(null);
   const [photoFallbackIdx, setPhotoFallbackIdx] = useState<Record<string, number>>({});
@@ -164,11 +211,7 @@ export default function PublicPortal() {
       setProfil(data.profil[0]);
     }
     if (Array.isArray(data.kas)) {
-      // Tampilkan data terbaru lebih dulu tanpa mengubah ID dari database.
       setKasList([...data.kas].reverse());
-    }
-    if (Array.isArray(data.inventaris)) {
-      setInventarisList(data.inventaris);
     }
     if (Array.isArray(data.kajian)) {
       setKajianList(data.kajian);
@@ -177,13 +220,42 @@ export default function PublicPortal() {
 
   const loadPublicData = useCallback(async () => {
     try {
-      const data = await fetchImarohData("all", {
-        allowStale: true,
-        onBackgroundUpdate: (fresh) => {
-          applyPayloadToState(fresh);
-        },
-      });
+      const [data, kasRes]: [ImarohApiResponse | null, any] = await Promise.all([
+        fetchImarohData("all", {
+          allowStale: true,
+          onBackgroundUpdate: (fresh) => {
+            applyPayloadToState(fresh);
+          },
+        }).catch(() => null),
+        fetch("/api/kas", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]);
+
       applyPayloadToState(data);
+
+      if (kasRes?.ok && Array.isArray(kasRes.transactions)) {
+        const apiKasById = new Map<string, any>();
+        kasRes.transactions.forEach((ktx: any) => {
+          const idKey = String(ktx?.id_transaksi || "").trim();
+          if (idKey) apiKasById.set(idKey, ktx);
+        });
+
+        setKasList((prev) => {
+          const source =
+            prev.length > 0 ? prev : [...kasRes.transactions].reverse();
+          return source.map((item: any) => {
+            const idKey = String(item?.id_transaksi || item?.id || "").trim();
+            const matched = idKey ? apiKasById.get(idKey) : undefined;
+            return {
+              ...matched,
+              ...item,
+              kategori: item?.kategori || matched?.kategori || "Operasional & Infak Umum",
+              akun: item?.akun || matched?.akun || "Tunai / Brankas",
+            };
+          });
+        });
+      }
     } catch (error) {
       console.error("Gagal memuat data portal:", error);
     } finally {
@@ -203,34 +275,66 @@ export default function PublicPortal() {
       .catch(() => {});
   }, [loadPublicData]);
 
-  const { totalMasuk, totalKeluar, saldoBersih } = useMemo(() => {
-    let masuk = 0;
-    let keluar = 0;
-    kasList.forEach((item) => {
-      const nom = Number(item.nominal || 0);
-      const jns = String(item.jenis || "").toLowerCase();
-      if (jns.includes("masuk")) masuk += nom;
-      if (jns.includes("keluar")) keluar += nom;
-    });
-    return {
-      totalMasuk: masuk,
-      totalKeluar: keluar,
-      saldoBersih: masuk - keluar,
-    };
-  }, [kasList]);
+  const { totalMasuk, totalKeluar, saldoBersih, saldoTunai, saldoBank, posBalances } =
+    useMemo(() => {
+      let masuk = 0;
+      let keluar = 0;
+      let tunai = 0;
+      let bank = 0;
+      const perPos: Record<string, number> = {
+        "Operasional & Infak Umum": 0,
+        "Pembangunan & Renovasi": 0,
+        "Sosial, Yatim & Dhuafa": 0,
+        "Program Khusus (Qurban / PHBI / Kajian)": 0,
+      };
+
+      kasList.forEach((item) => {
+        const nom = Number(item.nominal || 0);
+        const jns = String(item.jenis || "").toLowerCase();
+        const isMasuk = jns.includes("masuk");
+        const isKeluar = jns.includes("keluar");
+        const signed = isMasuk ? nom : isKeluar ? -nom : 0;
+
+        if (isMasuk) masuk += nom;
+        if (isKeluar) keluar += nom;
+
+        const akun = resolveAkunKas(item);
+        if (akun === "Bank / QRIS") {
+          bank += signed;
+        } else {
+          tunai += signed;
+        }
+
+        const pos = resolvePosDana(item);
+        perPos[pos] = (perPos[pos] || 0) + signed;
+      });
+
+      return {
+        totalMasuk: masuk,
+        totalKeluar: keluar,
+        saldoBersih: masuk - keluar,
+        saldoTunai: tunai,
+        saldoBank: bank,
+        posBalances: perPos,
+      };
+    }, [kasList]);
 
   const filteredKasList = useMemo(() => {
     return kasList.filter((item) => {
       const jns = String(item.jenis || "").toLowerCase();
       const ket = String(item.keterangan || "").toLowerCase();
+      const pos = resolvePosDana(item);
 
-      if (filterMutasi === "masuk") return jns.includes("masuk");
-      if (filterMutasi === "keluar") return jns.includes("keluar");
-      if (filterMutasi === "qris") return ket.includes("[qris]") || ket.includes("qris");
-      if (filterMutasi === "phbi") return ket.includes("[phbi") || ket.includes("phbi");
+      if (filterMutasi === "masuk" && !jns.includes("masuk")) return false;
+      if (filterMutasi === "keluar" && !jns.includes("keluar")) return false;
+      if (filterMutasi === "qris" && !(ket.includes("[qris]") || ket.includes("qris"))) return false;
+      if (filterMutasi === "phbi" && !(ket.includes("[phbi") || ket.includes("phbi"))) return false;
+
+      if (filterPosPublik !== "semua" && pos !== filterPosPublik) return false;
+
       return true;
     });
-  }, [kasList, filterMutasi]);
+  }, [kasList, filterMutasi, filterPosPublik]);
 
   const {
     nama: namaMasjidHeader,
@@ -373,21 +477,21 @@ export default function PublicPortal() {
       )}
 
       {/* Hero Section & Ringkasan Saldo */}
-      <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 space-y-6">
         <div className="bg-gradient-to-br from-[#064e3b] via-[#047857] to-[#022c22] text-white p-8 md:p-10 rounded-3xl shadow-xl relative overflow-hidden">
           <div className="absolute right-0 top-0 translate-x-8 -translate-y-8 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
           <div className="relative z-10 grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
             <div className="md:col-span-2 space-y-3">
               <span className="text-xs uppercase tracking-widest font-semibold text-emerald-200 bg-white/10 px-3 py-1 rounded-full border border-white/10">
-                Transparansi Keuangan Umat
+                Transparansi Keuangan Umat • Citra Mandiri Regency
               </span>
               <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight">
                 Akuntabilitas &amp; Keterbukaan Kas Masjid
               </h2>
               <p className="text-sm text-emerald-100/90 max-w-xl">
                 Seluruh catatan infak, donasi jamaah, dan alokasi belanja operasional dikelola secara
-                transparan dan dapat dipantau langsung oleh masyarakat secara real-time.
+                transparan per pos dana dan dapat dipantau langsung oleh warga secara real-time.
               </p>
             </div>
 
@@ -408,7 +512,62 @@ export default function PublicPortal() {
                   Keluar: Rp {totalKeluar.toLocaleString("id-ID")}
                 </span>
               </div>
+              <div className="mt-2 pt-2 border-t border-white/10 flex justify-between gap-2 text-[11px] text-emerald-100/90">
+                <span>Tunai: Rp {saldoTunai.toLocaleString("id-ID")}</span>
+                <span>Bank/QRIS: Rp {saldoBank.toLocaleString("id-ID")}</span>
+              </div>
             </div>
+          </div>
+        </div>
+
+        {/* Transparansi Saldo per Pos Dana (ISAK 35) */}
+        <div className="bg-white p-5 md:p-6 rounded-3xl shadow-sm border border-slate-200 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 className="font-extrabold text-sm md:text-base text-[#0b1c30]">
+                Rincian Amanah Saldo per Pos Dana
+              </h3>
+              <p className="text-xs text-slate-500">
+                Dana terikat (pembangunan, sosial/yatim, dan program khusus) dipisahkan dari kas operasional harian.
+              </p>
+            </div>
+            {filterPosPublik !== "semua" && (
+              <button
+                type="button"
+                onClick={() => setFilterPosPublik("semua")}
+                className="self-start sm:self-auto text-xs font-semibold text-[#047857] hover:underline"
+              >
+                Reset Filter Pos Dana
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+            {POS_DANA_LIST.map((posName) => {
+              const active = filterPosPublik === posName;
+              const val = posBalances[posName] || 0;
+              return (
+                <button
+                  key={posName}
+                  type="button"
+                  onClick={() => setFilterPosPublik(active ? "semua" : posName)}
+                  className={`p-3.5 rounded-2xl border text-left transition ${
+                    active
+                      ? "bg-emerald-50 border-[#047857] ring-1 ring-[#047857]"
+                      : "bg-slate-50/80 border-slate-200 hover:bg-slate-100/80"
+                  }`}
+                >
+                  <span className="block text-[11px] font-semibold text-slate-600 line-clamp-1">
+                    {posName}
+                  </span>
+                  <strong className="block text-base font-extrabold text-[#064e3b] mt-1">
+                    {loading && kasList.length === 0
+                      ? "..."
+                      : `Rp ${val.toLocaleString("id-ID")}`}
+                  </strong>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -461,7 +620,7 @@ export default function PublicPortal() {
                   <tr>
                     <th className="p-3 whitespace-nowrap">ID Transaksi</th>
                     <th className="p-3 whitespace-nowrap">Tanggal</th>
-                    <th className="p-3">Keterangan</th>
+                    <th className="p-3">Keterangan &amp; Pos Dana</th>
                     <th className="p-3 whitespace-nowrap">Jenis</th>
                     <th className="p-3 text-right whitespace-nowrap">Nominal (Rp)</th>
                   </tr>
@@ -475,15 +634,23 @@ export default function PublicPortal() {
                     </tr>
                   ) : filteredKasList.length > 0 ? (
                     filteredKasList.slice(0, 20).map((item, idx) => (
-                      <tr key={item.id_transaksi || item.id || idx} className="hover:bg-slate-50 transition">
+                      <tr
+                        key={item.id_transaksi || item.id || idx}
+                        className="hover:bg-slate-50 transition"
+                      >
                         <td className="p-3 whitespace-nowrap font-mono font-semibold text-emerald-700">
                           {item.id_transaksi || item.id || "-"}
                         </td>
                         <td className="p-3 whitespace-nowrap font-medium text-slate-700">
                           {item.tanggal ? String(item.tanggal).split("T")[0] : "-"}
                         </td>
-                        <td className="p-3 font-semibold text-slate-900">
-                          {item.keterangan || "-"}
+                        <td className="p-3">
+                          <div className="font-semibold text-slate-900">
+                            {item.keterangan || "-"}
+                          </div>
+                          <span className="inline-block mt-0.5 text-[10px] font-medium text-slate-500">
+                            Pos: {resolvePosDana(item)} &bull; {resolveAkunKas(item)}
+                          </span>
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <span
@@ -515,7 +682,10 @@ export default function PublicPortal() {
 
           {/* Sidebar Samping (QRIS & Kajian) */}
           <div className="space-y-6">
-            <div id="qris" className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3">
+            <div
+              id="qris"
+              className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3"
+            >
               <h3 className="font-extrabold text-sm text-[#0b1c30]">💳 QRIS Donasi / Infak</h3>
 
               <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 px-3.5 py-3 text-center space-y-1">
@@ -599,9 +769,7 @@ export default function PublicPortal() {
                         </p>
 
                         {kajian.tempat && (
-                          <p className="text-[11px] text-slate-500">
-                            Tempat: {kajian.tempat}
-                          </p>
+                          <p className="text-[11px] text-slate-500">Tempat: {kajian.tempat}</p>
                         )}
 
                         <div className="pt-1 flex items-center justify-between border-t border-emerald-100/80">
