@@ -2,6 +2,7 @@ import crypto from "crypto";
 
 export type BukuStatus = "OPEN" | "CLOSED";
 export type JenisTransaksi = "Masuk" | "Keluar";
+export type AkunKas = "Tunai / Brankas" | "Bank / QRIS" | string;
 
 export interface KasTransaction {
   rowIndex: number;
@@ -16,6 +17,7 @@ export interface KasTransaction {
   periode: string;
   status_buku: BukuStatus;
   catatan_audit: string;
+  akun: AkunKas;
 }
 
 export interface TutupBukuPeriode {
@@ -42,6 +44,7 @@ export interface CreateKasInput {
   bukti_url?: string;
   periode?: string;
   catatan_audit?: string;
+  akun?: AkunKas;
   allowRollForwardIfClosed?: boolean;
 }
 
@@ -170,11 +173,9 @@ export function parseNominal(value: unknown): number {
   const str = String(value ?? "").trim();
   if (!str) return 0;
 
-  // Tangani format Indonesia/umum seperti "Rp. 15.000.000" atau "-500000"
   const isNegative = str.startsWith("-") || (str.startsWith("(") && str.endsWith(")"));
   const cleaned = str.replace(/[^0-9,.-]/g, "");
 
-  // Jika ada titik ribuan (misal 15.000.000) dan tidak ada koma desimal, hapus titik ribuan
   let normalized = cleaned;
   if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
     normalized = cleaned.replace(/\./g, "");
@@ -190,24 +191,35 @@ export function parseNominal(value: unknown): number {
   return isNegative ? -rounded : rounded;
 }
 
+function getJakartaDateIso(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const getPart = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+
+  return `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
+}
+
 export function normalizeDateIso(rawDate: string): string {
   const trimmed = String(rawDate || "").trim();
   if (!trimmed) {
-    return new Date().toISOString().slice(0, 10);
+    return getJakartaDateIso();
   }
 
-  // Sudah YYYY-MM-DD
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
     return trimmed;
   }
 
-  // Format MM/DD/YYYY atau DD/MM/YYYY
   const slashMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (slashMatch) {
     const first = Number(slashMatch[1]);
     const second = Number(slashMatch[2]);
     const year = slashMatch[3];
-    // Jika angka pertama > 12, berarti DD/MM/YYYY
     const month = first > 12 ? second : first;
     const day = first > 12 ? first : second;
     return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -224,7 +236,7 @@ export function normalizeDateIso(rawDate: string): string {
 export function derivePeriodeFromDate(dateIso: string): string {
   const normalized = normalizeDateIso(dateIso);
   const match = normalized.match(/^(\d{4}-\d{2})/);
-  return match ? match[1] : new Date().toISOString().slice(0, 7);
+  return match ? match[1] : getJakartaDateIso().slice(0, 7);
 }
 
 export function getNextPeriode(periode: string): string {
@@ -236,8 +248,8 @@ export function getNextPeriode(periode: string): string {
   }
 
   const year = Number(match[1]);
-  const month = Number(match[2]); // 1..12
-  const next = new Date(year, month, 1); // month sudah 1-based sehingga index ke-month = bulan berikutnya
+  const month = Number(match[2]);
+  const next = new Date(year, month, 1);
   return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
 }
 
@@ -254,9 +266,18 @@ function normalizeJenis(raw: unknown): JenisTransaksi {
   return "Masuk";
 }
 
+export function normalizeAkunKas(raw: unknown): AkunKas {
+  const val = String(raw ?? "").trim().toLowerCase();
+  if (!val) return "Tunai / Brankas";
+  if (val.includes("bank") || val.includes("qris") || val.includes("transfer") || val.includes("rekening")) {
+    return "Bank / QRIS";
+  }
+  return "Tunai / Brankas";
+}
+
 export async function getKasTransactions(): Promise<KasTransaction[]> {
   const res = await sheetsRequest<{ values?: string[][] }>(
-    `/values/${encodeURIComponent("Kas!A2:K")}`
+    `/values/${encodeURIComponent("Kas!A2:L")}`
   );
   const rows = res.values || [];
   const items: KasTransaction[] = [];
@@ -267,13 +288,14 @@ export async function getKasTransactions(): Promise<KasTransaction[]> {
     const tanggal = normalizeDateIso(String(row[1] ?? ""));
     const keterangan = String(row[2] ?? "").trim();
     const jenis = String(row[3] ?? "").trim();
-    const kategori = String(row[4] ?? "").trim();
+    const kategori = String(row[4] ?? "").trim() || "Operasional & Infak Umum";
     const nominal = parseNominal(row[5]);
     const pencatat = String(row[6] ?? "").trim();
     const bukti_url = String(row[7] ?? "").trim();
     const periode = String(row[8] ?? "").trim() || derivePeriodeFromDate(tanggal);
     const status_buku = normalizeBukuStatus(row[9]);
     const catatan_audit = String(row[10] ?? "").trim();
+    const akun = normalizeAkunKas(row[11]);
 
     if (!id_transaksi && !keterangan && nominal === 0) return;
 
@@ -290,6 +312,7 @@ export async function getKasTransactions(): Promise<KasTransaction[]> {
       periode,
       status_buku,
       catatan_audit,
+      akun,
     });
   });
 
@@ -418,6 +441,7 @@ export async function createKasTransaction(input: CreateKasInput): Promise<{
   const requestedPeriode = (input.periode || derivePeriodeFromDate(tanggalIso)).trim();
   const jenis = normalizeJenis(input.jenis);
   const nominal = Math.abs(parseNominal(input.nominal));
+  const akun = normalizeAkunKas(input.akun);
 
   if (!input.keterangan || !input.keterangan.trim()) {
     throw new Error("Keterangan transaksi wajib diisi.");
@@ -458,26 +482,28 @@ export async function createKasTransaction(input: CreateKasInput): Promise<{
 
   const allTransactions = await getKasTransactions();
   const nextNumber = allTransactions.length + 1;
+  const prefix = jenis === "Keluar" ? "OUT-" : "IN-";
   const id_transaksi =
     (input.id_transaksi || "").trim() ||
-    `KAS-${targetPeriode.replace("-", "")}-${String(nextNumber).padStart(3, "0")}`;
+    `${prefix}${targetPeriode.replace("-", "")}-${String(nextNumber).padStart(3, "0")}`;
 
   const rowValues = [
     id_transaksi,
     tanggalIso,
     input.keterangan.trim(),
     jenis,
-    String(input.kategori || "Umum").trim(),
+    String(input.kategori || "Operasional & Infak Umum").trim(),
     nominal,
-    String(input.pencatat || "Admin").trim(),
+    String(input.pencatat || "Admin DKM").trim(),
     String(input.bukti_url || "").trim(),
     targetPeriode,
     "OPEN",
     catatanAudit,
+    akun,
   ];
 
   await sheetsRequest(
-    `/values/${encodeURIComponent("Kas!A:K")}:append?valueInputOption=USER_ENTERED`,
+    `/values/${encodeURIComponent("Kas!A:L")}:append?valueInputOption=USER_ENTERED`,
     {
       method: "POST",
       body: JSON.stringify({ values: [rowValues] }),
@@ -496,6 +522,83 @@ export async function createKasTransaction(input: CreateKasInput): Promise<{
     rolledForward,
     targetPeriode,
   };
+}
+
+export async function updateKasTransaction(input: {
+  id_transaksi: string;
+  tanggal: string;
+  keterangan: string;
+  jenis: JenisTransaksi | string;
+  kategori: string;
+  nominal: number | string;
+  pencatat: string;
+  bukti_url?: string;
+  hapus_bukti?: boolean;
+  akun?: AkunKas;
+}): Promise<KasTransaction> {
+  const idTarget = String(input.id_transaksi || "").trim();
+  if (!idTarget) {
+    throw new Error("ID transaksi wajib disertakan untuk mengubah data.");
+  }
+
+  const transactions = await getKasTransactions();
+  const existing = transactions.find((tx) => tx.id_transaksi === idTarget);
+  if (!existing) {
+    throw new Error(`Transaksi dengan ID ${idTarget} tidak ditemukan.`);
+  }
+  if (existing.status_buku === "CLOSED") {
+    throw new Error(`Transaksi ${idTarget} berada pada periode CLOSED dan terkunci.`);
+  }
+
+  const tanggalIso = normalizeDateIso(input.tanggal || existing.tanggal);
+  const newPeriode = derivePeriodeFromDate(tanggalIso);
+  const jenis = normalizeJenis(input.jenis);
+  const nominal = Math.abs(parseNominal(input.nominal));
+  const akun = normalizeAkunKas(input.akun || existing.akun);
+
+  if (!input.keterangan || !input.keterangan.trim()) {
+    throw new Error("Keterangan transaksi wajib diisi.");
+  }
+  if (nominal <= 0) {
+    throw new Error("Nominal transaksi harus lebih dari 0.");
+  }
+
+  const buktiFinal = input.hapus_bukti
+    ? ""
+    : input.bukti_url !== undefined
+    ? String(input.bukti_url).trim()
+    : existing.bukti_url;
+
+  const updatedRow = [
+    existing.id_transaksi,
+    tanggalIso,
+    input.keterangan.trim(),
+    jenis,
+    String(input.kategori || existing.kategori || "Operasional & Infak Umum").trim(),
+    nominal,
+    String(input.pencatat || existing.pencatat || "Admin DKM").trim(),
+    buktiFinal,
+    newPeriode,
+    existing.status_buku,
+    existing.catatan_audit,
+    akun,
+  ];
+
+  await sheetsRequest(
+    `/values/${encodeURIComponent(`Kas!A${existing.rowIndex}:L${existing.rowIndex}`)}?valueInputOption=USER_ENTERED`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ values: [updatedRow] }),
+    }
+  );
+
+  await recalculatePeriodeSummary(existing.periode);
+  if (newPeriode !== existing.periode) {
+    await recalculatePeriodeSummary(newPeriode);
+  }
+
+  const refreshed = await getKasTransactions();
+  return refreshed.find((tx) => tx.id_transaksi === idTarget) || existing;
 }
 
 export async function executeTutupBukuAction(
@@ -517,12 +620,11 @@ export async function executeTutupBukuAction(
   const currentSummary = await recalculatePeriodeSummary(periode);
 
   if (payload.action === "CLOSE_PERIOD") {
-    const tglTutup = new Date().toISOString().slice(0, 10);
+    const tglTutup = getJakartaDateIso();
     const catatan =
       String(payload.catatan_dkm || "").trim() ||
       `Tutup buku periode ${periode} disahkan oleh ${actor}`;
 
-    // 1. Update baris Tutup_Buku periode ini menjadi CLOSED
     await sheetsRequest(
       `/values/${encodeURIComponent(`Tutup_Buku!B${currentSummary.rowIndex}:I${currentSummary.rowIndex}`)}?valueInputOption=USER_ENTERED`,
       {
@@ -544,7 +646,6 @@ export async function executeTutupBukuAction(
       }
     );
 
-    // 2. Tandai seluruh transaksi pada periode ini di tab Kas menjadi CLOSED
     const transactions = await getKasTransactions();
     const updates: Array<{ range: string; values: string[][] }> = [];
     transactions.forEach((tx) => {
@@ -566,7 +667,6 @@ export async function executeTutupBukuAction(
       });
     }
 
-    // 3. Siapkan periode bulan berikutnya dengan saldo_awal = saldo_akhir periode yang ditutup
     const nextPeriodeCode = getNextPeriode(periode);
     const nextRow = await ensurePeriodeRow(nextPeriodeCode, currentSummary.saldo_akhir);
     await sheetsRequest(
@@ -596,7 +696,6 @@ export async function executeTutupBukuAction(
     };
   }
 
-  // REOPEN_PERIOD
   const catatanReopen =
     String(payload.catatan_dkm || "").trim() ||
     `Periode ${periode} dibuka kembali oleh ${actor}`;
