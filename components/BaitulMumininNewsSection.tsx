@@ -24,6 +24,94 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 const supabase =
   supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
+function WhatsAppIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M12.031 2c-5.516 0-9.969 4.357-9.969 9.733 0 1.714.455 3.388 1.32 4.863L2 22l5.568-1.434a10.07 10.07 0 0 0 4.463 1.045h.004c5.515 0 9.965-4.357 9.965-9.733 0-2.601-1.037-5.046-2.92-6.885A10.036 10.036 0 0 0 12.031 2Zm5.822 13.806c-.244.674-1.418 1.288-1.976 1.37-.505.075-1.145.107-1.844-.115-.425-.135-.97-.314-1.668-.612-2.934-1.242-4.85-4.142-4.997-4.334-.147-.192-1.193-1.554-1.193-2.965 0-1.41.755-2.104 1.024-2.39.269-.287.586-.359.781-.359.196 0 .391.002.562.01.18.009.423-.067.661.494.244.578.831 1.988.904 2.132.073.145.122.313.024.506-.097.193-.146.313-.293.482-.146.169-.307.377-.439.506-.146.144-.299.301-.128.59.17.289.757 1.225 1.625 1.982 1.117.975 2.058 1.278 2.351 1.422.293.145.464.121.635-.073.171-.193.732-.837.927-1.125.195-.289.391-.241.659-.145.269.096 1.707.79 2 .934.293.145.488.217.561.337.074.121.074.7-.17 1.374Z" />
+    </svg>
+  );
+}
+
+function FacebookIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
+      <path d="M13.5 22v-8.2h2.76l.41-3.2H13.5V8.56c0-.93.26-1.56 1.6-1.56h1.71V4.14c-.3-.04-1.31-.13-2.5-.13-2.47 0-4.16 1.51-4.16 4.28v2.31H7.35v3.2h2.79V22h3.36Z" />
+    </svg>
+  );
+}
+
+function buildNewsShareText(item: BeritaItem, shareUrl: string): string {
+  const lines = [
+    `🕌 *Baitul Mu'minin News* (${item.status || "Update"})`,
+    `*${item.judul}*`,
+    item.ringkasan.trim(),
+  ].filter(Boolean);
+
+  if (item.tanggal_update) {
+    lines.push(`Update: ${item.tanggal_update}`);
+  }
+  if (shareUrl) {
+    lines.push(`Selengkapnya: ${shareUrl}`);
+  }
+
+  return lines.join("\n\n");
+}
+
+function NewsShareButtons({
+  item,
+  origin,
+  compact = false,
+}: {
+  item: BeritaItem;
+  origin: string;
+  compact?: boolean;
+}) {
+  const shareUrl = origin
+    ? `${origin}/#baitul-muminin-news`
+    : "https://imaroh.kalibu.id/#baitul-muminin-news";
+  const shareText = buildNewsShareText(item, shareUrl);
+
+  const waHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+  const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+
+  const sizeClass = compact
+    ? "px-2 py-1 text-[10px] rounded-lg"
+    : "px-3 py-1.5 text-xs rounded-xl";
+
+  return (
+    <div
+      className="inline-flex items-center gap-1.5"
+      role="group"
+      aria-label={`Bagikan ${item.judul}`}
+    >
+      <a
+        href={waHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className={`inline-flex items-center gap-1 ${sizeClass} font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition`}
+        title="Bagikan kabar ke WhatsApp / WA Group"
+        aria-label={`Bagikan ${item.judul} ke WhatsApp`}
+      >
+        <WhatsAppIcon className="w-3 h-3 text-emerald-700 shrink-0" />
+        <span>WA</span>
+      </a>
+      <a
+        href={fbHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className={`inline-flex items-center gap-1 ${sizeClass} font-semibold bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition`}
+        title="Bagikan kabar ke Facebook"
+        aria-label={`Bagikan ${item.judul} ke Facebook`}
+      >
+        <FacebookIcon className="w-3 h-3 text-sky-700 shrink-0" />
+        <span>FB</span>
+      </a>
+    </div>
+  );
+}
+
 function extractDriveFileId(rawUrl: string): string | null {
   const trimmed = rawUrl.trim();
   if (!trimmed) return null;
@@ -84,10 +172,18 @@ function statusBadgeStyle(status: string) {
 }
 
 export default function BaitulMumininNewsSection() {
+  const [origin, setOrigin] = useState("");
   const [items, setItems] = useState<BeritaItem[]>([]);
+  const [selectedNews, setSelectedNews] = useState<BeritaItem | null>(null);
   const [candidateIndexMap, setCandidateIndexMap] = useState<Record<string, number>>({});
   const [lightbox, setLightbox] = useState<LightboxState>(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setOrigin(window.location.origin);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -122,6 +218,17 @@ export default function BaitulMumininNewsSection() {
       active = false;
     };
   }, []);
+
+  const selectedNewsPhotos = selectedNews
+    ? parsePhotoGroups(selectedNews.foto_url)
+        .map((candidates, idx) => {
+          const key = `${selectedNews.id}-${idx}`;
+          const currentIdx = candidateIndexMap[key] ?? 0;
+          if (currentIdx >= candidates.length) return null;
+          return { key, url: candidates[currentIdx], totalCandidates: candidates.length };
+        })
+        .filter((entry): entry is NonNullable<typeof entry> => entry !== null)
+    : [];
 
   return (
     <section id="baitul-muminin-news" className="space-y-5">
@@ -254,15 +361,111 @@ export default function BaitulMumininNewsSection() {
                   </div>
                 </div>
 
-                <div className="px-5 py-3 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                <div className="px-5 py-3 bg-slate-50/80 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
                   <span>
                     Petugas: <strong className="text-slate-700">{item.petugas || "Takmir"}</strong>
                   </span>
-                  <span className="text-emerald-700 font-semibold">Baitul Mu&apos;minin News</span>
+                  <div className="flex items-center gap-2">
+                    <NewsShareButtons item={item} origin={origin} compact />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedNews(item)}
+                      className="text-emerald-700 font-semibold hover:underline"
+                    >
+                      Detail
+                    </button>
+                  </div>
                 </div>
               </article>
             );
           })}
+        </div>
+      )}
+
+      {/* Modal Detail Kabar Kegiatan & Perawatan Masjid */}
+      {selectedNews && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setSelectedNews(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 space-y-5 my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+              <div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span
+                    className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${statusBadgeStyle(
+                      selectedNews.status
+                    )}`}
+                  >
+                    {selectedNews.status || "Sedang Berjalan"}
+                  </span>
+                  {selectedNews.tanggal_update && (
+                    <span className="text-[10px] font-semibold text-slate-500 bg-slate-100 px-2.5 py-0.5 rounded-full">
+                      {selectedNews.tanggal_update}
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-lg font-extrabold text-[#0b1c30] mt-1.5">
+                  {selectedNews.judul}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedNews(null)}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"
+              >
+                ✕ Tutup
+              </button>
+            </div>
+
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+              {selectedNews.ringkasan}
+            </p>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-xs text-slate-600">
+              <span>
+                Petugas: <strong className="text-slate-800">{selectedNews.petugas || "Takmir"}</strong>
+              </span>
+              <NewsShareButtons item={selectedNews} origin={origin} />
+            </div>
+
+            {selectedNewsPhotos.length > 0 && (
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {selectedNewsPhotos.map((photo, idx) => (
+                  <button
+                    key={photo.key}
+                    type="button"
+                    onClick={() =>
+                      setLightbox({
+                        url: photo.url,
+                        judul: `${selectedNews.judul} - Foto ${idx + 1}`,
+                      })
+                    }
+                    className="h-32 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden block text-left"
+                  >
+                    <img
+                      src={photo.url}
+                      alt={`${selectedNews.judul} - foto ${idx + 1}`}
+                      className="w-full h-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="flex justify-end pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setSelectedNews(null)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+              >
+                Selesai
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
