@@ -24,6 +24,8 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 const supabase =
   supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
+const NEWS_PREVIEW_IMAGE_PATH = "/mbm_news.jpg";
+
 function WhatsAppIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -37,6 +39,88 @@ function FacebookIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
       <path d="M13.5 22v-8.2h2.76l.41-3.2H13.5V8.56c0-.93.26-1.56 1.6-1.56h1.71V4.14c-.3-.04-1.31-.13-2.5-.13-2.47 0-4.16 1.51-4.16 4.28v2.31H7.35v3.2h2.79V22h3.36Z" />
     </svg>
+  );
+}
+
+function buildNewsPreviewUrl(origin: string): string {
+  return origin
+    ? `${origin}${NEWS_PREVIEW_IMAGE_PATH}`
+    : `https://imaroh.kalibu.id${NEWS_PREVIEW_IMAGE_PATH}`;
+}
+
+function buildNewsShareText(item: BeritaItem, shareUrl: string, previewImageUrl: string): string {
+  const lines = [
+    `🕌 *Baitul Mu'minin News* (${item.status || "Update"})`,
+    `*${item.judul}*`,
+    item.ringkasan.trim(),
+  ].filter(Boolean);
+
+  if (item.tanggal_update) {
+    lines.push(`Update: ${item.tanggal_update}`);
+  }
+  if (previewImageUrl) {
+    lines.push(`Poster News: ${previewImageUrl}`);
+  }
+  if (shareUrl) {
+    lines.push(`Selengkapnya: ${shareUrl}`);
+  }
+
+  return lines.join("\n\n");
+}
+
+function NewsShareButtons({
+  item,
+  origin,
+  compact = false,
+}: {
+  item: BeritaItem;
+  origin: string;
+  compact?: boolean;
+}) {
+  const shareUrl = origin
+    ? `${origin}/#baitul-muminin-news`
+    : "https://imaroh.kalibu.id/#baitul-muminin-news";
+  const previewImageUrl = buildNewsPreviewUrl(origin);
+  const shareText = buildNewsShareText(item, shareUrl, previewImageUrl);
+
+  const waHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+  const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
+
+  const sizeClass = compact
+    ? "px-2 py-1 text-[10px] rounded-lg"
+    : "px-3 py-1.5 text-xs rounded-xl";
+
+  return (
+    <div
+      className="inline-flex items-center gap-1.5"
+      role="group"
+      aria-label={`Bagikan ${item.judul}`}
+    >
+      <a
+        href={waHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className={`inline-flex items-center gap-1 ${sizeClass} font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition`}
+        title="Bagikan kabar ke WhatsApp / WA Group"
+        aria-label={`Bagikan ${item.judul} ke WhatsApp`}
+      >
+        <WhatsAppIcon className="w-3 h-3 text-emerald-700 shrink-0" />
+        <span>WA</span>
+      </a>
+      <a
+        href={fbHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className={`inline-flex items-center gap-1 ${sizeClass} font-semibold bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition`}
+        title="Bagikan kabar ke Facebook"
+        aria-label={`Bagikan ${item.judul} ke Facebook`}
+      >
+        <FacebookIcon className="w-3 h-3 text-sky-700 shrink-0" />
+        <span>FB</span>
+      </a>
+    </div>
   );
 }
 
@@ -86,85 +170,6 @@ function parsePhotoGroups(fotoUrl: string | null): string[][] {
     .split(/[\n,]+/)
     .map((entry) => buildPhotoCandidates(entry))
     .filter((candidates) => candidates.length > 0);
-}
-
-function buildNewsShareText(item: BeritaItem, shareUrl: string): string {
-  const lines = [
-    `🕌 *Baitul Mu'minin News* (${item.status || "Update"})`,
-    `*${item.judul}*`,
-    item.ringkasan.trim(),
-  ].filter(Boolean);
-
-  if (item.tanggal_update) {
-    lines.push(`Update: ${item.tanggal_update}`);
-  }
-
-  const firstPhotoGroup = parsePhotoGroups(item.foto_url)[0];
-  const firstPhotoUrl = firstPhotoGroup?.[0] || "";
-  if (firstPhotoUrl && firstPhotoUrl.startsWith("http")) {
-    lines.push(`Foto kegiatan: ${firstPhotoUrl}`);
-  }
-
-  if (shareUrl) {
-    lines.push(`Selengkapnya: ${shareUrl}`);
-  }
-
-  return lines.join("\n\n");
-}
-
-function NewsShareButtons({
-  item,
-  origin,
-  compact = false,
-}: {
-  item: BeritaItem;
-  origin: string;
-  compact?: boolean;
-}) {
-  const shareUrl = origin
-    ? `${origin}/#baitul-muminin-news`
-    : "https://imaroh.kalibu.id/#baitul-muminin-news";
-  const shareText = buildNewsShareText(item, shareUrl);
-
-  const waHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
-  const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
-
-  const sizeClass = compact
-    ? "px-2 py-1 text-[10px] rounded-lg"
-    : "px-3 py-1.5 text-xs rounded-xl";
-
-  return (
-    <div
-      className="inline-flex items-center gap-1.5"
-      role="group"
-      aria-label={`Bagikan ${item.judul}`}
-    >
-      <a
-        href={waHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        className={`inline-flex items-center gap-1 ${sizeClass} font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition`}
-        title="Bagikan kabar ke WhatsApp / WA Group"
-        aria-label={`Bagikan ${item.judul} ke WhatsApp`}
-      >
-        <WhatsAppIcon className="w-3 h-3 text-emerald-700 shrink-0" />
-        <span>WA</span>
-      </a>
-      <a
-        href={fbHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e) => e.stopPropagation()}
-        className={`inline-flex items-center gap-1 ${sizeClass} font-semibold bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 transition`}
-        title="Bagikan kabar ke Facebook"
-        aria-label={`Bagikan ${item.judul} ke Facebook`}
-      >
-        <FacebookIcon className="w-3 h-3 text-sky-700 shrink-0" />
-        <span>FB</span>
-      </a>
-    </div>
-  );
 }
 
 function statusBadgeStyle(status: string) {
