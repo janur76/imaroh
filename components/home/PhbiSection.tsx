@@ -5,6 +5,8 @@ import Link from "next/link";
 import { buildPhotoCandidates } from "@/lib/syiar";
 import { DEFAULT_PHBI_AGENDAS, PhbiAgendaRecord } from "@/lib/phbi";
 
+const PHBI_PREVIEW_IMAGE_PATH = "/agenda_phbi.jpg";
+
 function WhatsAppIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -25,22 +27,16 @@ function buildPhbiShareUrl(origin: string): string {
   return origin ? `${origin}/#phbi` : "https://imaroh.kalibu.id/#phbi";
 }
 
-function resolvePosterShareUrl(posterSrc: string, origin: string): string {
-  const clean = String(posterSrc || "").trim();
-  if (!clean) return "";
-  if (clean.startsWith("http://") || clean.startsWith("https://")) {
-    return clean;
-  }
-  if (origin && clean.startsWith("/")) {
-    return `${origin}${clean}`;
-  }
-  return "";
+function buildPhbiPreviewUrl(origin: string): string {
+  return origin
+    ? `${origin}${PHBI_PREVIEW_IMAGE_PATH}`
+    : `https://imaroh.kalibu.id${PHBI_PREVIEW_IMAGE_PATH}`;
 }
 
 function buildPhbiShareText(
   agenda: PhbiAgendaRecord,
   shareUrl: string,
-  posterShareUrl: string
+  previewImageUrl: string
 ): string {
   const header = agenda.label_atas || "Syiar Masjid Baitul Mu'minin";
   const lines = [
@@ -55,8 +51,8 @@ function buildPhbiShareText(
   if (agenda.lokasi_utama) {
     lines.push(`📍 Lokasi: ${agenda.lokasi_utama}`);
   }
-  if (posterShareUrl) {
-    lines.push(`🖼️ Poster: ${posterShareUrl}`);
+  if (previewImageUrl) {
+    lines.push(`🖼️ Poster PHBI: ${previewImageUrl}`);
   }
   lines.push(`Info agenda: ${shareUrl}`);
 
@@ -66,14 +62,13 @@ function buildPhbiShareText(
 function PhbiShareButtons({
   agenda,
   origin,
-  posterShareUrl,
 }: {
   agenda: PhbiAgendaRecord;
   origin: string;
-  posterShareUrl: string;
 }) {
   const shareUrl = buildPhbiShareUrl(origin);
-  const shareText = buildPhbiShareText(agenda, shareUrl, posterShareUrl);
+  const previewImageUrl = buildPhbiPreviewUrl(origin);
+  const shareText = buildPhbiShareText(agenda, shareUrl, previewImageUrl);
 
   const waHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
   const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
@@ -141,7 +136,6 @@ export default function PhbiSection() {
   const posterSrc =
     posterCandidates[Math.min(posterFallbackIdx, Math.max(0, posterCandidates.length - 1))] ||
     posterRaw;
-  const posterShareUrl = resolvePosterShareUrl(posterSrc, origin);
 
   const catatanDanaText =
     agenda.catatan_dana ||
@@ -306,11 +300,7 @@ export default function PhbiSection() {
                 </Link>
               </div>
 
-              <PhbiShareButtons
-                agenda={agenda}
-                origin={origin}
-                posterShareUrl={posterShareUrl}
-              />
+              <PhbiShareButtons agenda={agenda} origin={origin} />
             </div>
           </div>
         </div>
