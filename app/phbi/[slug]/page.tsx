@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DEFAULT_PHBI_AGENDAS, PhbiAgendaRecord } from "@/lib/phbi";
 
+export const dynamic = "force-dynamic";
+
 const SITE_URL = "https://imaroh.kalibu.id";
 const PHBI_OG_IMAGE = `${SITE_URL}/agenda_phbi.jpg`;
 
