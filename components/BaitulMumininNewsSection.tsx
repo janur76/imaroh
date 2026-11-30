@@ -24,8 +24,6 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
 const supabase =
   supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
-const NEWS_PREVIEW_IMAGE_PATH = "/mbm_news.jpg";
-
 function WhatsAppIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
@@ -42,13 +40,12 @@ function FacebookIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   );
 }
 
-function buildNewsPreviewUrl(origin: string): string {
-  return origin
-    ? `${origin}${NEWS_PREVIEW_IMAGE_PATH}`
-    : `https://imaroh.kalibu.id${NEWS_PREVIEW_IMAGE_PATH}`;
+function buildBeritaDetailUrl(item: BeritaItem, origin: string): string {
+  const base = origin || "https://imaroh.kalibu.id";
+  return `${base}/berita/${encodeURIComponent(item.id)}`;
 }
 
-function buildNewsShareText(item: BeritaItem, shareUrl: string, previewImageUrl: string): string {
+function buildNewsShareText(item: BeritaItem, shareUrl: string): string {
   const lines = [
     `🕌 *Baitul Mu'minin News* (${item.status || "Update"})`,
     `*${item.judul}*`,
@@ -58,12 +55,7 @@ function buildNewsShareText(item: BeritaItem, shareUrl: string, previewImageUrl:
   if (item.tanggal_update) {
     lines.push(`Update: ${item.tanggal_update}`);
   }
-  if (previewImageUrl) {
-    lines.push(`Poster News: ${previewImageUrl}`);
-  }
-  if (shareUrl) {
-    lines.push(`Selengkapnya: ${shareUrl}`);
-  }
+  lines.push(`Selengkapnya: ${shareUrl}`);
 
   return lines.join("\n\n");
 }
@@ -77,11 +69,8 @@ function NewsShareButtons({
   origin: string;
   compact?: boolean;
 }) {
-  const shareUrl = origin
-    ? `${origin}/#baitul-muminin-news`
-    : "https://imaroh.kalibu.id/#baitul-muminin-news";
-  const previewImageUrl = buildNewsPreviewUrl(origin);
-  const shareText = buildNewsShareText(item, shareUrl, previewImageUrl);
+  const shareUrl = buildBeritaDetailUrl(item, origin);
+  const shareText = buildNewsShareText(item, shareUrl);
 
   const waHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
   const fbHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`;
