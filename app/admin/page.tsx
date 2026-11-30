@@ -12,7 +12,23 @@ interface Transaction {
   nominal?: number | string;
   bukti_url?: string;
   pencatat?: string;
+  periode?: string;
+  status_buku?: string;
+  catatan_audit?: string;
   [key: string]: any;
+}
+
+interface PeriodeRecord {
+  rowIndex?: number;
+  periode: string;
+  status: string;
+  saldo_awal?: number;
+  total_masuk?: number;
+  total_keluar?: number;
+  saldo_akhir?: number;
+  ditutup_oleh?: string;
+  tgl_tutup?: string;
+  catatan_dkm?: string;
 }
 
 interface ProfilInfo {
@@ -46,6 +62,26 @@ async function postImarohAction(payload: Record<string, unknown>) {
 
   if (!res.ok || !data.ok) {
     throw new Error(data.error || "Gagal menyimpan perubahan ke Google Sheets.");
+  }
+
+  return data;
+}
+
+async function postKasAction(payload: Record<string, unknown>) {
+  const res = await fetch("/api/kas", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+
+  const data = (await res.json()) as {
+    ok?: boolean;
+    error?: string;
+    message?: string;
+  };
+
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || "Gagal memproses tutup buku kas.");
   }
 
   return data;
@@ -148,7 +184,13 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(false);
   const [loadingData, setLoadingData] = useState(true);
   const [savingEdit, setSavingEdit] = useState(false);
+  const [closingPeriode, setClosingPeriode] = useState(false);
+  const [catatanTutupBuku, setCatatanTutupBuku] = useState("");
+
   const [transaksiList, setTransaksiList] = useState<Transaction[]>([]);
+  const [activePeriode, setActivePeriode] = useState<PeriodeRecord | null>(null);
+  const [periodes, setPeriodes] = useState<PeriodeRecord[]>([]);
+
   const [profil, setProfil] = useState<ProfilInfo>({
     nama_masjid: "Masjid Baitul Mu'minin",
     alamat: "Perumahan Citra Mandiri Regency, Urangagung, Kec. Sidoarjo, Kab. Sidoarjo, 61234",
@@ -161,18 +203,15 @@ export default function AdminDashboard() {
     stamp: "",
   });
 
-  // State untuk Filter & Pencarian
   const [filterBulan, setFilterBulan] = useState("semua");
   const [filterJenis, setFilterJenis] = useState("semua");
 
-  // State untuk Modal Edit Transaksi & Nota Edit
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
   const [editNotaPreview, setEditNotaPreview] = useState("");
   const [editNotaName, setEditNotaName] = useState("");
   const [editHapusBukti, setEditHapusBukti] = useState(false);
   const [processingEditNota, setProcessingEditNota] = useState(false);
 
-  // State untuk Modal Lihat Nota
   const [viewingNota, setViewingNota] = useState<{
     url: string;
     title: string;
@@ -188,10 +227,28 @@ export default function AdminDashboard() {
   const GOOGLE_SHEETS_URL =
     "https://docs.google.com/spreadsheets/d/1v4ckXNCDzC749ecoLLaaAch4Fbfw7bWr6tirfYgYMfw/edit?gid=501383615#gid=501383615";
 
+  const isTxClosed = (item: Transaction): boolean => {
+    const statusBuku = String(item.status_buku || "").toUpperCase();
+    if (statusBuku === "CLOSED") return true;
+
+    const txPeriode =
+      item.periode || (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "");
+    if (!txPeriode) return false;
+
+    const matchedPeriode = periodes.find((p) => p.periode === txPeriode);
+    return String(matchedPeriode?.status || "").toUpperCase() === "CLOSED";
+  };
+
   const loadDataKas = async () => {
     try {
       setLoadingData(true);
-      const result: any = await fetchImarohData("all");
+      const [result, kasRes]: [any, any] = await Promise.all([
+        fetchImarohData("all").catch(() => null),
+        fetch("/api/kas", { cache: "no-store" })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+      ]);
+
       if (result) {
         const rawProfil = Array.isArray(result.profil) ? result.profil[0] : result.profil;
         if (rawProfil && typeof rawProfil === "object") {
@@ -206,54 +263,71 @@ export default function AdminDashboard() {
             ketua_dkm: String(rawProfil.ketua_dkm || rawProfil.ketua_takmir || "").trim(),
           });
         }
-
-        if (Array.isArray(result.kas)) {
-          const rawData = result.kas;
-
-          const formattedData = rawData.map((item: any, index: number) => {
-            const originalId = item.id_transaksi || item.id;
-
-            if (originalId) {
-              return { ...item, id_transaksi: originalId };
-            }
-
-            const dateStr = item.tanggal ? String(item.tanggal).split("T")[0] : "2026-11-01";
-            const [y, m] = dateStr.split("-");
-            const ym = y && m ? `${y}${m}` : "202611";
-            const jenisStr = String(item.jenis || "").toLowerCase();
-            const prefix = jenisStr.includes("keluar") ? "OUT-" : "IN-";
-            const paddedIdx = String(index + 1).padStart(3, "0");
-
-            return {
-              ...item,
-              id_transaksi: `${prefix}${ym}-${paddedIdx}`,
-            };
-          });
-
-          const sortedData = [...formattedData].reverse();
-          setTransaksiList(sortedData);
-
-          let totalMasuk = 0;
-          let totalKeluar = 0;
-
-          formattedData.forEach((item: any) => {
-            const nominalVal = Number(item.nominal || 0);
-            const jenisStr = String(item.jenis || "").toLowerCase();
-
-            if (jenisStr.includes("masuk")) {
-              totalMasuk += nominalVal;
-            } else if (jenisStr.includes("keluar")) {
-              totalKeluar += nominalVal;
-            }
-          });
-
-          setKpi({
-            kasMasuk: totalMasuk,
-            kasKeluar: totalKeluar,
-            saldoAkhir: totalMasuk - totalKeluar,
-          });
-        }
       }
+
+      if (kasRes && kasRes.ok) {
+        setActivePeriode(kasRes.activePeriode || null);
+        setPeriodes(Array.isArray(kasRes.periodes) ? kasRes.periodes : []);
+      }
+
+      const sourceTransactions =
+        Array.isArray(kasRes?.transactions) && kasRes.transactions.length > 0
+          ? kasRes.transactions
+          : Array.isArray(result?.kas)
+          ? result.kas
+          : [];
+
+      const formattedData = sourceTransactions.map((item: any, index: number) => {
+        const originalId = item.id_transaksi || item.id;
+        const tanggalClean = item.tanggal ? String(item.tanggal).split("T")[0] : "";
+        const computedPeriode = item.periode || (tanggalClean ? tanggalClean.slice(0, 7) : "");
+
+        if (originalId) {
+          return {
+            ...item,
+            id_transaksi: originalId,
+            periode: computedPeriode,
+            status_buku: item.status_buku || "OPEN",
+          };
+        }
+
+        const dateStr = tanggalClean || "2026-11-01";
+        const [y, m] = dateStr.split("-");
+        const ym = y && m ? `${y}${m}` : "202611";
+        const jenisStr = String(item.jenis || "").toLowerCase();
+        const prefix = jenisStr.includes("keluar") ? "OUT-" : "IN-";
+        const paddedIdx = String(index + 1).padStart(3, "0");
+
+        return {
+          ...item,
+          id_transaksi: `${prefix}${ym}-${paddedIdx}`,
+          periode: computedPeriode,
+          status_buku: item.status_buku || "OPEN",
+        };
+      });
+
+      const sortedData = [...formattedData].reverse();
+      setTransaksiList(sortedData);
+
+      let totalMasuk = 0;
+      let totalKeluar = 0;
+
+      formattedData.forEach((item: any) => {
+        const nominalVal = Number(item.nominal || 0);
+        const jenisStr = String(item.jenis || "").toLowerCase();
+
+        if (jenisStr.includes("masuk")) {
+          totalMasuk += nominalVal;
+        } else if (jenisStr.includes("keluar")) {
+          totalKeluar += nominalVal;
+        }
+      });
+
+      setKpi({
+        kasMasuk: totalMasuk,
+        kasKeluar: totalKeluar,
+        saldoAkhir: totalMasuk - totalKeluar,
+      });
     } catch (err) {
       console.error("Gagal memuat data kas:", err);
     } finally {
@@ -290,6 +364,41 @@ export default function AdminDashboard() {
       active = false;
     };
   }, []);
+
+  const handleTutupBuku = async () => {
+    const targetPeriode = activePeriode?.periode;
+    if (!targetPeriode) {
+      alert("Periode aktif tidak ditemukan.");
+      return;
+    }
+
+    if (
+      !confirm(
+        `Yakin ingin menutup buku periode ${targetPeriode}? Transaksi pada periode ${targetPeriode} akan dikunci (CLOSED).`
+      )
+    ) {
+      return;
+    }
+
+    setClosingPeriode(true);
+    try {
+      const res = await postKasAction({
+        action: "tutupBuku",
+        periode: targetPeriode,
+        ditutup_oleh: pencatatAktif,
+        catatan_dkm:
+          catatanTutupBuku.trim() || `Tutup buku periode ${targetPeriode} oleh ${pencatatAktif}`,
+      });
+      alert(res.message || `Tutup buku periode ${targetPeriode} berhasil.`);
+      setCatatanTutupBuku("");
+      await loadDataKas();
+    } catch (err) {
+      console.error("Gagal tutup buku:", err);
+      alert(err instanceof Error ? err.message : "Gagal melakukan tutup buku.");
+    } finally {
+      setClosingPeriode(false);
+    }
+  };
 
   const handleLogout = async () => {
     try {
@@ -340,6 +449,10 @@ export default function AdminDashboard() {
   };
 
   const handleOpenEditModal = (item: Transaction) => {
+    if (isTxClosed(item)) {
+      alert("Transaksi pada periode yang sudah CLOSED tidak dapat diubah.");
+      return;
+    }
     setEditingTx({
       ...item,
       jenis: String(item.jenis || "").toLowerCase().includes("keluar") ? "keluar" : "masuk",
@@ -429,6 +542,7 @@ export default function AdminDashboard() {
       parts.find((part) => part.type === type)?.value ?? "";
 
     const tanggal = `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
+    const periodeTransaksi = activePeriode?.periode || tanggal.slice(0, 7);
 
     setLoading(true);
     try {
@@ -438,6 +552,8 @@ export default function AdminDashboard() {
         nominal: nilaiNominal,
         keterangan: ket,
         tanggal,
+        periode: periodeTransaksi,
+        status_buku: "OPEN",
         pencatat: pencatatAktif,
       };
       if (notaPreview) {
@@ -497,7 +613,12 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleDelete = async (id_transaksi: string) => {
+  const handleDelete = async (item: Transaction) => {
+    if (isTxClosed(item)) {
+      alert("Transaksi pada periode yang sudah CLOSED tidak dapat dihapus.");
+      return;
+    }
+    const id_transaksi = item.id_transaksi || "";
     if (!confirm(`Yakin ingin menghapus transaksi dengan ID ${id_transaksi}?`)) return;
 
     try {
@@ -516,7 +637,7 @@ export default function AdminDashboard() {
 
   const filteredTransaksi = transaksiList.filter((item) => {
     const tanggalItem = item.tanggal ? String(item.tanggal).split("T")[0] : "";
-    const bulanItem = tanggalItem.slice(0, 7);
+    const bulanItem = item.periode || tanggalItem.slice(0, 7);
     const jenisItem = String(item.jenis || "").toLowerCase();
 
     const matchBulan = filterBulan === "semua" || bulanItem === filterBulan;
@@ -545,9 +666,12 @@ export default function AdminDashboard() {
 
   const daftarBulanUnik = Array.from(
     new Set(
-      transaksiList
-        .map((item) => (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : ""))
-        .filter((b) => b !== "")
+      [
+        ...periodes.map((p) => p.periode),
+        ...transaksiList.map((item) =>
+          item.periode || (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "")
+        ),
+      ].filter((b) => Boolean(b))
     )
   )
     .sort()
@@ -587,6 +711,8 @@ export default function AdminDashboard() {
     ? String(editingTx.bukti_url)
     : "";
 
+  const closedPeriodes = periodes.filter((p) => String(p.status).toUpperCase() === "CLOSED");
+
   return (
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8 print:bg-white print:p-0 print:text-slate-900">
       <style jsx global>{`
@@ -607,11 +733,18 @@ export default function AdminDashboard() {
         {/* Top Bar Admin */}
         <div className="print:hidden bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
-            <span className="text-xs uppercase tracking-wider font-semibold text-[#047857] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
-              Panel Superadmin DKM
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs uppercase tracking-wider font-semibold text-[#047857] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+                Panel Superadmin DKM
+              </span>
+              {activePeriode && (
+                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  Periode Aktif: {activePeriode.periode} ({activePeriode.status})
+                </span>
+              )}
+            </div>
             <h1 className="text-2xl font-extrabold text-[#0b1c30] mt-2">
-              Dashboard Keuangan & Masjid Digital
+              Dashboard Keuangan &amp; Masjid Digital
             </h1>
           </div>
 
@@ -696,6 +829,85 @@ export default function AdminDashboard() {
               {loadingData ? "Memuat..." : `Rp ${kpi.kasKeluar.toLocaleString("id-ID")}`}
             </h3>
           </div>
+        </div>
+
+        {/* Panel Tutup Buku & Periode */}
+        <div className="print:hidden bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+              <h2 className="font-bold text-lg text-[#0b1c30]">Manajemen Periode &amp; Tutup Buku</h2>
+              <p className="text-xs text-slate-500">
+                Periode yang sudah CLOSED akan terkunci agar mutasi terverifikasi tidak berubah.
+              </p>
+            </div>
+            {activePeriode && (
+              <div className="text-xs bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 text-emerald-950">
+                Periode Berjalan: <strong>{activePeriode.periode}</strong> &bull; Status:{" "}
+                <strong>{activePeriode.status}</strong> &bull; Saldo Awal:{" "}
+                <strong>Rp {Number(activePeriode.saldo_awal || 0).toLocaleString("id-ID")}</strong>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 items-end">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Catatan Tutup Buku Periode {activePeriode?.periode || "Aktif"} (Opsional)
+              </label>
+              <input
+                type="text"
+                value={catatanTutupBuku}
+                onChange={(e) => setCatatanTutupBuku(e.target.value)}
+                placeholder={`Contoh: Tutup buku periode ${activePeriode?.periode || "2026-12"} terverifikasi DKM`}
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={handleTutupBuku}
+              disabled={closingPeriode || !activePeriode}
+              className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm disabled:opacity-50 whitespace-nowrap"
+            >
+              {closingPeriode
+                ? "Menutup Buku..."
+                : `🔒 Tutup Buku (${activePeriode?.periode || "-"})`}
+            </button>
+          </div>
+
+          {closedPeriodes.length > 0 && (
+            <div className="pt-2 border-t border-slate-100">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-2">
+                Riwayat Periode Ditutup (CLOSED)
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {closedPeriodes.map((p, idx) => (
+                  <div
+                    key={`${p.periode}-${idx}`}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-slate-800">Periode {p.periode}</span>
+                      <span className="px-2 py-0.5 rounded-full bg-slate-800 text-white text-[10px] font-bold">
+                        CLOSED
+                      </span>
+                    </div>
+                    <p className="text-slate-600">
+                      Saldo Akhir:{" "}
+                      <strong className="text-slate-900">
+                        Rp {Number(p.saldo_akhir || 0).toLocaleString("id-ID")}
+                      </strong>
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Oleh: {p.ditutup_oleh || "-"} ({p.tgl_tutup || "-"})
+                    </p>
+                    {p.catatan_dkm && (
+                      <p className="text-[11px] text-slate-600 italic">{p.catatan_dkm}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Form & Status Grid */}
@@ -815,7 +1027,7 @@ export default function AdminDashboard() {
                         {notaName || "Foto Nota Siap Diunggah"}
                       </p>
                       <p className="text-[11px] text-emerald-700">
-                        Terkompresi otomatis & siap disimpan ke Google Drive.
+                        Terkompresi otomatis &amp; siap disimpan ke Google Drive.
                       </p>
                     </div>
                   </div>
@@ -841,8 +1053,8 @@ export default function AdminDashboard() {
               <h2 className="font-bold text-lg text-[#0b1c30]">Status Koneksi Database</h2>
               <div className="mt-4 p-4 rounded-xl bg-emerald-50 border border-emerald-100 space-y-2 text-xs">
                 <div className="flex justify-between">
-                  <span className="text-slate-600 font-medium">Proxy & Web App:</span>
-                  <span className="text-[#047857] font-semibold">connected (/api/imaroh)</span>
+                  <span className="text-slate-600 font-medium">Proxy &amp; Web App:</span>
+                  <span className="text-[#047857] font-semibold">connected (/api/imaroh &amp; /api/kas)</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600 font-medium">Penyimpanan Bukti Nota:</span>
@@ -869,7 +1081,6 @@ export default function AdminDashboard() {
 
         {/* Tabel Riwayat Mutasi Kas */}
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 print:p-0 print:border-0 print:shadow-none print:bg-white">
-          {/* Kop Cetak A4 (Logo Proporsional + Jarak Lega + Judul & Alamat Seimbang) */}
           <div className="hidden print:block space-y-2.5 mb-3">
             <div className="flex items-center justify-between text-[10px] text-slate-500">
               <span>{printMeta.stamp}</span>
@@ -911,7 +1122,7 @@ export default function AdminDashboard() {
 
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div>
-              <h2 className="font-bold text-lg text-[#0b1c30]">Riwayat Mutasi & Laporan Kas</h2>
+              <h2 className="font-bold text-lg text-[#0b1c30]">Riwayat Mutasi &amp; Laporan Kas</h2>
               <p className="print:hidden text-xs text-slate-500">
                 Filter transaksi berdasarkan bulan dan jenis pengeluaran/pemasukan.
               </p>
@@ -926,7 +1137,7 @@ export default function AdminDashboard() {
                 <option value="semua">Semua Bulan</option>
                 {daftarBulanUnik.map((bulan) => (
                   <option key={bulan} value={bulan}>
-                    Bulan: {bulan}
+                    Periode: {bulan}
                   </option>
                 ))}
               </select>
@@ -951,7 +1162,6 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Ringkasan Kas (Menampilkan Kas Masuk, Kas Keluar, dan Saldo Bersih) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs print:bg-slate-50/70 print:border-slate-300">
             <div className="flex sm:flex-col justify-between sm:justify-center">
               <span className="text-slate-500 text-[11px] font-medium">Jumlah Transaksi</span>
@@ -994,6 +1204,7 @@ export default function AdminDashboard() {
                 <tr>
                   <th className="p-3">ID Transaksi</th>
                   <th className="p-3">Tanggal</th>
+                  <th className="p-3">Periode &amp; Buku</th>
                   <th className="p-3">Keterangan</th>
                   <th className="p-3">Jenis</th>
                   <th className="p-3">Nota</th>
@@ -1004,82 +1215,110 @@ export default function AdminDashboard() {
               <tbody className="divide-y divide-slate-100 print:divide-slate-200">
                 {loadingData ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-400">
+                    <td colSpan={8} className="p-8 text-center text-slate-400">
                       Memuat data transaksi dari Google Sheets...
                     </td>
                   </tr>
                 ) : filteredTransaksi.length > 0 ? (
-                  filteredTransaksi.map((item, idx) => (
-                    <tr
-                      key={`${item.id_transaksi || "tx"}-${idx}`}
-                      className="hover:bg-slate-50 transition"
-                    >
-                      <td className="p-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">
-                        {item.id_transaksi || "-"}
-                      </td>
-                      <td className="p-3 whitespace-nowrap">
-                        {item.tanggal ? String(item.tanggal).split("T")[0] : "-"}
-                      </td>
-                      <td className="p-3 font-medium text-slate-800">{item.keterangan || "-"}</td>
-                      <td className="p-3 whitespace-nowrap">
-                        <span
-                          className={`px-2.5 py-1 rounded-full font-semibold text-[10px] print:px-0 print:py-0 print:bg-transparent ${
-                            String(item.jenis).toLowerCase().includes("masuk")
-                              ? "bg-emerald-100 text-emerald-800 print:text-emerald-800"
-                              : "bg-rose-100 text-rose-800 print:text-rose-700"
-                          }`}
-                        >
-                          {item.jenis || "Masuk"}
-                        </span>
-                      </td>
-                      <td className="p-3 whitespace-nowrap">
-                        {item.bukti_url ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setViewingNota({
-                                  url: String(item.bukti_url),
-                                  title: String(item.keterangan || "Bukti Nota"),
-                                  id: String(item.id_transaksi || "-"),
-                                })
-                              }
-                              className="print:hidden px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[11px] font-semibold transition"
+                  filteredTransaksi.map((item, idx) => {
+                    const closed = isTxClosed(item);
+                    const periodeLabel =
+                      item.periode || (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "-");
+
+                    return (
+                      <tr
+                        key={`${item.id_transaksi || "tx"}-${idx}`}
+                        className="hover:bg-slate-50 transition"
+                      >
+                        <td className="p-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                          {item.id_transaksi || "-"}
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          {item.tanggal ? String(item.tanggal).split("T")[0] : "-"}
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[11px] text-slate-700">{periodeLabel}</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                closed
+                                  ? "bg-slate-800 text-white"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
                             >
-                              🧾 Lihat Nota
-                            </button>
-                            <span className="hidden print:inline text-[11px] font-medium text-slate-700">
-                              Terlampir
+                              {closed ? "CLOSED" : "OPEN"}
                             </span>
-                          </>
-                        ) : (
-                          <span className="text-[11px] text-slate-400">-</span>
-                        )}
-                      </td>
-                      <td className="p-3 text-right font-bold text-slate-800 whitespace-nowrap">
-                        Rp {Number(item.nominal || 0).toLocaleString("id-ID")}
-                      </td>
-                      <td className="print:hidden p-3 text-center space-x-2 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditModal(item)}
-                          className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold transition shadow-sm"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(item.id_transaksi || "")}
-                          className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition shadow-sm"
-                        >
-                          Hapus
-                        </button>
-                      </td>
-                    </tr>
-                  ))
+                          </div>
+                        </td>
+                        <td className="p-3 font-medium text-slate-800">{item.keterangan || "-"}</td>
+                        <td className="p-3 whitespace-nowrap">
+                          <span
+                            className={`px-2.5 py-1 rounded-full font-semibold text-[10px] print:px-0 print:py-0 print:bg-transparent ${
+                              String(item.jenis).toLowerCase().includes("masuk")
+                                ? "bg-emerald-100 text-emerald-800 print:text-emerald-800"
+                                : "bg-rose-100 text-rose-800 print:text-rose-700"
+                            }`}
+                          >
+                            {item.jenis || "Masuk"}
+                          </span>
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          {item.bukti_url ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setViewingNota({
+                                    url: String(item.bukti_url),
+                                    title: String(item.keterangan || "Bukti Nota"),
+                                    id: String(item.id_transaksi || "-"),
+                                  })
+                                }
+                                className="print:hidden px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[11px] font-semibold transition"
+                              >
+                                🧾 Lihat Nota
+                              </button>
+                              <span className="hidden print:inline text-[11px] font-medium text-slate-700">
+                                Terlampir
+                              </span>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">-</span>
+                          )}
+                        </td>
+                        <td className="p-3 text-right font-bold text-slate-800 whitespace-nowrap">
+                          Rp {Number(item.nominal || 0).toLocaleString("id-ID")}
+                        </td>
+                        <td className="print:hidden p-3 text-center space-x-2 whitespace-nowrap">
+                          {closed ? (
+                            <span className="text-[11px] font-semibold text-slate-400">
+                              🔒 Terkunci
+                            </span>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditModal(item)}
+                                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold transition shadow-sm"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(item)}
+                                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition shadow-sm"
+                              >
+                                Hapus
+                              </button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 ) : (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-400">
+                    <td colSpan={8} className="p-8 text-center text-slate-400">
                       Tidak ada data transaksi.
                     </td>
                   </tr>
@@ -1088,7 +1327,6 @@ export default function AdminDashboard() {
             </table>
           </div>
 
-          {/* Blok Pengesahan Laporan saat Cetak / PDF */}
           <div className="hidden print:grid grid-cols-2 gap-12 pt-8 mt-6 border-t border-slate-200 text-xs text-slate-700">
             <div className="text-center">
               <div>
@@ -1171,7 +1409,6 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
-              {/* Fitur Ganti / Tambah / Hapus Foto Nota di Modal Edit */}
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="block text-xs font-semibold text-slate-700">
