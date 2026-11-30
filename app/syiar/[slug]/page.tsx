@@ -5,7 +5,6 @@ import { createClient } from "@supabase/supabase-js";
 import {
   buildPhotoCandidates,
   DEFAULT_SYIAR_PROGRAMS,
-  resolveOgPosterUrl,
   SYIAR_SITE_URL,
   SyiarProgramRecord,
 } from "@/lib/syiar";
@@ -106,7 +105,7 @@ export async function generateMetadata({
   }
 
   const pageUrl = `${SYIAR_SITE_URL}/syiar/${data.slug}`;
-  const ogImageUrl = resolveOgPosterUrl(data.posterUrl, data.slug, data.judul);
+  const ogImageUrl = `${SYIAR_SITE_URL}/api/syiar/${encodeURIComponent(data.slug)}/poster`;
   const cleanDescription =
     (data.subjudul || data.deskripsi || "Informasi resmi Takmir Masjid Baitul Mu'minin.")
       .replace(/\s+/g, " ")
@@ -128,6 +127,8 @@ export async function generateMetadata({
       images: [
         {
           url: ogImageUrl,
+          width: 1200,
+          height: 630,
           alt: data.judul,
         },
       ],
