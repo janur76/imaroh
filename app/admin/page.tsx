@@ -9,6 +9,7 @@ interface Transaction {
   tanggal?: string;
   keterangan?: string;
   jenis?: string;
+  kategori?: string;
   nominal?: number | string;
   bukti_url?: string;
   pencatat?: string;
@@ -42,6 +43,30 @@ interface ProfilInfo {
 interface PrintMeta {
   code: string;
   stamp: string;
+}
+
+const KATEGORI_KAS_OPTIONS = [
+  "Operasional & Infak Umum",
+  "Infak Jumat",
+  "Donasi / QRIS",
+  "Pembangunan & Renovasi",
+  "Sosial, Yatim & Dhuafa",
+  "Program Khusus (Qurban / PHBI / Kajian)",
+  "Umum",
+];
+
+function getTodayJakartaIso(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const getPart = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+
+  return `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
 }
 
 async function postImarohAction(payload: Record<string, unknown>) {
@@ -80,10 +105,12 @@ async function postKasAction(payload: Record<string, unknown>) {
     periode?: string;
     error?: string;
     message?: string;
+    rolledForward?: boolean;
+    targetPeriode?: string;
   };
 
   if (!res.ok || !data.ok) {
-    throw new Error(data.error || "Gagal memproses status tutup buku.");
+    throw new Error(data.error || "Gagal memproses permintaan kas.");
   }
 
   return data;
@@ -176,6 +203,8 @@ export default function AdminDashboard() {
   const editGalleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const [jenis, setJenis] = useState("masuk");
+  const [tanggalInput, setTanggalInput] = useState(() => getTodayJakartaIso());
+  const [kategoriInput, setKategoriInput] = useState("Operasional & Infak Umum");
   const [nominal, setNominal] = useState("");
   const [keterangan, setKeterangan] = useState("");
   const [notaPreview, setNotaPreview] = useState("");
@@ -312,6 +341,7 @@ export default function AdminDashboard() {
         );
         const mergedBuktiUrl = String(item.bukti_url || meta?.bukti_url || "");
         const mergedJenis = String(item.jenis || meta?.jenis || "Masuk");
+        const mergedKategori = String(item.kategori || meta?.kategori || "Umum");
         const mergedKeterangan = String(item.keterangan || meta?.keterangan || "");
 
         const resolvedId =
@@ -333,6 +363,7 @@ export default function AdminDashboard() {
           tanggal: mergedTanggal,
           keterangan: mergedKeterangan,
           jenis: mergedJenis,
+          kategori: mergedKategori,
           nominal: mergedNominal,
           bukti_url: mergedBuktiUrl,
           periode: computedPeriode,
@@ -409,7 +440,7 @@ export default function AdminDashboard() {
 
     if (
       !confirm(
-        `Yakin ingin menutup buku periode ${targetPeriode}? Transaksi pada periode ini akan berstatus CLOSED.`
+        `Yakin ingin menutup buku periode ${targetPeriode}? Transaksi pada periode ini akan berstatus CLOSED dan saldo akhir akan diteruskan ke periode berikutnya.`
       )
     ) {
       return;
@@ -516,6 +547,7 @@ export default function AdminDashboard() {
     setEditingTx({
       ...item,
       jenis: String(item.jenis || "").toLowerCase().includes("keluar") ? "keluar" : "masuk",
+      kategori: String(item.kategori || "Umum"),
     });
     setEditNotaPreview("");
     setEditNotaName("");
@@ -585,44 +617,53 @@ export default function AdminDashboard() {
 
     const nilaiNominal = Number(nominal);
     const ket = keterangan.trim();
+    const tanggal = (tanggalInput || getTodayJakartaIso()).trim();
 
-    if (!ket || !Number.isFinite(nilaiNominal) || nilaiNominal <= 0) {
-      alert("Isi keterangan dan nominal yang lebih besar dari 0.");
+    if (!tanggal || !ket || !Number.isFinite(nilaiNominal) || nilaiNominal <= 0) {
+      alert("Isi tanggal, keterangan, dan nominal yang lebih besar dari 0.");
       return;
     }
 
-    const parts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Jakarta",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).formatToParts(new Date());
+    const periodeTanggal = tanggal.slice(0, 7);
+    const targetPeriode =
+      activePeriode && periodeTanggal === activePeriode.periode
+        ? activePeriode.periode
+        : periodeTanggal;
 
-    const getPart = (type: Intl.DateTimeFormatPartTypes) =>
-      parts.find((part) => part.type === type)?.value ?? "";
-
-    const tanggal = `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
-    const periodeTransaksi = activePeriode?.periode || tanggal.slice(0, 7);
+    const jenisNormalized = jenis === "keluar" ? "Keluar" : "Masuk";
 
     setLoading(true);
     try {
-      const payload: Record<string, unknown> = {
-        action: "tambahKas",
-        jenis,
-        nominal: nilaiNominal,
-        keterangan: ket,
-        tanggal,
-        periode: periodeTransaksi,
-        pencatat: pencatatAktif,
-      };
+      let buktiUrl = "";
       if (notaPreview) {
-        payload.bukti_base64 = notaPreview;
+        const uploadRes = await postImarohAction({
+          action: "uploadNotaOnly",
+          bukti_base64: notaPreview,
+          tanggal,
+          keterangan: ket,
+        });
+        buktiUrl = String(uploadRes.bukti_url || "");
       }
 
-      const res = await postImarohAction(payload);
-      alert(res.message || "Transaksi kas berhasil disimpan ke Google Sheets.");
+      const res = await postKasAction({
+        action: "CREATE_TRANSACTION",
+        tanggal,
+        keterangan: ket,
+        jenis: jenisNormalized,
+        kategori: kategoriInput,
+        nominal: nilaiNominal,
+        pencatat: pencatatAktif,
+        bukti_url: buktiUrl,
+        periode: targetPeriode,
+      });
+
+      alert(
+        res.message ||
+          `Transaksi kas berhasil disimpan ke periode ${res.targetPeriode || targetPeriode}.`
+      );
       setNominal("");
       setKeterangan("");
+      setTanggalInput(getTodayJakartaIso());
       handleClearNota();
       await loadDataKas();
     } catch (error) {
@@ -650,6 +691,7 @@ export default function AdminDashboard() {
         tanggal: editingTx.tanggal ? String(editingTx.tanggal).split("T")[0] : "",
         keterangan: editingTx.keterangan,
         jenis: editingTx.jenis,
+        kategori: editingTx.kategori || "Umum",
         nominal: Number(editingTx.nominal),
         pencatat: pencatatAktif,
       };
@@ -896,7 +938,7 @@ export default function AdminDashboard() {
             <div>
               <h2 className="font-bold text-lg text-[#0b1c30]">Manajemen Periode &amp; Tutup Buku</h2>
               <p className="text-xs text-slate-500">
-                Periode berstatus CLOSED mengunci mutasi terkait agar saldo &amp; audit tetap konsisten.
+                Periode berstatus CLOSED mengunci mutasi terkait dan meneruskan saldo akhir sebagai saldo awal periode berikutnya.
               </p>
             </div>
             {activePeriode && (
@@ -917,7 +959,7 @@ export default function AdminDashboard() {
                 type="text"
                 value={catatanTutupBuku}
                 onChange={(e) => setCatatanTutupBuku(e.target.value)}
-                placeholder={`Contoh: Tutup buku periode ${activePeriode?.periode || "2026-12"} selesai dan diverifikasi.`}
+                placeholder={`Contoh: Tutup buku periode ${activePeriode?.periode || "2026-11"} selesai dan diverifikasi.`}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
@@ -984,19 +1026,51 @@ export default function AdminDashboard() {
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
             <h2 className="font-bold text-lg text-[#0b1c30] mb-4">Catat Transaksi Kas Baru</h2>
             <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Tanggal Transaksi
+                  </label>
+                  <input
+                    type="date"
+                    value={tanggalInput}
+                    onChange={(e) => setTanggalInput(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Jenis Transaksi
+                  </label>
+                  <select
+                    value={jenis}
+                    onChange={(e) => setJenis(e.target.value)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
+                  >
+                    <option value="masuk">Kas Masuk (Infak / Donasi)</option>
+                    <option value="keluar">Kas Keluar (Operasional / Belanja)</option>
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Jenis Transaksi
+                  Kategori / Pos Dana
                 </label>
                 <select
-                  value={jenis}
-                  onChange={(e) => setJenis(e.target.value)}
+                  value={kategoriInput}
+                  onChange={(e) => setKategoriInput(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
                 >
-                  <option value="masuk">Kas Masuk (Infak / Donasi)</option>
-                  <option value="keluar">Kas Keluar (Operasional / Belanja)</option>
+                  {KATEGORI_KAS_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
                 </select>
               </div>
+
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Nominal (Rp)
@@ -1276,7 +1350,7 @@ export default function AdminDashboard() {
                   <th className="p-3">ID Transaksi</th>
                   <th className="p-3">Tanggal</th>
                   <th className="p-3">Periode &amp; Buku</th>
-                  <th className="p-3">Keterangan</th>
+                  <th className="p-3">Keterangan &amp; Kategori</th>
                   <th className="p-3">Jenis</th>
                   <th className="p-3">Nota</th>
                   <th className="p-3 text-right">Nominal (Rp)</th>
@@ -1324,7 +1398,14 @@ export default function AdminDashboard() {
                             </span>
                           </div>
                         </td>
-                        <td className="p-3 font-medium text-slate-800">{item.keterangan || "-"}</td>
+                        <td className="p-3">
+                          <div className="font-medium text-slate-800">{item.keterangan || "-"}</div>
+                          {item.kategori && (
+                            <span className="inline-block mt-0.5 text-[10px] font-medium text-slate-500">
+                              Pos: {item.kategori}
+                            </span>
+                          )}
+                        </td>
                         <td className="p-3 whitespace-nowrap">
                           <span
                             className={`px-2.5 py-1 rounded-full font-semibold text-[10px] print:px-0 print:py-0 print:bg-transparent ${
@@ -1442,6 +1523,23 @@ export default function AdminDashboard() {
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
                   required
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Kategori / Pos Dana
+                </label>
+                <select
+                  value={editingTx.kategori || "Umum"}
+                  onChange={(e) => setEditingTx({ ...editingTx, kategori: e.target.value })}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                >
+                  {KATEGORI_KAS_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
