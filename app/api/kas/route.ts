@@ -69,6 +69,28 @@ function isVoidedTransaction(tx: Record<string, unknown>): boolean {
   return status === "VOID" || ket.startsWith("[VOID]");
 }
 
+function resolveTransactionsForBalance(
+  sheetTransactions: Array<Record<string, unknown>>,
+  snapshotRaw: unknown
+): Array<Record<string, unknown>> {
+  const snapshot = Array.isArray(snapshotRaw)
+    ? (snapshotRaw.filter((item) => item && typeof item === "object") as Array<
+        Record<string, unknown>
+      >)
+    : [];
+
+  if (snapshot.length === 0) return sheetTransactions;
+
+  const sheetBal = computeBalances(sheetTransactions);
+  const snapBal = computeBalances(snapshot);
+
+  if (snapBal.totalSaldo > sheetBal.totalSaldo || sheetTransactions.length === 0) {
+    return snapshot;
+  }
+
+  return sheetTransactions;
+}
+
 function computeBalances(
   transactions: Array<Record<string, unknown>>,
   excludeId?: string
@@ -121,9 +143,8 @@ function validateOutflowForCreate(params: {
   nominal: number;
   kategori: string;
   akun: "Tunai / Brankas" | "Bank / QRIS";
-  forceOverride?: boolean;
 }): string | null {
-  if (params.jenis !== "Keluar" || params.forceOverride) return null;
+  if (params.jenis !== "Keluar") return null;
 
   const balances = computeBalances(params.transactions);
   const posSaldo = balances.perPos[params.kategori] ?? 0;
@@ -131,15 +152,17 @@ function validateOutflowForCreate(params: {
     params.akun === "Bank / QRIS" ? balances.saldoBank : balances.saldoTunai;
 
   if (params.nominal > posSaldo) {
-    return `Saldo Pos "${params.kategori}" di database terbaca Rp ${posSaldo.toLocaleString(
+    return `Ditolak (Kaidah ISAK 35): Saldo Pos "${params.kategori}" saat ini Rp ${posSaldo.toLocaleString(
       "id-ID"
-    )}, sedangkan pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`;
+    )}, tidak mencukupi untuk pengeluaran Rp ${params.nominal.toLocaleString(
+      "id-ID"
+    )}. Dana pos lain tidak boleh terpakai tanpa Reklasifikasi resmi.`;
   }
 
   if (params.nominal > akunSaldo) {
-    return `Saldo Akun "${params.akun}" di database terbaca Rp ${akunSaldo.toLocaleString(
+    return `Ditolak (Rekonsiliasi Akun): Saldo Akun "${params.akun}" saat ini Rp ${akunSaldo.toLocaleString(
       "id-ID"
-    )}, sedangkan pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`;
+    )}, tidak mencukupi untuk pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`;
   }
 
   return null;
@@ -152,9 +175,8 @@ function validateOutflowForUpdate(params: {
   nominal: number;
   kategori: string;
   akun: "Tunai / Brankas" | "Bank / QRIS";
-  forceOverride?: boolean;
 }): string | null {
-  if (params.jenis !== "Keluar" || params.forceOverride) return null;
+  if (params.jenis !== "Keluar") return null;
 
   const existingTx = params.transactions.find(
     (tx) => String(tx.id_transaksi || tx.id || "").trim() === params.idTransaksi
@@ -195,17 +217,17 @@ function validateOutflowForUpdate(params: {
       : balancesWithoutOld.saldoTunai) + refundedAkun;
 
   if (params.nominal > availablePos) {
-    return `Pengeluaran Rp ${params.nominal.toLocaleString(
+    return `Ditolak (Kaidah ISAK 35): Pengeluaran Rp ${params.nominal.toLocaleString(
       "id-ID"
-    )} melebihi saldo Pos "${params.kategori}" yang terbaca (Rp ${availablePos.toLocaleString(
+    )} melebihi sisa saldo Pos "${params.kategori}" saat ini (Rp ${availablePos.toLocaleString(
       "id-ID"
     )}).`;
   }
 
   if (params.nominal > availableAkun) {
-    return `Pengeluaran Rp ${params.nominal.toLocaleString(
+    return `Ditolak (Rekonsiliasi Akun): Pengeluaran Rp ${params.nominal.toLocaleString(
       "id-ID"
-    )} melebihi saldo Akun "${params.akun}" yang terbaca (Rp ${availableAkun.toLocaleString(
+    )} melebihi sisa saldo Akun "${params.akun}" saat ini (Rp ${availableAkun.toLocaleString(
       "id-ID"
     )}).`;
   }
@@ -304,10 +326,14 @@ export async function POST(request: Request) {
         );
       }
 
-      const existingTransactions = await getKasTransactions();
-      const balances = computeBalances(
-        existingTransactions as unknown as Array<Record<string, unknown>>
+      const sheetTransactions = (await getKasTransactions()) as unknown as Array<
+        Record<string, unknown>
+      >;
+      const effectiveTx = resolveTransactionsForBalance(
+        sheetTransactions,
+        body.transactionsSnapshot
       );
+      const balances = computeBalances(effectiveTx);
       const saldoPosAsal = balances.perPos[posAsal] ?? 0;
 
       if (nominalNum > saldoPosAsal) {
@@ -455,23 +481,28 @@ export async function POST(request: Request) {
         );
       }
 
-      const existingTransactions = await getKasTransactions();
-      const balanceWarning = validateOutflowForUpdate({
-        transactions: existingTransactions as unknown as Array<Record<string, unknown>>,
+      const sheetTransactions = (await getKasTransactions()) as unknown as Array<
+        Record<string, unknown>
+      >;
+      const effectiveTx = resolveTransactionsForBalance(
+        sheetTransactions,
+        body.transactionsSnapshot
+      );
+      const balanceError = validateOutflowForUpdate({
+        transactions: effectiveTx,
         idTransaksi,
         jenis: jenisNormalized,
         nominal: nominalNum,
         kategori: kategoriNormalized,
         akun: akunNormalized,
-        forceOverride: Boolean(body.forceBalanceOverride),
       });
 
-      if (balanceWarning) {
+      if (balanceError) {
         return NextResponse.json(
           {
             ok: false,
             code: "INSUFFICIENT_BALANCE",
-            error: balanceWarning,
+            error: balanceError,
           },
           { status: 409 }
         );
@@ -525,22 +556,27 @@ export async function POST(request: Request) {
       );
     }
 
-    const existingTransactions = await getKasTransactions();
-    const balanceWarning = validateOutflowForCreate({
-      transactions: existingTransactions as unknown as Array<Record<string, unknown>>,
+    const sheetTransactions = (await getKasTransactions()) as unknown as Array<
+      Record<string, unknown>
+    >;
+    const effectiveTx = resolveTransactionsForBalance(
+      sheetTransactions,
+      body.transactionsSnapshot
+    );
+    const balanceError = validateOutflowForCreate({
+      transactions: effectiveTx,
       jenis: jenisNormalized,
       nominal: nominalNum,
       kategori: kategoriNormalized,
       akun: akunNormalized,
-      forceOverride: Boolean(body.forceBalanceOverride),
     });
 
-    if (balanceWarning) {
+    if (balanceError) {
       return NextResponse.json(
         {
           ok: false,
           code: "INSUFFICIENT_BALANCE",
-          error: balanceWarning,
+          error: balanceError,
         },
         { status: 409 }
       );
