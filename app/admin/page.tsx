@@ -918,18 +918,48 @@ export default function AdminDashboard() {
         buktiUrl = String(uploadRes.bukti_url || "");
       }
 
-      const res = await postKasAction({
-        action: "CREATE_TRANSACTION",
-        tanggal,
-        keterangan: ket,
-        jenis: jenisNormalized,
-        kategori: kategoriInput,
-        akun: akunInput,
-        nominal: nilaiNominal,
-        pencatat: pencatatAktif,
-        bukti_url: buktiUrl,
-        periode: targetPeriode,
-      });
+      let res: Awaited<ReturnType<typeof postKasAction>>;
+      try {
+        res = await postKasAction({
+          action: "CREATE_TRANSACTION",
+          tanggal,
+          keterangan: ket,
+          jenis: jenisNormalized,
+          kategori: kategoriInput,
+          akun: akunInput,
+          nominal: nilaiNominal,
+          pencatat: pencatatAktif,
+          bukti_url: buktiUrl,
+          periode: targetPeriode,
+          forceBalanceOverride: false,
+        });
+      } catch (err) {
+        const errWithCode = err as Error & { code?: string };
+        if (errWithCode?.code === "INSUFFICIENT_BALANCE") {
+          const proceed = confirm(
+            `${errWithCode.message}\n\nSaldo di layar menunjukkan dana tersedia. Tetap simpan transaksi ini?`
+          );
+          if (!proceed) {
+            setLoading(false);
+            return;
+          }
+          res = await postKasAction({
+            action: "CREATE_TRANSACTION",
+            tanggal,
+            keterangan: ket,
+            jenis: jenisNormalized,
+            kategori: kategoriInput,
+            akun: akunInput,
+            nominal: nilaiNominal,
+            pencatat: pencatatAktif,
+            bukti_url: buktiUrl,
+            periode: targetPeriode,
+            forceBalanceOverride: true,
+          });
+        } else {
+          throw err;
+        }
+      }
 
       alert(
         res?.message ||
