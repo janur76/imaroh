@@ -26,34 +26,49 @@ const POS_DANA_LIST = [
   "Operasional & Infak Umum",
   "Pembangunan & Renovasi",
   "Sosial, Yatim & Dhuafa",
-  "Program Khusus (Qurban / PHBI / Kajian)",
-];
+  "Program Khusus — Qurban",
+  "Program Khusus — PHBI",
+  "Program Khusus — Kajian & Syiar",
+] as const;
+
+function isVoidedKas(item: any): boolean {
+  const status = String(item?.status_buku || "").trim().toUpperCase();
+  const ket = String(item?.keterangan || "").trim().toUpperCase();
+  return status === "VOID" || ket.startsWith("[VOID]");
+}
 
 function resolvePosDana(item: any): string {
-  const kat = String(item?.kategori || "").trim().toLowerCase();
-  const ket = String(item?.keterangan || "").trim().toLowerCase();
+  const kat = String(item?.kategori || "").trim();
+  if ((POS_DANA_LIST as readonly string[]).includes(kat)) {
+    return kat;
+  }
 
-  if (kat.includes("pembangunan") || kat.includes("renovasi") || ket.includes("[pembangunan]")) {
+  const combined = `${kat} ${String(item?.keterangan || "")}`.toLowerCase();
+  if (combined.includes("pembangunan") || combined.includes("renovasi") || combined.includes("[pembangunan]")) {
     return "Pembangunan & Renovasi";
   }
   if (
-    kat.includes("sosial") ||
-    kat.includes("yatim") ||
-    kat.includes("dhuafa") ||
-    ket.includes("[yatim]") ||
-    ket.includes("[sosial]")
+    combined.includes("sosial") ||
+    combined.includes("yatim") ||
+    combined.includes("dhuafa") ||
+    combined.includes("[yatim]") ||
+    combined.includes("[sosial]")
   ) {
     return "Sosial, Yatim & Dhuafa";
   }
+  if (combined.includes("qurban") || combined.includes("kurban") || combined.includes("[qurban]")) {
+    return "Program Khusus — Qurban";
+  }
   if (
-    kat.includes("program") ||
-    kat.includes("qurban") ||
-    kat.includes("phbi") ||
-    kat.includes("kajian") ||
-    ket.includes("[qurban]") ||
-    ket.includes("[phbi")
+    combined.includes("phbi") ||
+    combined.includes("isra") ||
+    combined.includes("maulid") ||
+    combined.includes("[phbi")
   ) {
-    return "Program Khusus (Qurban / PHBI / Kajian)";
+    return "Program Khusus — PHBI";
+  }
+  if (combined.includes("kajian") || combined.includes("syiar") || combined.includes("program")) {
+    return "Program Khusus — Kajian & Syiar";
   }
   return "Operasional & Infak Umum";
 }
@@ -222,7 +237,7 @@ export default function PublicPortal() {
     try {
       const [data, kasRes]: [ImarohApiResponse | null, any] = await Promise.all([
         fetchImarohData("all", {
-          allowStale: true,
+          allowStale: false,
           onBackgroundUpdate: (fresh) => {
             applyPayloadToState(fresh);
           },
@@ -235,26 +250,7 @@ export default function PublicPortal() {
       applyPayloadToState(data);
 
       if (kasRes?.ok && Array.isArray(kasRes.transactions)) {
-        const apiKasById = new Map<string, any>();
-        kasRes.transactions.forEach((ktx: any) => {
-          const idKey = String(ktx?.id_transaksi || "").trim();
-          if (idKey) apiKasById.set(idKey, ktx);
-        });
-
-        setKasList((prev) => {
-          const source =
-            prev.length > 0 ? prev : [...kasRes.transactions].reverse();
-          return source.map((item: any) => {
-            const idKey = String(item?.id_transaksi || item?.id || "").trim();
-            const matched = idKey ? apiKasById.get(idKey) : undefined;
-            return {
-              ...matched,
-              ...item,
-              kategori: item?.kategori || matched?.kategori || "Operasional & Infak Umum",
-              akun: item?.akun || matched?.akun || "Tunai / Brankas",
-            };
-          });
-        });
+        setKasList([...kasRes.transactions].reverse());
       }
     } catch (error) {
       console.error("Gagal memuat data portal:", error);
@@ -265,7 +261,7 @@ export default function PublicPortal() {
 
   useEffect(() => {
     loadPublicData();
-    fetch("/api/syiar")
+    fetch("/api/syiar", { cache: "no-store" })
       .then((res) => res.json())
       .then((data) => {
         if (data?.ok && Array.isArray(data.items) && data.items.length > 0) {
@@ -274,6 +270,10 @@ export default function PublicPortal() {
       })
       .catch(() => {});
   }, [loadPublicData]);
+
+  const activeKasList = useMemo(() => {
+    return kasList.filter((item) => !isVoidedKas(item));
+  }, [kasList]);
 
   const { totalMasuk, totalKeluar, saldoBersih, saldoTunai, saldoBank, posBalances } =
     useMemo(() => {
@@ -285,10 +285,12 @@ export default function PublicPortal() {
         "Operasional & Infak Umum": 0,
         "Pembangunan & Renovasi": 0,
         "Sosial, Yatim & Dhuafa": 0,
-        "Program Khusus (Qurban / PHBI / Kajian)": 0,
+        "Program Khusus — Qurban": 0,
+        "Program Khusus — PHBI": 0,
+        "Program Khusus — Kajian & Syiar": 0,
       };
 
-      kasList.forEach((item) => {
+      activeKasList.forEach((item) => {
         const nom = Number(item.nominal || 0);
         const jns = String(item.jenis || "").toLowerCase();
         const isMasuk = jns.includes("masuk");
@@ -317,10 +319,10 @@ export default function PublicPortal() {
         saldoBank: bank,
         posBalances: perPos,
       };
-    }, [kasList]);
+    }, [activeKasList]);
 
   const filteredKasList = useMemo(() => {
-    return kasList.filter((item) => {
+    return activeKasList.filter((item) => {
       const jns = String(item.jenis || "").toLowerCase();
       const ket = String(item.keterangan || "").toLowerCase();
       const pos = resolvePosDana(item);
@@ -334,7 +336,7 @@ export default function PublicPortal() {
 
       return true;
     });
-  }, [kasList, filterMutasi, filterPosPublik]);
+  }, [activeKasList, filterMutasi, filterPosPublik]);
 
   const {
     nama: namaMasjidHeader,
@@ -520,7 +522,7 @@ export default function PublicPortal() {
           </div>
         </div>
 
-        {/* Transparansi Saldo per Pos Dana (ISAK 35) - Emerald Soft Gradient + Glassmorphism KPI */}
+        {/* Transparansi Saldo per Pos Dana (ISAK 35) */}
         <div className="relative overflow-hidden bg-gradient-to-br from-[#a7f3d0] via-[#d1fae5] to-[#6ee7b7]/75 p-5 md:p-7 rounded-3xl shadow-[0_12px_30px_-8px_rgba(6,78,59,0.16)] border border-emerald-300/80 space-y-4">
           <div className="pointer-events-none absolute -right-12 -top-12 w-52 h-52 rounded-full bg-emerald-400/25 blur-2xl" />
           <div className="pointer-events-none absolute -left-10 -bottom-14 w-48 h-48 rounded-full bg-teal-400/25 blur-2xl" />
@@ -533,7 +535,7 @@ export default function PublicPortal() {
               <h3 className="font-extrabold text-base md:text-lg text-[#064e3b]">
                 Rincian Amanah Saldo per Pos Dana
               </h3>
-              <p className="text-xs font-medium text-[#065f46]/90">
+              <p className="text-xs font-medium text-[#064e3b]/90">
                 Dana terikat (pembangunan, sosial/yatim, dan program khusus) dipisahkan dari kas operasional harian.
               </p>
             </div>
@@ -548,7 +550,7 @@ export default function PublicPortal() {
             )}
           </div>
 
-          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 pt-1">
+          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
             {POS_DANA_LIST.map((posName) => {
               const active = filterPosPublik === posName;
               const val = posBalances[posName] || 0;
