@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { fetchImarohData, ImarohApiResponse } from "@/lib/api";
+import ZakatCalculatorSection from "@/components/ZakatCalculatorSection";
 import SyiarMasjidSection, { SyiarItem } from "@/components/SyiarMasjidSection";
 import PhbiSection from "@/components/home/PhbiSection";
 import BaitulMumininNewsSection from "@/components/BaitulMumininNewsSection";
@@ -813,6 +814,9 @@ export default function PublicPortal() {
             </div>
           </div>
         </div>
+
+        {/* Section Kalkulator Zakat Maal & Zakat Fitrah */}
+        <ZakatCalculatorSection />
 
         {/* Section Baitul Mu'minin News */}
         <BaitulMumininNewsSection />
