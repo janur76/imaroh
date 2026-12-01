@@ -4,6 +4,7 @@ import {
   executeTutupBukuAction,
   getKasTransactions,
   getTutupBukuPeriodes,
+  recalculatePeriodeSummary,
   updateKasTransaction,
 } from "@/lib/sheets";
 
@@ -18,6 +19,103 @@ export const POS_DANA_LIST = [
 
 const VALID_POS_DANA = new Set<string>(POS_DANA_LIST);
 const VALID_AKUN_KAS = new Set(["Tunai / Brankas", "Bank / QRIS"]);
+
+const SHEETS_API_BASE = "https://sheets.googleapis.com/v4/spreadsheets";
+const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
+const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
+
+function base64UrlEncode(input: Buffer | string): string {
+  return Buffer.from(input)
+    .toString("base64")
+    .replace(/=/g, "")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
+}
+
+async function getGoogleAccessTokenForVoid(): Promise<string> {
+  const crypto = await import("crypto");
+  const clientEmail = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "").trim();
+  const rawKey = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || "";
+  const privateKey = rawKey.replace(/\\n/g, "\n").trim();
+
+  if (!clientEmail || !privateKey) {
+    throw new Error(
+      "GOOGLE_SERVICE_ACCOUNT_EMAIL atau GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY belum dikonfigurasi."
+    );
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  const header = { alg: "RS256", typ: "JWT" };
+  const claimSet = {
+    iss: clientEmail,
+    scope: SHEETS_SCOPE,
+    aud: TOKEN_ENDPOINT,
+    exp: now + 3600,
+    iat: now,
+  };
+
+  const unsignedJwt = `${base64UrlEncode(JSON.stringify(header))}.${base64UrlEncode(
+    JSON.stringify(claimSet)
+  )}`;
+
+  const signer = crypto.createSign("RSA-SHA256");
+  signer.update(unsignedJwt);
+  signer.end();
+  const signature = signer.sign(privateKey);
+  const assertion = `${unsignedJwt}.${base64UrlEncode(signature)}`;
+
+  const params = new URLSearchParams({
+    grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+    assertion,
+  });
+
+  const res = await fetch(TOKEN_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: params.toString(),
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Gagal memperoleh Google OAuth token: ${errText}`);
+  }
+
+  const data = (await res.json()) as { access_token?: string };
+  if (!data.access_token) {
+    throw new Error("Response Google OAuth tidak menyertakan access_token.");
+  }
+
+  return data.access_token;
+}
+
+async function writeVoidRowToSheet(rowIndex: number, rowValues: unknown[]): Promise<void> {
+  const spreadsheetId = (process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "").trim();
+  if (!spreadsheetId) {
+    throw new Error("GOOGLE_SHEETS_SPREADSHEET_ID belum dikonfigurasi.");
+  }
+
+  const token = await getGoogleAccessTokenForVoid();
+  const range = `Kas!A${rowIndex}:L${rowIndex}`;
+  const url = `${SHEETS_API_BASE}/${encodeURIComponent(
+    spreadsheetId
+  )}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`;
+
+  const res = await fetch(url, {
+    method: "PUT",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ values: [rowValues] }),
+    cache: "no-store",
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`Google Sheets API error (${res.status}): ${errText}`);
+  }
+}
 
 function parseNominalNumber(raw: unknown): number {
   if (typeof raw === "number") return Number.isFinite(raw) ? Math.round(raw) : 0;
@@ -419,22 +517,45 @@ export async function POST(request: Request) {
         );
       }
 
+      if (target.status_buku === "CLOSED") {
+        return NextResponse.json(
+          { ok: false, error: `Transaksi ${idTransaksi} berada pada periode CLOSED dan terkunci.` },
+          { status: 409 }
+        );
+      }
+
       const ketClean = String(target.keterangan || "").replace(/^\[VOID\]\s*/i, "");
-      const updated = await updateKasTransaction({
-        id_transaksi: idTransaksi,
-        tanggal: String(target.tanggal || "").split("T")[0],
-        keterangan: `[VOID] ${ketClean} (Dibatalkan: ${alasanVoid})`,
-        jenis: String(target.jenis || "Masuk"),
-        kategori: normalizePosDana(target.kategori, ketClean),
-        nominal: 0,
-        pencatat,
-        akun: normalizeAkunKas(target.akun),
-      });
+      const ketVoid = `[VOID] ${ketClean} (Dibatalkan: ${alasanVoid})`;
+      const auditVoid = `VOID oleh ${pencatat} (${new Date()
+        .toISOString()
+        .slice(0, 10)}): ${alasanVoid}`;
+      const catatanGabungan = target.catatan_audit
+        ? `${target.catatan_audit} | ${auditVoid}`
+        : auditVoid;
+
+      const voidRow = [
+        target.id_transaksi,
+        String(target.tanggal || "").split("T")[0],
+        ketVoid,
+        String(target.jenis || "Masuk"),
+        normalizePosDana(target.kategori, ketClean),
+        0,
+        pencatat || target.pencatat || "Admin DKM",
+        target.bukti_url || "",
+        target.periode || "",
+        "VOID",
+        catatanGabungan,
+        normalizeAkunKas(target.akun),
+      ];
+
+      await writeVoidRowToSheet(target.rowIndex, voidRow);
+      if (target.periode) {
+        await recalculatePeriodeSummary(target.periode).catch(() => null);
+      }
 
       return NextResponse.json({
         ok: true,
         message: `Transaksi ${idTransaksi} dibatalkan (VOID) dengan jejak audit tercatat.`,
-        transaction: updated,
       });
     }
 
