@@ -153,45 +153,41 @@ function validateOutflowForUpdate(params: {
   nominal: number;
   kategori: string;
   akun: "Tunai / Brankas" | "Bank / QRIS";
+  forceOverride?: boolean;
 }): string | null {
-  if (params.jenis !== "Keluar") return null;
+  if (params.jenis !== "Keluar" || params.forceOverride) return null;
 
   const existingTx = params.transactions.find(
     (tx) => String(tx.id_transaksi || tx.id || "").trim() === params.idTransaksi
   );
 
-  if (!existingTx) {
-    return validateOutflowForCreate({
-      transactions: params.transactions,
-      jenis: params.jenis,
-      nominal: params.nominal,
-      kategori: params.kategori,
-      akun: params.akun,
-    });
+  if (existingTx) {
+    const oldNominal = parseNominalNumber(existingTx.nominal);
+    const oldJenisKeluar = String(existingTx.jenis || "")
+      .trim()
+      .toLowerCase()
+      .includes("keluar");
+
+    if (oldJenisKeluar && params.nominal <= oldNominal) {
+      return null;
+    }
   }
 
-  const oldNominal = parseNominalNumber(existingTx.nominal);
-  const oldJenisKeluar = String(existingTx.jenis || "")
-    .trim()
-    .toLowerCase()
-    .includes("keluar");
-  const oldKategori = normalizePosDana(
-    existingTx.kategori,
-    String(existingTx.keterangan || "")
-  );
-  const oldAkun = normalizeAkunKas(existingTx.akun);
-
-  // Jika transaksi lama sudah Keluar dan nominal tidak dinaikkan, selalu izinkan saat edit
-  if (oldJenisKeluar && params.nominal <= oldNominal) {
-    return null;
-  }
-
-  // Hitung saldo tersedia setelah mengembalikan dampak transaksi lama (karena akan digantikan)
   const balancesWithoutOld = computeBalances(params.transactions, params.idTransaksi);
   const refundedPos =
-    oldJenisKeluar && oldKategori === params.kategori ? oldNominal : 0;
+    existingTx &&
+    String(existingTx.jenis || "").trim().toLowerCase().includes("keluar") &&
+    normalizePosDana(existingTx.kategori, String(existingTx.keterangan || "")) ===
+      params.kategori
+      ? parseNominalNumber(existingTx.nominal)
+      : 0;
+
   const refundedAkun =
-    oldJenisKeluar && oldAkun === params.akun ? oldNominal : 0;
+    existingTx &&
+    String(existingTx.jenis || "").trim().toLowerCase().includes("keluar") &&
+    normalizeAkunKas(existingTx.akun) === params.akun
+      ? parseNominalNumber(existingTx.nominal)
+      : 0;
 
   const availablePos = (balancesWithoutOld.perPos[params.kategori] ?? 0) + refundedPos;
   const availableAkun =
@@ -200,17 +196,17 @@ function validateOutflowForUpdate(params: {
       : balancesWithoutOld.saldoTunai) + refundedAkun;
 
   if (params.nominal > availablePos) {
-    return `Ditolak (Kaidah ISAK 35): Pengeluaran Rp ${params.nominal.toLocaleString(
+    return `Peringatan (Kaidah ISAK 35): Pengeluaran Rp ${params.nominal.toLocaleString(
       "id-ID"
-    )} melebihi sisa saldo Pos "${params.kategori}" saat ini (Rp ${availablePos.toLocaleString(
+    )} melebihi saldo Pos "${params.kategori}" yang tercatat (Rp ${availablePos.toLocaleString(
       "id-ID"
     )}).`;
   }
 
   if (params.nominal > availableAkun) {
-    return `Ditolak (Rekonsiliasi Akun): Pengeluaran Rp ${params.nominal.toLocaleString(
+    return `Peringatan (Rekonsiliasi Akun): Pengeluaran Rp ${params.nominal.toLocaleString(
       "id-ID"
-    )} melebihi sisa saldo Akun "${params.akun}" saat ini (Rp ${availableAkun.toLocaleString(
+    )} melebihi saldo Akun "${params.akun}" yang tercatat (Rp ${availableAkun.toLocaleString(
       "id-ID"
     )}).`;
   }
@@ -461,21 +457,22 @@ export async function POST(request: Request) {
       }
 
       const existingTransactions = await getKasTransactions();
-      const balanceError = validateOutflowForUpdate({
+      const balanceWarning = validateOutflowForUpdate({
         transactions: existingTransactions as unknown as Array<Record<string, unknown>>,
         idTransaksi,
         jenis: jenisNormalized,
         nominal: nominalNum,
         kategori: kategoriNormalized,
         akun: akunNormalized,
+        forceOverride: Boolean(body.forceBalanceOverride),
       });
 
-      if (balanceError) {
+      if (balanceWarning) {
         return NextResponse.json(
           {
             ok: false,
             code: "INSUFFICIENT_BALANCE",
-            error: balanceError,
+            error: balanceWarning,
           },
           { status: 409 }
         );
