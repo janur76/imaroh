@@ -121,8 +121,9 @@ function validateOutflowForCreate(params: {
   nominal: number;
   kategori: string;
   akun: "Tunai / Brankas" | "Bank / QRIS";
+  forceOverride?: boolean;
 }): string | null {
-  if (params.jenis !== "Keluar") return null;
+  if (params.jenis !== "Keluar" || params.forceOverride) return null;
 
   const balances = computeBalances(params.transactions);
   const posSaldo = balances.perPos[params.kategori] ?? 0;
@@ -130,17 +131,15 @@ function validateOutflowForCreate(params: {
     params.akun === "Bank / QRIS" ? balances.saldoBank : balances.saldoTunai;
 
   if (params.nominal > posSaldo) {
-    return `Ditolak (Kaidah ISAK 35): Saldo Pos "${params.kategori}" saat ini Rp ${posSaldo.toLocaleString(
+    return `Saldo Pos "${params.kategori}" di database terbaca Rp ${posSaldo.toLocaleString(
       "id-ID"
-    )}, tidak mencukupi untuk pengeluaran Rp ${params.nominal.toLocaleString(
-      "id-ID"
-    )}. Dana pos lain tidak boleh terpakai tanpa Reklasifikasi resmi.`;
+    )}, sedangkan pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`;
   }
 
   if (params.nominal > akunSaldo) {
-    return `Ditolak (Rekonsiliasi Akun): Saldo Akun "${params.akun}" saat ini Rp ${akunSaldo.toLocaleString(
+    return `Saldo Akun "${params.akun}" di database terbaca Rp ${akunSaldo.toLocaleString(
       "id-ID"
-    )}, tidak mencukupi untuk pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`;
+    )}, sedangkan pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`;
   }
 
   return null;
@@ -196,17 +195,17 @@ function validateOutflowForUpdate(params: {
       : balancesWithoutOld.saldoTunai) + refundedAkun;
 
   if (params.nominal > availablePos) {
-    return `Peringatan (Kaidah ISAK 35): Pengeluaran Rp ${params.nominal.toLocaleString(
+    return `Pengeluaran Rp ${params.nominal.toLocaleString(
       "id-ID"
-    )} melebihi saldo Pos "${params.kategori}" yang tercatat (Rp ${availablePos.toLocaleString(
+    )} melebihi saldo Pos "${params.kategori}" yang terbaca (Rp ${availablePos.toLocaleString(
       "id-ID"
     )}).`;
   }
 
   if (params.nominal > availableAkun) {
-    return `Peringatan (Rekonsiliasi Akun): Pengeluaran Rp ${params.nominal.toLocaleString(
+    return `Pengeluaran Rp ${params.nominal.toLocaleString(
       "id-ID"
-    )} melebihi saldo Akun "${params.akun}" yang tercatat (Rp ${availableAkun.toLocaleString(
+    )} melebihi saldo Akun "${params.akun}" yang terbaca (Rp ${availableAkun.toLocaleString(
       "id-ID"
     )}).`;
   }
@@ -527,20 +526,21 @@ export async function POST(request: Request) {
     }
 
     const existingTransactions = await getKasTransactions();
-    const balanceError = validateOutflowForCreate({
+    const balanceWarning = validateOutflowForCreate({
       transactions: existingTransactions as unknown as Array<Record<string, unknown>>,
       jenis: jenisNormalized,
       nominal: nominalNum,
       kategori: kategoriNormalized,
       akun: akunNormalized,
+      forceOverride: Boolean(body.forceBalanceOverride),
     });
 
-    if (balanceError) {
+    if (balanceWarning) {
       return NextResponse.json(
         {
           ok: false,
           code: "INSUFFICIENT_BALANCE",
-          error: balanceError,
+          error: balanceWarning,
         },
         { status: 409 }
       );
