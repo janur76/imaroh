@@ -248,11 +248,7 @@ async function postKasAction(payload: Record<string, unknown>) {
   };
 
   if (!res.ok || !data.ok) {
-    const err = new Error(data.error || "Gagal memproses permintaan kas.") as Error & {
-      code?: string;
-    };
-    err.code = data.code;
-    throw err;
+    throw new Error(data.error || "Gagal memproses permintaan kas.");
   }
 
   return data;
@@ -918,48 +914,19 @@ export default function AdminDashboard() {
         buktiUrl = String(uploadRes.bukti_url || "");
       }
 
-      let res: Awaited<ReturnType<typeof postKasAction>>;
-      try {
-        res = await postKasAction({
-          action: "CREATE_TRANSACTION",
-          tanggal,
-          keterangan: ket,
-          jenis: jenisNormalized,
-          kategori: kategoriInput,
-          akun: akunInput,
-          nominal: nilaiNominal,
-          pencatat: pencatatAktif,
-          bukti_url: buktiUrl,
-          periode: targetPeriode,
-          forceBalanceOverride: false,
-        });
-      } catch (err) {
-        const errWithCode = err as Error & { code?: string };
-        if (errWithCode?.code === "INSUFFICIENT_BALANCE") {
-          const proceed = confirm(
-            `${errWithCode.message}\n\nSaldo di layar menunjukkan dana tersedia. Tetap simpan transaksi ini?`
-          );
-          if (!proceed) {
-            setLoading(false);
-            return;
-          }
-          res = await postKasAction({
-            action: "CREATE_TRANSACTION",
-            tanggal,
-            keterangan: ket,
-            jenis: jenisNormalized,
-            kategori: kategoriInput,
-            akun: akunInput,
-            nominal: nilaiNominal,
-            pencatat: pencatatAktif,
-            bukti_url: buktiUrl,
-            periode: targetPeriode,
-            forceBalanceOverride: true,
-          });
-        } else {
-          throw err;
-        }
-      }
+      const res = await postKasAction({
+        action: "CREATE_TRANSACTION",
+        tanggal,
+        keterangan: ket,
+        jenis: jenisNormalized,
+        kategori: kategoriInput,
+        akun: akunInput,
+        nominal: nilaiNominal,
+        pencatat: pencatatAktif,
+        bukti_url: buktiUrl,
+        periode: targetPeriode,
+        transactionsSnapshot: transaksiList,
+      });
 
       alert(
         res?.message ||
@@ -1028,6 +995,7 @@ export default function AdminDashboard() {
         alasan,
         pencatat: pencatatAktif,
         periode: targetPeriode,
+        transactionsSnapshot: transaksiList,
       });
 
       alert(res.message || "Reklasifikasi antar-pos ISAK 35 berhasil dicatat.");
@@ -1071,49 +1039,20 @@ export default function AdminDashboard() {
         updatedBuktiUrl = String(uploadRes.bukti_url || "");
       }
 
-      try {
-        await postKasAction({
-          action: "UPDATE_TRANSACTION",
-          id_transaksi: editingTx.id_transaksi,
-          tanggal: tanggalClean,
-          keterangan: editingTx.keterangan,
-          jenis: jenisNormalized,
-          kategori: kategoriNormalized,
-          akun: akunNormalized,
-          nominal: nominalNum,
-          pencatat: pencatatAktif,
-          bukti_url: updatedBuktiUrl,
-          hapus_bukti: editHapusBukti,
-          forceBalanceOverride: false,
-        });
-      } catch (err) {
-        const errWithCode = err as Error & { code?: string };
-        if (errWithCode?.code === "INSUFFICIENT_BALANCE") {
-          const proceed = confirm(
-            `${errWithCode.message}\n\nLanjutkan menyimpan perubahan transaksi ini?`
-          );
-          if (!proceed) {
-            setSavingEdit(false);
-            return;
-          }
-          await postKasAction({
-            action: "UPDATE_TRANSACTION",
-            id_transaksi: editingTx.id_transaksi,
-            tanggal: tanggalClean,
-            keterangan: editingTx.keterangan,
-            jenis: jenisNormalized,
-            kategori: kategoriNormalized,
-            akun: akunNormalized,
-            nominal: nominalNum,
-            pencatat: pencatatAktif,
-            bukti_url: updatedBuktiUrl,
-            hapus_bukti: editHapusBukti,
-            forceBalanceOverride: true,
-          });
-        } else {
-          throw err;
-        }
-      }
+      await postKasAction({
+        action: "UPDATE_TRANSACTION",
+        id_transaksi: editingTx.id_transaksi,
+        tanggal: tanggalClean,
+        keterangan: editingTx.keterangan,
+        jenis: jenisNormalized,
+        kategori: kategoriNormalized,
+        akun: akunNormalized,
+        nominal: nominalNum,
+        pencatat: pencatatAktif,
+        bukti_url: updatedBuktiUrl,
+        hapus_bukti: editHapusBukti,
+        transactionsSnapshot: transaksiList,
+      });
 
       alert("Transaksi kas berhasil diperbarui.");
       handleCloseEditModal();
