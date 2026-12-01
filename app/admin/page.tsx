@@ -50,34 +50,105 @@ const POS_DANA_OPTIONS = [
   "Operasional & Infak Umum",
   "Pembangunan & Renovasi",
   "Sosial, Yatim & Dhuafa",
-  "Program Khusus (Qurban / PHBI / Kajian)",
-];
+  "Program Khusus — Qurban",
+  "Program Khusus — PHBI",
+  "Program Khusus — Kajian & Syiar",
+] as const;
+
+type PosDanaName = (typeof POS_DANA_OPTIONS)[number];
+
+const POS_DANA_META: Record<
+  PosDanaName,
+  {
+    sifat: "Tanpa Pembatasan" | "Dana Terikat";
+    placeholderMasuk: string;
+    placeholderKeluar: string;
+    chips: Array<{ label: string; tag: string }>;
+  }
+> = {
+  "Operasional & Infak Umum": {
+    sifat: "Tanpa Pembatasan",
+    placeholderMasuk: "Contoh: Infak Kotak Jumat / Infak Hamba Allah",
+    placeholderKeluar: "Contoh: Pembayaran Listrik PLN / Air PDAM / Kebersihan",
+    chips: [
+      { label: "+ Infak Jumat", tag: "Infak Kotak Jumat" },
+      { label: "+ Utilitas", tag: "Listrik & Air Masjid" },
+    ],
+  },
+  "Pembangunan & Renovasi": {
+    sifat: "Dana Terikat",
+    placeholderMasuk: "Contoh: Donasi Paving Halaman / Wakaf Material",
+    placeholderKeluar: "Contoh: Belanja Semen & Pasir / Upah Tukang Kanopi",
+    chips: [
+      { label: "+ Material", tag: "Belanja Material Bangunan" },
+      { label: "+ Upah Tukang", tag: "Upah Tukang Renovasi" },
+    ],
+  },
+  "Sosial, Yatim & Dhuafa": {
+    sifat: "Dana Terikat",
+    placeholderMasuk: "Contoh: Donasi Santunan Yatim / Infak Peduli Dhuafa",
+    placeholderKeluar: "Contoh: Santunan Anak Yatim / Paket Sembako Dhuafa",
+    chips: [
+      { label: "+ [Yatim]", tag: "[Yatim]" },
+      { label: "+ [Dhuafa]", tag: "[Dhuafa]" },
+    ],
+  },
+  "Program Khusus — Qurban": {
+    sifat: "Dana Terikat",
+    placeholderMasuk: "Contoh: Iuran Patungan Sapi Qurban / Infak Operasional Qurban",
+    placeholderKeluar: "Contoh: Pelunasan Hewan Qurban / Kemasan & Peralatan Sembelih",
+    chips: [
+      { label: "+ [Qurban]", tag: "[Qurban]" },
+      { label: "+ Patungan", tag: "[Qurban] Patungan Hewan" },
+    ],
+  },
+  "Program Khusus — PHBI": {
+    sifat: "Dana Terikat",
+    placeholderMasuk: "Contoh: Donasi Peringatan Isra Mi'raj / Ramadhan",
+    placeholderKeluar: "Contoh: Konsumsi Jamaah PHBI / Perlengkapan & Dekorasi",
+    chips: [
+      { label: "+ [PHBI]", tag: "[PHBI]" },
+      { label: "+ Ramadhan", tag: "[PHBI] Ramadhan" },
+    ],
+  },
+  "Program Khusus — Kajian & Syiar": {
+    sifat: "Dana Terikat",
+    placeholderMasuk: "Contoh: Infak Kajian Akbar / Donasi Syiar Masjid",
+    placeholderKeluar: "Contoh: Bisyarah Ustadz / Konsumsi Kajian Rutin",
+    chips: [
+      { label: "+ [Kajian]", tag: "[Kajian]" },
+      { label: "+ [Syiar]", tag: "[Syiar]" },
+    ],
+  },
+};
 
 const AKUN_KAS_OPTIONS = ["Tunai / Brankas", "Bank / QRIS"];
 
-const QUICK_TAG_CHIPS = [
-  { label: "+ [QRIS]", tag: "[QRIS]" },
-  { label: "+ [PHBI]", tag: "[PHBI]" },
-  { label: "+ [Qurban]", tag: "[Qurban]" },
-  { label: "+ [Pembangunan]", tag: "[Pembangunan]" },
-];
+function normalizePosDanaLabel(rawKategori: unknown, keteranganHint = ""): PosDanaName {
+  const val = String(rawKategori ?? "").trim();
+  if ((POS_DANA_OPTIONS as readonly string[]).includes(val)) {
+    return val as PosDanaName;
+  }
 
-function normalizePosDanaLabel(rawKategori: unknown): string {
-  const val = String(rawKategori ?? "").trim().toLowerCase();
-  if (!val) return "Operasional & Infak Umum";
-  if (val.includes("pembangunan") || val.includes("renovasi")) {
+  const combined = `${val} ${keteranganHint}`.toLowerCase();
+  if (combined.includes("pembangunan") || combined.includes("renovasi")) {
     return "Pembangunan & Renovasi";
   }
-  if (val.includes("sosial") || val.includes("yatim") || val.includes("dhuafa")) {
+  if (combined.includes("sosial") || combined.includes("yatim") || combined.includes("dhuafa")) {
     return "Sosial, Yatim & Dhuafa";
   }
+  if (combined.includes("qurban") || combined.includes("kurban")) {
+    return "Program Khusus — Qurban";
+  }
+  if (combined.includes("phbi") || combined.includes("isra") || combined.includes("maulid")) {
+    return "Program Khusus — PHBI";
+  }
   if (
-    val.includes("program") ||
-    val.includes("qurban") ||
-    val.includes("phbi") ||
-    val.includes("kajian")
+    combined.includes("program") ||
+    combined.includes("kajian") ||
+    combined.includes("syiar")
   ) {
-    return "Program Khusus (Qurban / PHBI / Kajian)";
+    return "Program Khusus — Kajian & Syiar";
   }
   return "Operasional & Infak Umum";
 }
@@ -88,6 +159,12 @@ function normalizeAkunLabel(rawAkun: unknown): string {
     return "Bank / QRIS";
   }
   return "Tunai / Brankas";
+}
+
+function isVoidedTx(item: Transaction): boolean {
+  const status = String(item.status_buku || "").trim().toUpperCase();
+  const ket = String(item.keterangan || "").trim().toUpperCase();
+  return status === "VOID" || ket.startsWith("[VOID]");
 }
 
 function getTodayJakartaIso(): string {
@@ -248,7 +325,7 @@ export default function AdminDashboard() {
 
   const [jenis, setJenis] = useState("masuk");
   const [tanggalInput, setTanggalInput] = useState("");
-  const [kategoriInput, setKategoriInput] = useState("Operasional & Infak Umum");
+  const [kategoriInput, setKategoriInput] = useState<PosDanaName>("Operasional & Infak Umum");
   const [akunInput, setAkunInput] = useState("Tunai / Brankas");
   const [nominal, setNominal] = useState("");
   const [keterangan, setKeterangan] = useState("");
@@ -262,6 +339,18 @@ export default function AdminDashboard() {
   const [savingEdit, setSavingEdit] = useState(false);
   const [closingPeriode, setClosingPeriode] = useState(false);
   const [catatanTutupBuku, setCatatanTutupBuku] = useState("");
+
+  // State Modal Reklasifikasi Antar-Pos ISAK 35
+  const [showReclassModal, setShowReclassModal] = useState(false);
+  const [reclassTanggal, setReclassTanggal] = useState("");
+  const [reclassPosAsal, setReclassPosAsal] = useState<PosDanaName>("Program Khusus — PHBI");
+  const [reclassPosTujuan, setReclassPosTujuan] = useState<PosDanaName>(
+    "Operasional & Infak Umum"
+  );
+  const [reclassAkun, setReclassAkun] = useState("Tunai / Brankas");
+  const [reclassNominal, setReclassNominal] = useState("");
+  const [reclassAlasan, setReclassAlasan] = useState("");
+  const [savingReclass, setSavingReclass] = useState(false);
 
   const [transaksiList, setTransaksiList] = useState<Transaction[]>([]);
   const [activePeriode, setActivePeriode] = useState<PeriodeRecord | null>(null);
@@ -309,7 +398,9 @@ export default function AdminDashboard() {
       "Operasional & Infak Umum": 0,
       "Pembangunan & Renovasi": 0,
       "Sosial, Yatim & Dhuafa": 0,
-      "Program Khusus (Qurban / PHBI / Kajian)": 0,
+      "Program Khusus — Qurban": 0,
+      "Program Khusus — PHBI": 0,
+      "Program Khusus — Kajian & Syiar": 0,
     } as Record<string, number>,
   });
 
@@ -415,11 +506,12 @@ export default function AdminDashboard() {
         );
         const mergedBuktiUrl = String(item.bukti_url || alt?.bukti_url || "");
         const mergedJenis = String(item.jenis || alt?.jenis || "Masuk");
-        const mergedKategori = String(
-          item.kategori || alt?.kategori || "Operasional & Infak Umum"
+        const mergedKeterangan = String(item.keterangan || alt?.keterangan || "");
+        const mergedKategori = normalizePosDanaLabel(
+          item.kategori || alt?.kategori || "Operasional & Infak Umum",
+          mergedKeterangan
         );
         const mergedAkun = normalizeAkunLabel(item.akun || alt?.akun || "Tunai / Brankas");
-        const mergedKeterangan = String(item.keterangan || alt?.keterangan || "");
 
         const resolvedId =
           originalId ||
@@ -461,10 +553,14 @@ export default function AdminDashboard() {
         "Operasional & Infak Umum": 0,
         "Pembangunan & Renovasi": 0,
         "Sosial, Yatim & Dhuafa": 0,
-        "Program Khusus (Qurban / PHBI / Kajian)": 0,
+        "Program Khusus — Qurban": 0,
+        "Program Khusus — PHBI": 0,
+        "Program Khusus — Kajian & Syiar": 0,
       };
 
-      formattedData.forEach((item: any) => {
+      formattedData.forEach((item: Transaction) => {
+        if (isVoidedTx(item)) return;
+
         const nominalVal = Number(item.nominal || 0);
         const jenisStr = String(item.jenis || "").toLowerCase();
         const isMasuk = jenisStr.includes("masuk");
@@ -483,7 +579,7 @@ export default function AdminDashboard() {
           saldoTunai += signed;
         }
 
-        const posNorm = normalizePosDanaLabel(item.kategori);
+        const posNorm = normalizePosDanaLabel(item.kategori, String(item.keterangan || ""));
         posSaldo[posNorm] = (posSaldo[posNorm] || 0) + signed;
       });
 
@@ -504,7 +600,9 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     setPrintMeta(createPrintStamp());
-    setTanggalInput((prev) => prev || getTodayJakartaIso());
+    const today = getTodayJakartaIso();
+    setTanggalInput((prev) => prev || today);
+    setReclassTanggal((prev) => prev || today);
     loadDataKas();
   }, []);
 
@@ -646,10 +744,14 @@ export default function AdminDashboard() {
       alert("Transaksi pada periode CLOSED tidak dapat diubah.");
       return;
     }
+    if (isVoidedTx(item)) {
+      alert("Transaksi yang sudah dibatalkan (VOID) tidak dapat diedit.");
+      return;
+    }
     setEditingTx({
       ...item,
       jenis: String(item.jenis || "").toLowerCase().includes("keluar") ? "keluar" : "masuk",
-      kategori: normalizePosDanaLabel(item.kategori),
+      kategori: normalizePosDanaLabel(item.kategori, String(item.keterangan || "")),
       akun: normalizeAkunLabel(item.akun),
     });
     setEditNotaPreview("");
@@ -727,13 +829,39 @@ export default function AdminDashboard() {
       return;
     }
 
+    const jenisNormalized = jenis === "keluar" ? "Keluar" : "Masuk";
+
+    // Guardrail ISAK 35 di sisi klien sebelum upload nota
+    if (jenisNormalized === "Keluar") {
+      const saldoPos = kpi.posSaldo[kategoriInput] ?? 0;
+      const saldoAkun = akunInput === "Bank / QRIS" ? kpi.saldoBank : kpi.saldoTunai;
+
+      if (nilaiNominal > saldoPos) {
+        alert(
+          `Ditolak (Kaidah ISAK 35):\nSaldo Pos "${kategoriInput}" saat ini Rp ${saldoPos.toLocaleString(
+            "id-ID"
+          )}, tidak cukup untuk pengeluaran Rp ${nilaiNominal.toLocaleString(
+            "id-ID"
+          )}.\n\nGunakan fitur "Reklasifikasi Pos" jika ada pengalihan dana resmi.`
+        );
+        return;
+      }
+
+      if (nilaiNominal > saldoAkun) {
+        alert(
+          `Ditolak (Rekonsiliasi Akun):\nSaldo Akun "${akunInput}" saat ini Rp ${saldoAkun.toLocaleString(
+            "id-ID"
+          )}, tidak cukup untuk pengeluaran Rp ${nilaiNominal.toLocaleString("id-ID")}.`
+        );
+        return;
+      }
+    }
+
     const periodeTanggal = tanggal.slice(0, 7);
     const targetPeriode =
       activePeriode && periodeTanggal === activePeriode.periode
         ? activePeriode.periode
         : periodeTanggal;
-
-    const jenisNormalized = jenis === "keluar" ? "Keluar" : "Masuk";
 
     setLoading(true);
     try {
@@ -748,51 +876,18 @@ export default function AdminDashboard() {
         buktiUrl = String(uploadRes.bukti_url || "");
       }
 
-      let forceBalanceOverride = false;
-      let res: Awaited<ReturnType<typeof postKasAction>> | null = null;
-
-      try {
-        res = await postKasAction({
-          action: "CREATE_TRANSACTION",
-          tanggal,
-          keterangan: ket,
-          jenis: jenisNormalized,
-          kategori: kategoriInput,
-          akun: akunInput,
-          nominal: nilaiNominal,
-          pencatat: pencatatAktif,
-          bukti_url: buktiUrl,
-          periode: targetPeriode,
-          forceBalanceOverride: false,
-        });
-      } catch (err) {
-        const errWithCode = err as Error & { code?: string };
-        if (errWithCode?.code === "INSUFFICIENT_BALANCE") {
-          const proceed = confirm(
-            `${errWithCode.message}\n\nLanjutkan menyimpan transaksi ini?`
-          );
-          if (!proceed) {
-            setLoading(false);
-            return;
-          }
-          forceBalanceOverride = true;
-          res = await postKasAction({
-            action: "CREATE_TRANSACTION",
-            tanggal,
-            keterangan: ket,
-            jenis: jenisNormalized,
-            kategori: kategoriInput,
-            akun: akunInput,
-            nominal: nilaiNominal,
-            pencatat: pencatatAktif,
-            bukti_url: buktiUrl,
-            periode: targetPeriode,
-            forceBalanceOverride,
-          });
-        } else {
-          throw err;
-        }
-      }
+      const res = await postKasAction({
+        action: "CREATE_TRANSACTION",
+        tanggal,
+        keterangan: ket,
+        jenis: jenisNormalized,
+        kategori: kategoriInput,
+        akun: akunInput,
+        nominal: nilaiNominal,
+        pencatat: pencatatAktif,
+        bukti_url: buktiUrl,
+        periode: targetPeriode,
+      });
 
       alert(
         res?.message ||
@@ -810,6 +905,69 @@ export default function AdminDashboard() {
       alert(error instanceof Error ? error.message : "Gagal menyimpan transaksi.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveReclass = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const nom = Number(reclassNominal);
+    const alasan = reclassAlasan.trim();
+    const tgl = (reclassTanggal || getTodayJakartaIso()).trim();
+
+    if (reclassPosAsal === reclassPosTujuan) {
+      alert("Pos Dana asal dan Pos Dana tujuan tidak boleh sama.");
+      return;
+    }
+    if (!Number.isFinite(nom) || nom <= 0) {
+      alert("Nominal reklasifikasi harus lebih besar dari 0.");
+      return;
+    }
+    if (alasan.length < 6) {
+      alert("Isi dasar keputusan / musyawarah takmir minimal 6 karakter.");
+      return;
+    }
+
+    const saldoAsal = kpi.posSaldo[reclassPosAsal] ?? 0;
+    if (nom > saldoAsal) {
+      alert(
+        `Saldo Pos "${reclassPosAsal}" hanya Rp ${saldoAsal.toLocaleString(
+          "id-ID"
+        )}, tidak mencukupi untuk dialihkan sebesar Rp ${nom.toLocaleString("id-ID")}.`
+      );
+      return;
+    }
+
+    setSavingReclass(true);
+    try {
+      const periodeTanggal = tgl.slice(0, 7);
+      const targetPeriode =
+        activePeriode && periodeTanggal === activePeriode.periode
+          ? activePeriode.periode
+          : periodeTanggal;
+
+      const res = await postKasAction({
+        action: "RECLASSIFY_POS",
+        tanggal: tgl,
+        pos_asal: reclassPosAsal,
+        pos_tujuan: reclassPosTujuan,
+        akun: reclassAkun,
+        nominal: nom,
+        alasan,
+        pencatat: pencatatAktif,
+        periode: targetPeriode,
+      });
+
+      alert(res.message || "Reklasifikasi antar-pos ISAK 35 berhasil dicatat.");
+      setShowReclassModal(false);
+      setReclassNominal("");
+      setReclassAlasan("");
+      await loadDataKas();
+    } catch (err) {
+      console.error("Gagal reklasifikasi pos:", err);
+      alert(err instanceof Error ? err.message : "Gagal mencatat reklasifikasi pos.");
+    } finally {
+      setSavingReclass(false);
     }
   };
 
@@ -841,49 +999,19 @@ export default function AdminDashboard() {
         updatedBuktiUrl = String(uploadRes.bukti_url || "");
       }
 
-      try {
-        await postKasAction({
-          action: "UPDATE_TRANSACTION",
-          id_transaksi: editingTx.id_transaksi,
-          tanggal: tanggalClean,
-          keterangan: editingTx.keterangan,
-          jenis: jenisNormalized,
-          kategori: kategoriNormalized,
-          akun: akunNormalized,
-          nominal: nominalNum,
-          pencatat: pencatatAktif,
-          bukti_url: updatedBuktiUrl,
-          hapus_bukti: editHapusBukti,
-          forceBalanceOverride: false,
-        });
-      } catch (err) {
-        const errWithCode = err as Error & { code?: string };
-        if (errWithCode?.code === "INSUFFICIENT_BALANCE") {
-          const proceed = confirm(
-            `${errWithCode.message}\n\nLanjutkan menyimpan perubahan transaksi ini?`
-          );
-          if (!proceed) {
-            setSavingEdit(false);
-            return;
-          }
-          await postKasAction({
-            action: "UPDATE_TRANSACTION",
-            id_transaksi: editingTx.id_transaksi,
-            tanggal: tanggalClean,
-            keterangan: editingTx.keterangan,
-            jenis: jenisNormalized,
-            kategori: kategoriNormalized,
-            akun: akunNormalized,
-            nominal: nominalNum,
-            pencatat: pencatatAktif,
-            bukti_url: updatedBuktiUrl,
-            hapus_bukti: editHapusBukti,
-            forceBalanceOverride: true,
-          });
-        } else {
-          throw err;
-        }
-      }
+      await postKasAction({
+        action: "UPDATE_TRANSACTION",
+        id_transaksi: editingTx.id_transaksi,
+        tanggal: tanggalClean,
+        keterangan: editingTx.keterangan,
+        jenis: jenisNormalized,
+        kategori: kategoriNormalized,
+        akun: akunNormalized,
+        nominal: nominalNum,
+        pencatat: pencatatAktif,
+        bukti_url: updatedBuktiUrl,
+        hapus_bukti: editHapusBukti,
+      });
 
       alert("Transaksi kas berhasil diperbarui.");
       handleCloseEditModal();
@@ -896,28 +1024,43 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleDelete = async (item: Transaction) => {
+  const handleVoidTransaction = async (item: Transaction) => {
     if (isTxClosed(item)) {
-      alert("Transaksi pada periode CLOSED tidak dapat dihapus.");
+      alert("Transaksi pada periode CLOSED tidak dapat dibatalkan.");
       return;
     }
+    if (isVoidedTx(item)) {
+      alert("Transaksi ini sudah berstatus VOID.");
+      return;
+    }
+
     const id_transaksi = item.id_transaksi || "";
     const detailRingkas = `${item.keterangan || "-"} (${normalizePosDanaLabel(
       item.kategori
     )} • Rp ${Number(item.nominal || 0).toLocaleString("id-ID")})`;
-    if (!confirm(`Yakin ingin menghapus transaksi ${id_transaksi}?\n${detailRingkas}`)) return;
+
+    const alasan = prompt(
+      `Pembatalan Resmi (VOID) sesuai kaidah audit ISAK 35.\nTransaksi: ${id_transaksi}\n${detailRingkas}\n\nMasukkan alasan pembatalan (wajib diisi):`
+    );
+    if (alasan === null) return;
+    if (alasan.trim().length < 5) {
+      alert("Alasan pembatalan wajib diisi minimal 5 karakter.");
+      return;
+    }
 
     try {
-      const res = await postImarohAction({
-        action: "hapusKas",
+      const res = await postKasAction({
+        action: "VOID_TRANSACTION",
         id_transaksi,
+        alasan: alasan.trim(),
+        pencatat: pencatatAktif,
       });
 
-      alert(res.message || "Transaksi kas berhasil dihapus.");
+      alert(res.message || "Transaksi kas berhasil dibatalkan (VOID).");
       await loadDataKas();
     } catch (error) {
-      console.error("Gagal menghapus transaksi:", error);
-      alert(error instanceof Error ? error.message : "Gagal menghapus transaksi.");
+      console.error("Gagal membatalkan transaksi:", error);
+      alert(error instanceof Error ? error.message : "Gagal membatalkan transaksi.");
     }
   };
 
@@ -925,16 +1068,16 @@ export default function AdminDashboard() {
     const tanggalItem = item.tanggal ? String(item.tanggal).split("T")[0] : "";
     const bulanItem = item.periode || tanggalItem.slice(0, 7);
     const jenisItem = String(item.jenis || "").toLowerCase();
-    const posItem = normalizePosDanaLabel(item.kategori);
+    const posItem = normalizePosDanaLabel(item.kategori, String(item.keterangan || ""));
     const akunItem = normalizeAkunLabel(item.akun);
 
     const matchBulan = filterBulan === "semua" || bulanItem === filterBulan;
 
     let matchJenis = true;
     if (filterJenis === "masuk") {
-      matchJenis = jenisItem.includes("masuk");
+      matchJenis = jenisItem.includes("masuk") && !isVoidedTx(item);
     } else if (filterJenis === "keluar") {
-      matchJenis = jenisItem.includes("keluar");
+      matchJenis = jenisItem.includes("keluar") && !isVoidedTx(item);
     }
 
     const matchPos = filterPos === "semua" || posItem === filterPos;
@@ -944,11 +1087,13 @@ export default function AdminDashboard() {
   });
 
   const totalMasukFilter = filteredTransaksi.reduce((acc, item) => {
+    if (isVoidedTx(item)) return acc;
     const j = String(item.jenis || "").toLowerCase();
     return j.includes("masuk") ? acc + Number(item.nominal || 0) : acc;
   }, 0);
 
   const totalKeluarFilter = filteredTransaksi.reduce((acc, item) => {
+    if (isVoidedTx(item)) return acc;
     const j = String(item.jenis || "").toLowerCase();
     return j.includes("keluar") ? acc + Number(item.nominal || 0) : acc;
   }, 0);
@@ -1003,6 +1148,9 @@ export default function AdminDashboard() {
     : "";
 
   const closedPeriodes = periodes.filter((p) => String(p.status).toUpperCase() === "CLOSED");
+  const activePosMeta = POS_DANA_META[kategoriInput] || POS_DANA_META["Operasional & Infak Umum"];
+  const activePlaceholder =
+    jenis === "keluar" ? activePosMeta.placeholderKeluar : activePosMeta.placeholderMasuk;
 
   return (
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8 print:bg-white print:p-0 print:text-slate-900">
@@ -1026,7 +1174,7 @@ export default function AdminDashboard() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs uppercase tracking-wider font-semibold text-[#047857] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
-                Panel Superadmin DKM
+                Panel Superadmin DKM • ISAK 35
               </span>
               {activePeriode && (
                 <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
@@ -1125,64 +1273,92 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* Rekonsiliasi Akun Penyimpanan & Saldo 4 Pos Dana (ISAK 35) */}
-        <div className="print:hidden grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Rekonsiliasi Akun Penyimpanan & Saldo 6 Pos Dana (ISAK 35) */}
+        <div className="print:hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* Saldo per Akun Kas */}
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+          <div className="lg:col-span-5 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-3 flex flex-col justify-between">
             <div>
               <h2 className="font-bold text-base text-[#0b1c30]">
-                Posisi Saldo per Akun Kas (Rekonsiliasi Fisik vs Bank)
+                Posisi Saldo per Akun Kas
               </h2>
-              <p className="text-xs text-slate-500">
-                Cocokkan saldo Tunai dengan fisik brankas dan saldo Bank dengan mutasi rekening/QRIS.
+              <p className="text-xs text-slate-500 mt-0.5">
+                Rekonsiliasi uang fisik di brankas vs mutasi rekening Bank / QRIS.
               </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-4">
+                <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
+                  <span className="text-[11px] font-semibold uppercase text-amber-900">
+                    💵 Tunai / Brankas
+                  </span>
+                  <p className="text-lg font-extrabold text-amber-950 mt-1">
+                    {loadingData ? "..." : `Rp ${kpi.saldoTunai.toLocaleString("id-ID")}`}
+                  </p>
+                </div>
+                <div className="p-4 rounded-xl bg-sky-50/70 border border-sky-200">
+                  <span className="text-[11px] font-semibold uppercase text-sky-900">
+                    🏦 Bank / QRIS
+                  </span>
+                  <p className="text-lg font-extrabold text-sky-950 mt-1">
+                    {loadingData ? "..." : `Rp ${kpi.saldoBank.toLocaleString("id-ID")}`}
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-              <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200">
-                <span className="text-[11px] font-semibold uppercase text-amber-900">
-                  💵 Tunai / Brankas
-                </span>
-                <p className="text-xl font-extrabold text-amber-950 mt-1">
-                  {loadingData ? "..." : `Rp ${kpi.saldoTunai.toLocaleString("id-ID")}`}
-                </p>
-              </div>
-              <div className="p-4 rounded-xl bg-sky-50/70 border border-sky-200">
-                <span className="text-[11px] font-semibold uppercase text-sky-900">
-                  🏦 Bank / QRIS
-                </span>
-                <p className="text-xl font-extrabold text-sky-950 mt-1">
-                  {loadingData ? "..." : `Rp ${kpi.saldoBank.toLocaleString("id-ID")}`}
-                </p>
-              </div>
+
+            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+              <span className="text-[11px] text-slate-500">
+                Butuh alih dana antar-pos atas musyawarah takmir?
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowReclassModal(true)}
+                className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-bold shrink-0 transition"
+              >
+                ⇄ Reklasifikasi Pos
+              </button>
             </div>
           </div>
 
-          {/* Saldo per Pos Dana */}
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+          {/* Saldo per Pos Dana ISAK 35 */}
+          <div className="lg:col-span-7 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-3">
             <div>
               <h2 className="font-bold text-base text-[#0b1c30]">
-                Rincian Saldo per Pos Dana (Amanah &amp; Alokasi)
+                Rincian Saldo per Pos Dana (Standar ISAK 35)
               </h2>
-              <p className="text-xs text-slate-500">
-                Memastikan dana pembangunan, sosial, dan program tidak tercampur dengan operasional.
+              <p className="text-xs text-slate-500 mt-0.5">
+                Dana Tanpa Pembatasan &amp; Dana Terikat dipisahkan per program agar amanah terjaga.
               </p>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs">
-              {POS_DANA_OPTIONS.map((posName) => (
-                <div
-                  key={posName}
-                  className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between"
-                >
-                  <span className="text-[11px] font-medium text-slate-600 line-clamp-1">
-                    {posName}
-                  </span>
-                  <strong className="text-sm font-extrabold text-[#064e3b] mt-1">
-                    {loadingData
-                      ? "..."
-                      : `Rp ${(kpi.posSaldo[posName] || 0).toLocaleString("id-ID")}`}
-                  </strong>
-                </div>
-              ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-1 text-xs">
+              {POS_DANA_OPTIONS.map((posName) => {
+                const meta = POS_DANA_META[posName];
+                const isUnrestricted = meta.sifat === "Tanpa Pembatasan";
+                return (
+                  <div
+                    key={posName}
+                    className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between gap-1.5"
+                  >
+                    <div>
+                      <span
+                        className={`inline-block text-[9px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                          isUnrestricted
+                            ? "bg-emerald-100 text-emerald-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {meta.sifat}
+                      </span>
+                      <p className="text-[11px] font-semibold text-slate-700 mt-1 leading-snug">
+                        {posName}
+                      </p>
+                    </div>
+                    <strong className="text-sm font-extrabold text-[#064e3b]">
+                      {loadingData
+                        ? "..."
+                        : `Rp ${(kpi.posSaldo[posName] || 0).toLocaleString("id-ID")}`}
+                    </strong>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1214,7 +1390,7 @@ export default function AdminDashboard() {
                 type="text"
                 value={catatanTutupBuku}
                 onChange={(e) => setCatatanTutupBuku(e.target.value)}
-                placeholder={`Contoh: Tutup buku periode ${activePeriode?.periode || "2026-11"} selesai dan diverifikasi.`}
+                placeholder={`Contoh: Tutup buku periode ${activePeriode?.periode || "2026-12"} selesai dan diverifikasi.`}
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
               />
             </div>
@@ -1311,17 +1487,22 @@ export default function AdminDashboard() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Pos Dana (ISAK 35)
-                  </label>
+                  <div className="flex items-center justify-between gap-1 mb-1">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Pos Dana (ISAK 35)
+                    </label>
+                    <span className="text-[10px] font-bold text-emerald-700">
+                      {activePosMeta.sifat}
+                    </span>
+                  </div>
                   <select
                     value={kategoriInput}
-                    onChange={(e) => setKategoriInput(e.target.value)}
+                    onChange={(e) => setKategoriInput(e.target.value as PosDanaName)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
                   >
                     {POS_DANA_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
-                        {opt} (Saldo: Rp {(kpi.posSaldo[opt] || 0).toLocaleString("id-ID")})
+                        {opt} (Rp {(kpi.posSaldo[opt] || 0).toLocaleString("id-ID")})
                       </option>
                     ))}
                   </select>
@@ -1365,13 +1546,13 @@ export default function AdminDashboard() {
                     Keterangan / Uraian
                   </label>
                   <div className="flex flex-wrap items-center gap-1">
-                    {QUICK_TAG_CHIPS.map((chip) => (
+                    {activePosMeta.chips.map((chip) => (
                       <button
                         key={chip.tag}
                         type="button"
                         onClick={() => handleInsertQuickTag(chip.tag)}
                         className="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[10px] font-semibold transition"
-                        title={`Sisipkan label ${chip.tag} ke keterangan`}
+                        title={`Sisipkan ${chip.tag} ke uraian`}
                       >
                         {chip.label}
                       </button>
@@ -1382,7 +1563,7 @@ export default function AdminDashboard() {
                   type="text"
                   value={keterangan}
                   onChange={(e) => setKeterangan(e.target.value)}
-                  placeholder="Contoh: Infak Jumat / Beli Karpet"
+                  placeholder={activePlaceholder}
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
                   required
                 />
@@ -1482,9 +1663,9 @@ export default function AdminDashboard() {
           </div>
 
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col justify-between">
-            <div>
-              <h2 className="font-bold text-lg text-[#0b1c30]">Status Koneksi Database</h2>
-              <div className="mt-4 p-4 rounded-xl bg-emerald-50 border border-emerald-100 space-y-2 text-xs">
+            <div className="space-y-4">
+              <h2 className="font-bold text-lg text-[#0b1c30]">Status &amp; Pagar Pengaman ISAK 35</h2>
+              <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-100 space-y-2 text-xs">
                 <div className="flex justify-between">
                   <span className="text-slate-600 font-medium">Proxy &amp; Web App:</span>
                   <span className="text-[#047857] font-semibold">
@@ -1492,14 +1673,22 @@ export default function AdminDashboard() {
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600 font-medium">Skema Kolom Kas:</span>
+                  <span className="text-slate-600 font-medium">Klasifikasi Pos Dana:</span>
                   <span className="text-[#047857] font-semibold">
-                    Kas!A:L (Pos Dana &amp; Akun Aktif)
+                    6 Pos Baku (Tanpa Pembatasan &amp; Terikat)
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600 font-medium">Penyimpanan Bukti Nota:</span>
-                  <span className="text-[#047857] font-semibold">Google Drive (IMAROH_BUKTI_NOTA)</span>
+                  <span className="text-slate-600 font-medium">Proteksi Pengeluaran:</span>
+                  <span className="text-[#047857] font-semibold">
+                    Blokir Otomatis Jika Saldo Pos / Akun Kurang
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600 font-medium">Jejak Audit Pembatalan:</span>
+                  <span className="text-[#047857] font-semibold">
+                    Aktif (VOID + Alasan Wajib)
+                  </span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-600 font-medium">Pencatat Aktif:</span>
@@ -1539,7 +1728,7 @@ export default function AdminDashboard() {
 
               <div className="text-center px-2">
                 <p className="text-[11px] font-bold tracking-wider text-emerald-800 uppercase">
-                  LAPORAN KEUANGAN KAS
+                  LAPORAN KEUANGAN KAS (STANDAR ISAK 35)
                 </p>
                 <h1 className="text-base font-black tracking-tight text-slate-900 uppercase mt-0.5">
                   {namaMasjidJudul}
@@ -1565,7 +1754,7 @@ export default function AdminDashboard() {
             <div>
               <h2 className="font-bold text-lg text-[#0b1c30]">Riwayat Mutasi &amp; Laporan Kas</h2>
               <p className="print:hidden text-xs text-slate-500">
-                Filter transaksi berdasarkan periode, jenis, pos dana, dan akun penyimpanan.
+                Filter transaksi berdasarkan periode, jenis, pos dana ISAK 35, dan akun penyimpanan.
               </p>
             </div>
 
@@ -1631,9 +1820,9 @@ export default function AdminDashboard() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 px-4 py-3 rounded-xl bg-slate-50 border border-slate-200 text-xs print:bg-slate-50/70 print:border-slate-300">
             <div className="flex sm:flex-col justify-between sm:justify-center">
-              <span className="text-slate-500 text-[11px] font-medium">Jumlah Transaksi</span>
+              <span className="text-slate-500 text-[11px] font-medium">Transaksi Aktif</span>
               <strong className="text-slate-900 text-sm font-bold mt-0.5">
-                {filteredTransaksi.length} Transaksi
+                {filteredTransaksi.filter((t) => !isVoidedTx(t)).length} Transaksi
               </strong>
             </div>
 
@@ -1690,16 +1879,22 @@ export default function AdminDashboard() {
                 ) : filteredTransaksi.length > 0 ? (
                   filteredTransaksi.map((item, idx) => {
                     const closed = isTxClosed(item);
+                    const voided = isVoidedTx(item);
                     const periodeLabel =
                       item.periode ||
                       (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "-");
-                    const posLabel = normalizePosDanaLabel(item.kategori);
+                    const posLabel = normalizePosDanaLabel(
+                      item.kategori,
+                      String(item.keterangan || "")
+                    );
                     const akunLabel = normalizeAkunLabel(item.akun);
 
                     return (
                       <tr
                         key={`${item.id_transaksi || "tx"}-${idx}`}
-                        className="hover:bg-slate-50 transition"
+                        className={`transition ${
+                          voided ? "bg-rose-50/40 opacity-70" : "hover:bg-slate-50"
+                        }`}
                       >
                         <td className="p-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">
                           {item.id_transaksi || "-"}
@@ -1714,17 +1909,25 @@ export default function AdminDashboard() {
                             </span>
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                closed
+                                voided
+                                  ? "bg-rose-700 text-white"
+                                  : closed
                                   ? "bg-slate-800 text-white"
                                   : "bg-emerald-100 text-emerald-800"
                               }`}
                             >
-                              {closed ? "CLOSED" : "OPEN"}
+                              {voided ? "VOID" : closed ? "CLOSED" : "OPEN"}
                             </span>
                           </div>
                         </td>
                         <td className="p-3">
-                          <div className="font-medium text-slate-800">{item.keterangan || "-"}</div>
+                          <div
+                            className={`font-medium ${
+                              voided ? "line-through text-slate-500" : "text-slate-800"
+                            }`}
+                          >
+                            {item.keterangan || "-"}
+                          </div>
                           <span className="inline-block mt-0.5 text-[10px] font-medium text-slate-500">
                             Pos: {posLabel}
                           </span>
@@ -1743,12 +1946,14 @@ export default function AdminDashboard() {
                         <td className="p-3 whitespace-nowrap">
                           <span
                             className={`px-2.5 py-1 rounded-full font-semibold text-[10px] print:px-0 print:py-0 print:bg-transparent ${
-                              String(item.jenis).toLowerCase().includes("masuk")
+                              voided
+                                ? "bg-slate-200 text-slate-600"
+                                : String(item.jenis).toLowerCase().includes("masuk")
                                 ? "bg-emerald-100 text-emerald-800 print:text-emerald-800"
                                 : "bg-rose-100 text-rose-800 print:text-rose-700"
                             }`}
                           >
-                            {item.jenis || "Masuk"}
+                            {voided ? "Dibatalkan" : item.jenis || "Masuk"}
                           </span>
                         </td>
                         <td className="p-3 whitespace-nowrap">
@@ -1775,13 +1980,21 @@ export default function AdminDashboard() {
                             <span className="text-[11px] text-slate-400">-</span>
                           )}
                         </td>
-                        <td className="p-3 text-right font-bold text-slate-800 whitespace-nowrap">
+                        <td
+                          className={`p-3 text-right font-bold whitespace-nowrap ${
+                            voided ? "line-through text-slate-400" : "text-slate-800"
+                          }`}
+                        >
                           Rp {Number(item.nominal || 0).toLocaleString("id-ID")}
                         </td>
                         <td className="print:hidden p-3 text-center space-x-2 whitespace-nowrap">
                           {closed ? (
                             <span className="text-[11px] font-semibold text-slate-400">
                               🔒 Terkunci
+                            </span>
+                          ) : voided ? (
+                            <span className="text-[11px] font-semibold text-rose-600">
+                              Audit VOID
                             </span>
                           ) : (
                             <>
@@ -1794,10 +2007,10 @@ export default function AdminDashboard() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleDelete(item)}
+                                onClick={() => handleVoidTransaction(item)}
                                 className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition shadow-sm"
                               >
-                                Hapus
+                                Batalkan (Void)
                               </button>
                             </>
                           )}
@@ -1839,6 +2052,130 @@ export default function AdminDashboard() {
           </div>
         </div>
       </div>
+
+      {/* MODAL REKLASIFIKASI ANTAR-POS (ISAK 35) */}
+      {showReclassModal && (
+        <div className="print:hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 text-slate-800 my-auto">
+            <h3 className="text-lg font-bold text-[#0b1c30] mb-1">
+              Reklasifikasi / Alih Pos Dana (ISAK 35)
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Memindahkan saldo antar-pos secara resmi berdasarkan keputusan musyawarah takmir tanpa mengubah total kas masjid.
+            </p>
+
+            <form onSubmit={handleSaveReclass} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">Tanggal</label>
+                  <input
+                    type="date"
+                    value={reclassTanggal}
+                    onChange={(e) => setReclassTanggal(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Akun Kas Terkait
+                  </label>
+                  <select
+                    value={reclassAkun}
+                    onChange={(e) => setReclassAkun(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  >
+                    {AKUN_KAS_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Pos Dana Asal (Sumber Dana)
+                </label>
+                <select
+                  value={reclassPosAsal}
+                  onChange={(e) => setReclassPosAsal(e.target.value as PosDanaName)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                >
+                  {POS_DANA_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt} (Saldo: Rp {(kpi.posSaldo[opt] || 0).toLocaleString("id-ID")})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Pos Dana Tujuan (Penerima Alokasi)
+                </label>
+                <select
+                  value={reclassPosTujuan}
+                  onChange={(e) => setReclassPosTujuan(e.target.value as PosDanaName)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                >
+                  {POS_DANA_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Nominal Dialihkan (Rp)
+                </label>
+                <input
+                  type="number"
+                  value={reclassNominal}
+                  onChange={(e) => setReclassNominal(e.target.value)}
+                  placeholder="Contoh: 250000"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Dasar Keputusan / Berita Acara Takmir
+                </label>
+                <input
+                  type="text"
+                  value={reclassAlasan}
+                  onChange={(e) => setReclassAlasan(e.target.value)}
+                  placeholder="Contoh: Sisa dana PHBI dialihkan ke Operasional sesuai rapat takmir"
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setShowReclassModal(false)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingReclass}
+                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition disabled:opacity-50"
+                >
+                  {savingReclass ? "Memproses..." : "Catat Reklasifikasi"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* MODAL EDIT */}
       {editingTx && (
