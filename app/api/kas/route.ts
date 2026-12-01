@@ -69,28 +69,6 @@ function isVoidedTransaction(tx: Record<string, unknown>): boolean {
   return status === "VOID" || ket.startsWith("[VOID]");
 }
 
-function resolveTransactionsForBalance(
-  sheetTransactions: Array<Record<string, unknown>>,
-  snapshotRaw: unknown
-): Array<Record<string, unknown>> {
-  const snapshot = Array.isArray(snapshotRaw)
-    ? (snapshotRaw.filter((item) => item && typeof item === "object") as Array<
-        Record<string, unknown>
-      >)
-    : [];
-
-  if (snapshot.length === 0) return sheetTransactions;
-
-  const sheetBal = computeBalances(sheetTransactions);
-  const snapBal = computeBalances(snapshot);
-
-  if (snapBal.totalSaldo > sheetBal.totalSaldo || sheetTransactions.length === 0) {
-    return snapshot;
-  }
-
-  return sheetTransactions;
-}
-
 function computeBalances(
   transactions: Array<Record<string, unknown>>,
   excludeId?: string
@@ -135,6 +113,29 @@ function computeBalances(
   }
 
   return { totalSaldo, saldoTunai, saldoBank, perPos };
+}
+
+function resolveTransactionsForBalance(
+  sheetTransactions: Array<Record<string, unknown>>,
+  snapshotRaw: unknown
+): Array<Record<string, unknown>> {
+  const snapshot = Array.isArray(snapshotRaw)
+    ? (snapshotRaw.filter((item) => item && typeof item === "object") as Array<
+        Record<string, unknown>
+      >)
+    : [];
+
+  if (snapshot.length === 0) return sheetTransactions;
+  if (sheetTransactions.length === 0) return snapshot;
+
+  const sheetBal = computeBalances(sheetTransactions);
+  const snapBal = computeBalances(snapshot);
+
+  if (snapBal.totalSaldo > sheetBal.totalSaldo || snapshot.length > sheetTransactions.length) {
+    return snapshot;
+  }
+
+  return sheetTransactions;
 }
 
 function validateOutflowForCreate(params: {
