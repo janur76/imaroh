@@ -216,6 +216,7 @@ export default function PublicPortal() {
   const [loading, setLoading] = useState<boolean>(() => !initialCached);
   const [filterMutasi, setFilterMutasi] = useState<FilterMutasi>("semua");
   const [filterPosPublik, setFilterPosPublik] = useState<string>("semua");
+  const [copiedRek, setCopiedRek] = useState<boolean>(false);
 
   const [selectedKajian, setSelectedKajian] = useState<KajianRecord | null>(null);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; judul: string } | null>(null);
@@ -393,6 +394,16 @@ export default function PublicPortal() {
       })
       .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
   }, [selectedKajian, photoFallbackIdx]);
+
+  const handleSalinRekening = async () => {
+    try {
+      await navigator.clipboard.writeText("7309779368");
+      setCopiedRek(true);
+      setTimeout(() => setCopiedRek(false), 2000);
+    } catch {
+      // Abaikan jika browser membatasi clipboard
+    }
+  };
 
   return (
     <main className="min-h-screen bg-gradient-to-b from-[#f0fdf4] via-[#f8f9ff] to-[#f0fdf4] text-[#0b1c30]">
@@ -699,16 +710,37 @@ export default function PublicPortal() {
             </div>
           </div>
 
-          {/* Sidebar Samping (QRIS & Kajian) */}
+          {/* Sidebar Samping (Rekening Bank, QRIS & Kajian) */}
           <div className="space-y-6">
             <div
               id="qris"
-              className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3"
+              className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3.5"
             >
-              <h3 className="font-extrabold text-sm text-[#0b1c30]">💳 QRIS Donasi / Infak</h3>
+              <h3 className="font-extrabold text-sm text-[#0b1c30]">💳 Transfer Bank &amp; QRIS</h3>
 
-              <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 px-3.5 py-3 text-center space-y-1">
-                <p className="font-serif text-sm sm:text-base font-bold tracking-wide text-slate-900 uppercase">
+              <div className="rounded-2xl bg-gradient-to-br from-emerald-50/90 to-teal-50/80 border border-emerald-200/90 px-4 py-3 text-left space-y-1.5 shadow-2xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#065f46] bg-white px-2 py-0.5 rounded-full border border-emerald-200">
+                    BSI (Bank Syariah Indonesia)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSalinRekening}
+                    className="text-[10px] font-bold text-[#047857] hover:text-emerald-900 bg-white hover:bg-emerald-50 px-2 py-0.5 rounded-lg border border-emerald-200 transition"
+                  >
+                    {copiedRek ? "✓ Tersalin" : "📋 Salin No. Rek"}
+                  </button>
+                </div>
+                <div className="font-mono text-base font-black tracking-wider text-[#022c22] tabular-nums">
+                  7309779368
+                </div>
+                <p className="text-[11px] font-semibold text-slate-700">
+                  A.N. MASJID BAITUL MUMININ
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 px-3.5 py-2.5 text-center space-y-0.5">
+                <p className="font-serif text-xs sm:text-sm font-bold tracking-wide text-slate-900 uppercase">
                   MASJID BAITUL MUMININ
                 </p>
                 <div className="space-y-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
@@ -718,7 +750,7 @@ export default function PublicPortal() {
               </div>
 
               <p className="text-[11px] leading-relaxed text-slate-500">
-                Scan QRIS di bawah ini untuk menyalurkan infak atau donasi ke masjid secara nontunai.
+                Transfer ke rekening BSI atau scan QRIS di bawah ini untuk menyalurkan infak, donasi, maupun zakat.
               </p>
 
               <div className="w-48 h-48 mx-auto bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl flex items-center justify-center p-2 overflow-hidden shadow-inner">
@@ -736,9 +768,13 @@ export default function PublicPortal() {
               </div>
 
               <p className="text-[11px] leading-relaxed text-slate-500 bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 text-left">
-                Pencatatan infak QRIS dilakukan berkala sesuai mutasi/rekap yang terverifikasi takmir
-                dengan label <span className="font-mono font-semibold text-emerald-800">[QRIS]</span>,
-                tanggal/periode rekap, dan nominal di tabel mutasi kas.
+                Cantumkan berita/keterangan (misalnya{" "}
+                <span className="font-mono font-semibold text-emerald-800">Infak</span>,{" "}
+                <span className="font-mono font-semibold text-emerald-800">[ZAKAT FITRAH]</span>, atau{" "}
+                <span className="font-mono font-semibold text-emerald-800">[ZAKAT MAAL]</span>) saat
+                transfer/QRIS agar mudah dicatat takmir dengan label{" "}
+                <span className="font-mono font-semibold text-emerald-800">[QRIS]</span> pada
+                rekap mutasi kas.
               </p>
             </div>
 
