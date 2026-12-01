@@ -7,33 +7,41 @@ import {
   updateKasTransaction,
 } from "@/lib/sheets";
 
-const VALID_POS_DANA = new Set([
+export const POS_DANA_LIST = [
   "Operasional & Infak Umum",
   "Pembangunan & Renovasi",
   "Sosial, Yatim & Dhuafa",
-  "Program Khusus (Qurban / PHBI / Kajian)",
-]);
+  "Program Khusus — Qurban",
+  "Program Khusus — PHBI",
+  "Program Khusus — Kajian & Syiar",
+] as const;
 
+const VALID_POS_DANA = new Set<string>(POS_DANA_LIST);
 const VALID_AKUN_KAS = new Set(["Tunai / Brankas", "Bank / QRIS"]);
 
-function normalizePosDana(raw: unknown): string {
+function normalizePosDana(raw: unknown, keteranganHint = ""): string {
   const clean = String(raw || "").trim();
   if (VALID_POS_DANA.has(clean)) return clean;
 
-  const lower = clean.toLowerCase();
-  if (lower.includes("pembangunan") || lower.includes("renovasi")) {
+  const combined = `${clean} ${keteranganHint}`.toLowerCase();
+  if (combined.includes("pembangunan") || combined.includes("renovasi")) {
     return "Pembangunan & Renovasi";
   }
-  if (lower.includes("sosial") || lower.includes("yatim") || lower.includes("dhuafa")) {
+  if (combined.includes("sosial") || combined.includes("yatim") || combined.includes("dhuafa")) {
     return "Sosial, Yatim & Dhuafa";
   }
+  if (combined.includes("qurban") || combined.includes("kurban")) {
+    return "Program Khusus — Qurban";
+  }
+  if (combined.includes("phbi") || combined.includes("isra") || combined.includes("maulid")) {
+    return "Program Khusus — PHBI";
+  }
   if (
-    lower.includes("program") ||
-    lower.includes("qurban") ||
-    lower.includes("phbi") ||
-    lower.includes("kajian")
+    combined.includes("program") ||
+    combined.includes("kajian") ||
+    combined.includes("syiar")
   ) {
-    return "Program Khusus (Qurban / PHBI / Kajian)";
+    return "Program Khusus — Kajian & Syiar";
   }
   return "Operasional & Infak Umum";
 }
@@ -44,6 +52,12 @@ function normalizeAkunKas(raw: unknown): "Tunai / Brankas" | "Bank / QRIS" {
     return "Bank / QRIS";
   }
   return "Tunai / Brankas";
+}
+
+function isVoidedTransaction(tx: Record<string, unknown>): boolean {
+  const status = String(tx.status_buku || "").trim().toUpperCase();
+  const ket = String(tx.keterangan || "").trim().toUpperCase();
+  return status === "VOID" || ket.startsWith("[VOID]");
 }
 
 function computeBalances(
@@ -57,10 +71,14 @@ function computeBalances(
     "Operasional & Infak Umum": 0,
     "Pembangunan & Renovasi": 0,
     "Sosial, Yatim & Dhuafa": 0,
-    "Program Khusus (Qurban / PHBI / Kajian)": 0,
+    "Program Khusus — Qurban": 0,
+    "Program Khusus — PHBI": 0,
+    "Program Khusus — Kajian & Syiar": 0,
   };
 
   for (const tx of transactions) {
+    if (isVoidedTransaction(tx)) continue;
+
     const txId = String(tx.id_transaksi || tx.id || "").trim();
     if (excludeId && txId === excludeId) continue;
 
@@ -81,47 +99,43 @@ function computeBalances(
       saldoTunai += signed;
     }
 
-    const pos = normalizePosDana(tx.kategori);
+    const pos = normalizePosDana(tx.kategori, String(tx.keterangan || ""));
     perPos[pos] = (perPos[pos] || 0) + signed;
   }
 
   return { totalSaldo, saldoTunai, saldoBank, perPos };
 }
 
-function validateOutflowBalance(params: {
+function validateOutflowStrict(params: {
   transactions: Array<Record<string, unknown>>;
   jenis: "Masuk" | "Keluar";
   nominal: number;
   kategori: string;
   akun: "Tunai / Brankas" | "Bank / QRIS";
   excludeId?: string;
-  forceOverride?: boolean;
-}) {
-  if (params.jenis !== "Keluar" || params.forceOverride) return null;
+}): string | null {
+  if (params.jenis !== "Keluar") return null;
 
   const balances = computeBalances(params.transactions, params.excludeId);
   const posSaldo = balances.perPos[params.kategori] ?? 0;
   const akunSaldo =
     params.akun === "Bank / QRIS" ? balances.saldoBank : balances.saldoTunai;
 
-  const warnings: string[] = [];
   if (params.nominal > posSaldo) {
-    warnings.push(
-      `Saldo Pos "${params.kategori}" saat ini Rp ${posSaldo.toLocaleString(
-        "id-ID"
-      )}, lebih kecil dari pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`
-    );
-  }
-  if (params.nominal > akunSaldo) {
-    warnings.push(
-      `Saldo Akun "${params.akun}" saat ini Rp ${akunSaldo.toLocaleString(
-        "id-ID"
-      )}, lebih kecil dari pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`
-    );
+    return `Ditolak (Kaidah ISAK 35): Saldo Pos "${params.kategori}" hanya Rp ${posSaldo.toLocaleString(
+      "id-ID"
+    )}, tidak mencukupi untuk pengeluaran Rp ${params.nominal.toLocaleString(
+      "id-ID"
+    )}. Dana pos lain tidak boleh terpakai tanpa Reklasifikasi resmi.`;
   }
 
-  if (warnings.length === 0) return null;
-  return `${warnings.join(" ")} Periksa kembali Pos Dana / Akun Kas atau konfirmasi jika memang ingin dilanjutkan.`;
+  if (params.nominal > akunSaldo) {
+    return `Ditolak (Rekonsiliasi Akun): Saldo Akun "${params.akun}" hanya Rp ${akunSaldo.toLocaleString(
+      "id-ID"
+    )}, tidak mencukupi untuk pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`;
+  }
+
+  return null;
 }
 
 export async function GET(request: Request) {
@@ -176,6 +190,158 @@ export async function POST(request: Request) {
       });
     }
 
+    if (action === "RECLASSIFY_POS") {
+      const tanggal = String(body.tanggal || "").trim();
+      const posAsal = normalizePosDana(body.pos_asal);
+      const posTujuan = normalizePosDana(body.pos_tujuan);
+      const akun = VALID_AKUN_KAS.has(String(body.akun || "").trim())
+        ? (String(body.akun).trim() as "Tunai / Brankas" | "Bank / QRIS")
+        : normalizeAkunKas(body.akun);
+      const nominalNum = Number(body.nominal ?? 0);
+      const alasan = String(body.alasan || "").trim();
+      const pencatat = String(body.pencatat || "Admin DKM").trim();
+
+      if (!tanggal) {
+        return NextResponse.json(
+          { ok: false, error: "Tanggal reklasifikasi wajib diisi." },
+          { status: 400 }
+        );
+      }
+      if (posAsal === posTujuan) {
+        return NextResponse.json(
+          { ok: false, error: "Pos Dana asal dan Pos Dana tujuan tidak boleh sama." },
+          { status: 400 }
+        );
+      }
+      if (!Number.isFinite(nominalNum) || nominalNum <= 0) {
+        return NextResponse.json(
+          { ok: false, error: "Nominal reklasifikasi harus lebih besar dari 0." },
+          { status: 400 }
+        );
+      }
+      if (alasan.length < 6) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Dasar / alasan keputusan musyawarah takmir wajib diisi minimal 6 karakter.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const existingTransactions = await getKasTransactions();
+      const balances = computeBalances(
+        existingTransactions as unknown as Array<Record<string, unknown>>
+      );
+      const saldoPosAsal = balances.perPos[posAsal] ?? 0;
+
+      if (nominalNum > saldoPosAsal) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "INSUFFICIENT_BALANCE",
+            error: `Saldo Pos asal "${posAsal}" hanya Rp ${saldoPosAsal.toLocaleString(
+              "id-ID"
+            )}, tidak cukup untuk direklasifikasi sebesar Rp ${nominalNum.toLocaleString("id-ID")}.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      const auditStamp = `REKLASIFIKASI ISAK 35 (${posAsal} -> ${posTujuan}) oleh ${pencatat}: ${alasan}`;
+      const periodeParam = body.periode ? String(body.periode) : undefined;
+
+      const outTx = await createKasTransaction({
+        tanggal,
+        keterangan: `[REKLASIFIKASI KELUAR -> ${posTujuan}] ${alasan}`,
+        jenis: "Keluar",
+        kategori: posAsal,
+        nominal: nominalNum,
+        pencatat,
+        periode: periodeParam,
+        catatan_audit: auditStamp,
+        akun,
+        allowRollForwardIfClosed: Boolean(body.allowRollForwardIfClosed),
+      });
+
+      const inTx = await createKasTransaction({
+        tanggal,
+        keterangan: `[REKLASIFIKASI MASUK <- ${posAsal}] ${alasan}`,
+        jenis: "Masuk",
+        kategori: posTujuan,
+        nominal: nominalNum,
+        pencatat,
+        periode: periodeParam,
+        catatan_audit: auditStamp,
+        akun,
+        allowRollForwardIfClosed: Boolean(body.allowRollForwardIfClosed),
+      });
+
+      return NextResponse.json(
+        {
+          ok: true,
+          message: `Reklasifikasi Rp ${nominalNum.toLocaleString(
+            "id-ID"
+          )} dari "${posAsal}" ke "${posTujuan}" berhasil dicatat sesuai ISAK 35.`,
+          outTransaction: outTx,
+          inTransaction: inTx,
+        },
+        { status: 201 }
+      );
+    }
+
+    if (action === "VOID_TRANSACTION") {
+      const idTransaksi = String(body.id_transaksi || "").trim();
+      const alasanVoid = String(body.alasan || "").trim();
+      const pencatat = String(body.pencatat || "Admin DKM").trim();
+
+      if (!idTransaksi) {
+        return NextResponse.json(
+          { ok: false, error: "ID transaksi wajib diisi." },
+          { status: 400 }
+        );
+      }
+      if (alasanVoid.length < 5) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Alasan pembatalan (VOID) wajib diisi minimal 5 karakter untuk jejak audit.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const existingTransactions = await getKasTransactions();
+      const target = existingTransactions.find(
+        (tx) => String(tx.id_transaksi || "").trim() === idTransaksi
+      );
+
+      if (!target) {
+        return NextResponse.json(
+          { ok: false, error: `Transaksi ${idTransaksi} tidak ditemukan.` },
+          { status: 404 }
+        );
+      }
+
+      const ketClean = String(target.keterangan || "").replace(/^\[VOID\]\s*/i, "");
+      const updated = await updateKasTransaction({
+        id_transaksi: idTransaksi,
+        tanggal: String(target.tanggal || "").split("T")[0],
+        keterangan: `[VOID] ${ketClean} (Dibatalkan: ${alasanVoid})`,
+        jenis: String(target.jenis || "Masuk"),
+        kategori: normalizePosDana(target.kategori, ketClean),
+        nominal: 0,
+        pencatat,
+        akun: normalizeAkunKas(target.akun),
+      });
+
+      return NextResponse.json({
+        ok: true,
+        message: `Transaksi ${idTransaksi} dibatalkan (VOID) dengan jejak audit tercatat.`,
+        transaction: updated,
+      });
+    }
+
     if (action === "UPDATE_TRANSACTION") {
       const idTransaksi = String(body.id_transaksi || "").trim();
       if (!idTransaksi) {
@@ -191,13 +357,21 @@ export async function POST(request: Request) {
         .includes("keluar")
         ? "Keluar"
         : "Masuk";
-      const kategoriNormalized = normalizePosDana(body.kategori);
+      const keteranganClean = String(body.keterangan || "").trim();
+      const kategoriNormalized = normalizePosDana(body.kategori, keteranganClean);
       const akunNormalized: "Tunai / Brankas" | "Bank / QRIS" = VALID_AKUN_KAS.has(
         String(body.akun || "").trim()
       )
         ? (String(body.akun).trim() as "Tunai / Brankas" | "Bank / QRIS")
         : normalizeAkunKas(body.akun);
       const nominalNum = Number(body.nominal ?? 0);
+
+      if (!keteranganClean) {
+        return NextResponse.json(
+          { ok: false, error: "Keterangan / uraian transaksi wajib diisi." },
+          { status: 400 }
+        );
+      }
 
       if (!Number.isFinite(nominalNum) || nominalNum <= 0) {
         return NextResponse.json(
@@ -207,22 +381,21 @@ export async function POST(request: Request) {
       }
 
       const existingTransactions = await getKasTransactions();
-      const balanceWarning = validateOutflowBalance({
+      const balanceError = validateOutflowStrict({
         transactions: existingTransactions as unknown as Array<Record<string, unknown>>,
         jenis: jenisNormalized,
         nominal: nominalNum,
         kategori: kategoriNormalized,
         akun: akunNormalized,
         excludeId: idTransaksi,
-        forceOverride: Boolean(body.forceBalanceOverride),
       });
 
-      if (balanceWarning) {
+      if (balanceError) {
         return NextResponse.json(
           {
             ok: false,
             code: "INSUFFICIENT_BALANCE",
-            error: balanceWarning,
+            error: balanceError,
           },
           { status: 409 }
         );
@@ -231,7 +404,7 @@ export async function POST(request: Request) {
       const updated = await updateKasTransaction({
         id_transaksi: idTransaksi,
         tanggal: String(body.tanggal || ""),
-        keterangan: String(body.keterangan || "").trim(),
+        keterangan: keteranganClean,
         jenis: jenisNormalized,
         kategori: kategoriNormalized,
         nominal: nominalNum,
@@ -253,14 +426,14 @@ export async function POST(request: Request) {
       .includes("keluar")
       ? "Keluar"
       : "Masuk";
-    const kategoriNormalized = normalizePosDana(body.kategori);
+    const keteranganClean = String(body.keterangan || "").trim();
+    const kategoriNormalized = normalizePosDana(body.kategori, keteranganClean);
     const akunNormalized: "Tunai / Brankas" | "Bank / QRIS" = VALID_AKUN_KAS.has(
       String(body.akun || "").trim()
     )
       ? (String(body.akun).trim() as "Tunai / Brankas" | "Bank / QRIS")
       : normalizeAkunKas(body.akun);
     const nominalNum = Number(body.nominal ?? 0);
-    const keteranganClean = String(body.keterangan || "").trim();
 
     if (!keteranganClean) {
       return NextResponse.json(
@@ -277,21 +450,20 @@ export async function POST(request: Request) {
     }
 
     const existingTransactions = await getKasTransactions();
-    const balanceWarning = validateOutflowBalance({
+    const balanceError = validateOutflowStrict({
       transactions: existingTransactions as unknown as Array<Record<string, unknown>>,
       jenis: jenisNormalized,
       nominal: nominalNum,
       kategori: kategoriNormalized,
       akun: akunNormalized,
-      forceOverride: Boolean(body.forceBalanceOverride),
     });
 
-    if (balanceWarning) {
+    if (balanceError) {
       return NextResponse.json(
         {
           ok: false,
           code: "INSUFFICIENT_BALANCE",
-          error: balanceWarning,
+          error: balanceError,
         },
         { status: 409 }
       );
