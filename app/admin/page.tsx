@@ -1098,11 +1098,11 @@ export default function AdminDashboard() {
 
   const handleVoidTransaction = async (item: Transaction) => {
     if (isTxClosed(item)) {
-      alert("Transaksi pada periode CLOSED tidak dapat dibatalkan.");
+      alert("Transaksi pada periode CLOSED tidak dapat dihapus/dibatalkan.");
       return;
     }
     if (isVoidedTx(item)) {
-      alert("Transaksi ini sudah berstatus VOID.");
+      alert("Transaksi ini sudah dihapus/dibatalkan (VOID).");
       return;
     }
 
@@ -1113,11 +1113,11 @@ export default function AdminDashboard() {
     )} • Rp ${Number(item.nominal || 0).toLocaleString("id-ID")})`;
 
     const alasan = prompt(
-      `Pembatalan Resmi (VOID) sesuai kaidah audit ISAK 35.\nTransaksi: ${id_transaksi}\n${detailRingkas}\n\nMasukkan alasan pembatalan (wajib diisi):`
+      `Hapus / Batalkan Transaksi (VOID) sesuai jejak audit ISAK 35.\nTransaksi: ${id_transaksi}\n${detailRingkas}\n\nMasukkan alasan penghapusan/pembatalan (wajib diisi):`
     );
     if (alasan === null) return;
     if (alasan.trim().length < 5) {
-      alert("Alasan pembatalan wajib diisi minimal 5 karakter.");
+      alert("Alasan penghapusan/pembatalan wajib diisi minimal 5 karakter.");
       return;
     }
 
@@ -1129,11 +1129,11 @@ export default function AdminDashboard() {
         pencatat: pencatatAktif,
       });
 
-      alert(res.message || "Transaksi kas berhasil dibatalkan (VOID).");
+      alert(res.message || "Transaksi kas berhasil dihapus/dibatalkan (VOID).");
       await loadDataKas();
     } catch (error) {
-      console.error("Gagal membatalkan transaksi:", error);
-      alert(error instanceof Error ? error.message : "Gagal membatalkan transaksi.");
+      console.error("Gagal menghapus transaksi:", error);
+      alert(error instanceof Error ? error.message : "Gagal menghapus transaksi.");
     }
   };
 
@@ -1828,7 +1828,7 @@ export default function AdminDashboard() {
             <div>
               <h2 className="font-bold text-lg text-[#0b1c30]">Riwayat Mutasi &amp; Laporan Kas</h2>
               <p className="print:hidden text-xs text-slate-500">
-                Filter transaksi berdasarkan periode, jenis, pos dana ISAK 35, dan akun penyimpanan.
+                Kolom dan filter diselaraskan dengan form pencatatan kas: Tanggal, Jenis, Pos Dana, Akun Kas, Keterangan / Uraian, dan Nominal.
               </p>
             </div>
 
@@ -1838,7 +1838,7 @@ export default function AdminDashboard() {
                 onChange={(e) => setFilterBulan(e.target.value)}
                 className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
               >
-                <option value="semua">Semua Bulan</option>
+                <option value="semua">Semua Periode</option>
                 {daftarBulanUnik.map((bulan) => (
                   <option key={bulan} value={bulan}>
                     Periode: {bulan}
@@ -1852,8 +1852,8 @@ export default function AdminDashboard() {
                 className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
               >
                 <option value="semua">Semua Jenis</option>
-                <option value="masuk">Masuk Saja</option>
-                <option value="keluar">Keluar Saja</option>
+                <option value="masuk">Kas Masuk</option>
+                <option value="keluar">Kas Keluar</option>
               </select>
 
               <select
@@ -1874,7 +1874,7 @@ export default function AdminDashboard() {
                 onChange={(e) => setFilterAkun(e.target.value)}
                 className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
               >
-                <option value="semua">Semua Akun</option>
+                <option value="semua">Semua Akun Kas</option>
                 {AKUN_KAS_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}
@@ -1934,19 +1934,20 @@ export default function AdminDashboard() {
                 <tr>
                   <th className="p-3">ID Transaksi</th>
                   <th className="p-3">Tanggal</th>
-                  <th className="p-3">Periode &amp; Buku</th>
-                  <th className="p-3">Keterangan &amp; Pos Dana</th>
-                  <th className="p-3">Akun Kas</th>
                   <th className="p-3">Jenis</th>
+                  <th className="p-3">Pos Dana</th>
+                  <th className="p-3">Akun Kas</th>
+                  <th className="p-3">Keterangan / Uraian</th>
                   <th className="p-3">Nota</th>
                   <th className="p-3 text-right">Nominal (Rp)</th>
+                  <th className="p-3">Periode &amp; Buku</th>
                   <th className="print:hidden p-3 text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 print:divide-slate-200">
                 {loadingData ? (
                   <tr>
-                    <td colSpan={9} className="p-8 text-center text-slate-400">
+                    <td colSpan={10} className="p-8 text-center text-slate-400">
                       Memuat data transaksi dari Google Sheets...
                     </td>
                   </tr>
@@ -1977,34 +1978,20 @@ export default function AdminDashboard() {
                           {item.tanggal ? String(item.tanggal).split("T")[0] : "-"}
                         </td>
                         <td className="p-3 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[11px] text-slate-700">
-                              {periodeLabel}
-                            </span>
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                voided
-                                  ? "bg-rose-700 text-white"
-                                  : closed
-                                  ? "bg-slate-800 text-white"
-                                  : "bg-emerald-100 text-emerald-800"
-                              }`}
-                            >
-                              {voided ? "VOID" : closed ? "CLOSED" : "OPEN"}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="p-3">
-                          <div
-                            className={`font-medium ${
-                              voided ? "line-through text-slate-500" : "text-slate-800"
+                          <span
+                            className={`px-2.5 py-1 rounded-full font-semibold text-[10px] print:px-0 print:py-0 print:bg-transparent ${
+                              voided
+                                ? "bg-slate-200 text-slate-600"
+                                : String(item.jenis).toLowerCase().includes("masuk")
+                                ? "bg-emerald-100 text-emerald-800 print:text-emerald-800"
+                                : "bg-rose-100 text-rose-800 print:text-rose-700"
                             }`}
                           >
-                            {item.keterangan || "-"}
-                          </div>
-                          <span className="inline-block mt-0.5 text-[10px] font-medium text-slate-500">
-                            Pos: {posLabel}
+                            {voided ? "Dibatalkan" : item.jenis || "Masuk"}
                           </span>
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          <span className="font-semibold text-slate-700">{posLabel}</span>
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <span
@@ -2017,18 +2004,14 @@ export default function AdminDashboard() {
                             {akunLabel}
                           </span>
                         </td>
-                        <td className="p-3 whitespace-nowrap">
-                          <span
-                            className={`px-2.5 py-1 rounded-full font-semibold text-[10px] print:px-0 print:py-0 print:bg-transparent ${
-                              voided
-                                ? "bg-slate-200 text-slate-600"
-                                : String(item.jenis).toLowerCase().includes("masuk")
-                                ? "bg-emerald-100 text-emerald-800 print:text-emerald-800"
-                                : "bg-rose-100 text-rose-800 print:text-rose-700"
+                        <td className="p-3">
+                          <div
+                            className={`font-medium ${
+                              voided ? "line-through text-slate-500" : "text-slate-800"
                             }`}
                           >
-                            {voided ? "Dibatalkan" : item.jenis || "Masuk"}
-                          </span>
+                            {item.keterangan || "-"}
+                          </div>
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           {item.bukti_url ? (
@@ -2061,6 +2044,24 @@ export default function AdminDashboard() {
                         >
                           Rp {Number(item.nominal || 0).toLocaleString("id-ID")}
                         </td>
+                        <td className="p-3 whitespace-nowrap">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono text-[11px] text-slate-700">
+                              {periodeLabel}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                voided
+                                  ? "bg-rose-700 text-white"
+                                  : closed
+                                  ? "bg-slate-800 text-white"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {voided ? "VOID" : closed ? "CLOSED" : "OPEN"}
+                            </span>
+                          </div>
+                        </td>
                         <td className="print:hidden p-3 text-center space-x-2 whitespace-nowrap">
                           {closed ? (
                             <span className="text-[11px] font-semibold text-slate-400">
@@ -2084,7 +2085,7 @@ export default function AdminDashboard() {
                                 onClick={() => handleVoidTransaction(item)}
                                 className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition shadow-sm"
                               >
-                                Batalkan (Void)
+                                Hapus
                               </button>
                             </>
                           )}
@@ -2094,7 +2095,7 @@ export default function AdminDashboard() {
                   })
                 ) : (
                   <tr>
-                    <td colSpan={9} className="p-8 text-center text-slate-400">
+                    <td colSpan={10} className="p-8 text-center text-slate-400">
                       Tidak ada data transaksi.
                     </td>
                   </tr>
