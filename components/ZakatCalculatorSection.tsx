@@ -17,7 +17,113 @@ function formatRupiah(val: number): string {
 }
 
 const INPUT_CLASS =
-  "w-full px-3.5 py-2.5 rounded-xl bg-white border border-emerald-200/90 text-sm font-semibold text-slate-900 shadow-[inset_0_1px_2px_rgba(6,78,59,0.08),0_2px_6px_-1px_rgba(6,78,59,0.07)] focus:outline-none focus:ring-2 focus:ring-emerald-500/35 focus:border-emerald-600 transition";
+  "w-full px-3.5 py-2.5 rounded-xl bg-white border border-emerald-200/90 text-sm font-semibold text-slate-900 shadow-[inset_0_1px_2px_rgba(6,78,59,0.08),0_3px_8px_-2px_rgba(6,78,59,0.08)] focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-emerald-600 transition";
+
+function ZakatVisualEmblem() {
+  return (
+    <div className="relative flex items-center justify-center shrink-0">
+      <div className="w-24 h-20 sm:w-28 sm:h-24 rounded-2xl bg-gradient-to-br from-amber-300/25 via-emerald-400/15 to-amber-500/20 border border-amber-300/40 backdrop-blur-xs p-2 shadow-[0_10px_24px_-6px_rgba(0,0,0,0.35)] flex items-center justify-center">
+        <svg
+          viewBox="0 0 120 96"
+          className="w-full h-full overflow-visible"
+          role="img"
+          aria-label="Ilustrasi emas, dana zakat, dan tangan menyalurkan"
+        >
+          <defs>
+            <linearGradient id="goldBarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#fde68a" />
+              <stop offset="50%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#b45309" />
+            </linearGradient>
+            <linearGradient id="cashGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#a7f3d0" />
+              <stop offset="100%" stopColor="#10b981" />
+            </linearGradient>
+            <linearGradient id="handGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="#fcd34d" />
+              <stop offset="100%" stopColor="#f59e0b" />
+            </linearGradient>
+          </defs>
+
+          {/* Lembaran Uang / Zakat */}
+          <g transform="translate(10, 12) rotate(-10)">
+            <rect
+              x="0"
+              y="0"
+              width="38"
+              height="22"
+              rx="4"
+              fill="url(#cashGrad)"
+              stroke="#ecfdf5"
+              strokeWidth="1.5"
+            />
+            <circle cx="19" cy="11" r="5" fill="#065f46" opacity="0.45" />
+            <text
+              x="19"
+              y="13.5"
+              textAnchor="middle"
+              fontSize="7"
+              fontWeight="800"
+              fill="#ffffff"
+            >
+              Rp
+            </text>
+          </g>
+
+          {/* Emas Batangan & Koin Emas */}
+          <g transform="translate(56, 10)">
+            <polygon
+              points="6,20 34,20 40,34 0,34"
+              fill="url(#goldBarGrad)"
+              stroke="#fef3c7"
+              strokeWidth="1.5"
+            />
+            <text
+              x="20"
+              y="30"
+              textAnchor="middle"
+              fontSize="6.5"
+              fontWeight="900"
+              fill="#451a03"
+            >
+              85g AU
+            </text>
+            <circle
+              cx="44"
+              cy="14"
+              r="9"
+              fill="url(#goldBarGrad)"
+              stroke="#fef3c7"
+              strokeWidth="1.5"
+            />
+            <text
+              x="44"
+              y="16.5"
+              textAnchor="middle"
+              fontSize="7"
+              fontWeight="900"
+              fill="#451a03"
+            >
+              ★
+            </text>
+          </g>
+
+          {/* Tangan Menyalurkan / Memberi */}
+          <g transform="translate(14, 52)">
+            <path
+              d="M4 22 C14 22, 22 18, 34 18 L66 18 C72 18, 76 22, 76 26 C76 30, 71 32, 65 32 L38 32 L24 38 L4 36 Z"
+              fill="url(#handGrad)"
+              stroke="#fef3c7"
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <circle cx="52" cy="10" r="6.5" fill="url(#goldBarGrad)" stroke="#fef3c7" strokeWidth="1.2" />
+          </g>
+        </svg>
+      </div>
+    </div>
+  );
+}
 
 export default function ZakatCalculatorSection() {
   const [activeTab, setActiveTab] = useState<KalkulatorTab>("penghasilan");
@@ -126,51 +232,74 @@ export default function ZakatCalculatorSection() {
   return (
     <section
       id="kalkulator-zakat"
-      className="relative overflow-hidden bg-gradient-to-br from-[#ecfdf5] via-[#d1fae5]/80 to-[#a7f3d0]/65 p-6 md:p-8 rounded-3xl shadow-[0_20px_45px_-12px_rgba(6,78,59,0.24),0_4px_12px_-2px_rgba(6,78,59,0.10)] border border-emerald-300/90 ring-1 ring-white/70 space-y-6"
+      className="relative overflow-hidden bg-gradient-to-br from-[#ecfdf5] via-[#d1fae5]/85 to-[#fef3c7]/55 p-5 sm:p-6 md:p-8 rounded-3xl shadow-[0_22px_50px_-14px_rgba(6,78,59,0.28),0_6px_16px_-4px_rgba(180,83,9,0.12)] border-2 border-emerald-300/90 space-y-6"
     >
-      <div className="pointer-events-none absolute -right-14 -top-14 w-56 h-56 rounded-full bg-emerald-400/25 blur-2xl" />
-      <div className="pointer-events-none absolute -left-12 -bottom-16 w-52 h-52 rounded-full bg-teal-300/30 blur-2xl" />
+      {/* Aksen Cahaya Emas & Zamrud */}
+      <div className="pointer-events-none absolute -right-16 -top-16 w-64 h-64 rounded-full bg-amber-300/25 blur-3xl" />
+      <div className="pointer-events-none absolute -left-14 -bottom-16 w-60 h-60 rounded-full bg-emerald-400/25 blur-3xl" />
 
-      {/* Header Section */}
-      <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-emerald-300/60 pb-5">
-        <div className="space-y-1">
-          <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-emerald-50 bg-[#065f46] px-2.5 py-0.5 rounded-full border border-emerald-400/40 shadow-[0_4px_10px_-2px_rgba(6,78,59,0.32)]">
-            Layanan Mandiri Jamaah • Pedoman BAZNAS &amp; MUI
-          </span>
-          <h3 className="text-lg md:text-xl font-extrabold text-[#064e3b]">
-            Kalkulator Zakat Maal &amp; Zakat Fitrah
-          </h3>
-          <p className="text-xs font-medium text-[#065f46]/85 max-w-2xl">
-            Hitung estimasi kewajiban zakat secara mandiri langsung di perangkat Anda tanpa menyimpan
-            data pribadi ke server.
-          </p>
-        </div>
+      {/* Banner Header Khusus Kalkulator Zakat */}
+      <div className="relative z-10 rounded-2xl bg-gradient-to-r from-[#064e3b] via-[#047857] to-[#065f46] text-white p-5 md:p-6 shadow-[0_14px_30px_-8px_rgba(6,78,59,0.42)] border border-amber-300/35 overflow-hidden">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-10"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle at 20% 20%, #fbbf24 1.5px, transparent 1.5px), radial-gradient(circle at 80% 70%, #fde68a 1.5px, transparent 1.5px)",
+            backgroundSize: "24px 24px",
+          }}
+        />
 
-        {/* Segmented Tabs dengan Elevasi */}
-        <div className="inline-flex flex-wrap gap-1.5 bg-white/90 backdrop-blur-sm p-1.5 rounded-2xl border border-emerald-200/90 shadow-[0_10px_24px_-6px_rgba(6,78,59,0.18),0_2px_6px_-1px_rgba(6,78,59,0.08)] self-start">
-          {(
-            [
-              { id: "penghasilan", label: "Zakat Penghasilan" },
-              { id: "simpanan", label: "Zakat Tabungan / Emas" },
-              { id: "fitrah", label: "Zakat Fitrah" },
-            ] as { id: KalkulatorTab; label: string }[]
-          ).map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all ${
-                  active
-                    ? "bg-[#047857] text-white shadow-[0_6px_14px_-3px_rgba(4,120,87,0.45)]"
-                    : "text-[#064e3b]/80 hover:text-[#022c22] hover:bg-emerald-50/90"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
+            <ZakatVisualEmblem />
+
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-amber-950 bg-gradient-to-r from-amber-200 via-amber-300 to-yellow-200 px-2.5 py-0.5 rounded-full shadow-xs">
+                  🧮 Kalkulator Interaktif • 2,5% / Nishab 85gr Emas
+                </span>
+                <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-emerald-100 bg-white/10 px-2.5 py-0.5 rounded-full border border-white/15">
+                  Pedoman BAZNAS &amp; MUI
+                </span>
+              </div>
+
+              <h3 className="text-lg sm:text-xl md:text-2xl font-black tracking-tight text-white">
+                Kalkulator Zakat Maal &amp; Zakat Fitrah
+              </h3>
+
+              <p className="text-xs text-emerald-100/90 max-w-xl">
+                Hitung estimasi zakat penghasilan, tabungan/emas, maupun zakat fitrah secara
+                langsung di perangkat Anda—aman, cepat, dan tanpa simpan data ke server.
+              </p>
+            </div>
+          </div>
+
+          {/* Segmented Tabs dengan Karakter Kontras */}
+          <div className="inline-flex flex-wrap gap-1.5 bg-[#022c22]/55 backdrop-blur-md p-1.5 rounded-2xl border border-amber-200/25 shadow-inner self-start lg:self-center">
+            {(
+              [
+                { id: "penghasilan", label: "💼 Zakat Penghasilan" },
+                { id: "simpanan", label: "🪙 Tabungan & Emas" },
+                { id: "fitrah", label: "🌾 Zakat Fitrah" },
+              ] as { id: KalkulatorTab; label: string }[]
+            ).map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                    active
+                      ? "bg-gradient-to-r from-amber-300 to-amber-400 text-[#022c22] shadow-[0_6px_16px_-3px_rgba(251,191,36,0.55)]"
+                      : "text-emerald-100/90 hover:text-white hover:bg-white/10"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -180,9 +309,11 @@ export default function ZakatCalculatorSection() {
         <div className="lg:col-span-7 space-y-4">
           {activeTab === "penghasilan" && (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-white/90 backdrop-blur-sm p-3.5 rounded-2xl border border-emerald-200/90 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.14),0_2px_6px_-1px_rgba(6,78,59,0.06)]">
-                <span className="text-xs font-bold text-[#064e3b]">Periode Perhitungan:</span>
-                <div className="inline-flex gap-1 bg-emerald-50/95 p-1 rounded-xl border border-emerald-200/80 shadow-inner">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-white/95 p-3.5 rounded-2xl border border-emerald-200/90 shadow-[0_10px_22px_-6px_rgba(6,78,59,0.16),0_2px_6px_-1px_rgba(6,78,59,0.08)]">
+                <span className="text-xs font-extrabold text-[#064e3b]">
+                  Periode Perhitungan:
+                </span>
+                <div className="inline-flex gap-1 bg-emerald-50 p-1 rounded-xl border border-emerald-200/80 shadow-inner">
                   {(["bulanan", "tahunan"] as PeriodePenghasilan[]).map((p) => (
                     <button
                       key={p}
@@ -190,7 +321,7 @@ export default function ZakatCalculatorSection() {
                       onClick={() => setPeriode(p)}
                       className={`px-3 py-1 rounded-lg text-xs font-bold capitalize transition-all ${
                         periode === p
-                          ? "bg-[#047857] text-white shadow-[0_4px_10px_-2px_rgba(4,120,87,0.4)]"
+                          ? "bg-[#047857] text-white shadow-[0_4px_10px_-2px_rgba(4,120,87,0.45)]"
                           : "text-[#064e3b]/80 hover:bg-white"
                       }`}
                     >
@@ -326,7 +457,7 @@ export default function ZakatCalculatorSection() {
                 </div>
               </div>
 
-              <label className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-white/90 backdrop-blur-sm border border-emerald-200/90 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.14),0_2px_6px_-1px_rgba(6,78,59,0.06)] cursor-pointer">
+              <label className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-white/95 border border-emerald-200/90 shadow-[0_10px_22px_-6px_rgba(6,78,59,0.16),0_2px_6px_-1px_rgba(6,78,59,0.08)] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={memenuhiHaul}
@@ -413,7 +544,7 @@ export default function ZakatCalculatorSection() {
           )}
 
           {/* Catatan Dasar Ketentuan */}
-          <div className="rounded-2xl bg-white/90 backdrop-blur-sm border border-emerald-200/90 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.14),0_2px_6px_-1px_rgba(6,78,59,0.06)] p-3.5 text-[11px] leading-relaxed text-[#064e3b]/90">
+          <div className="rounded-2xl bg-white/95 border border-amber-200/80 shadow-[0_10px_22px_-6px_rgba(6,78,59,0.14),0_2px_6px_-1px_rgba(180,83,9,0.08)] p-3.5 text-[11px] leading-relaxed text-[#064e3b]/90">
             <strong className="text-[#022c22]">Dasar Perhitungan:</strong> Mengacu ketentuan umum{" "}
             <strong>BAZNAS &amp; MUI</strong> (kadar zakat maal/penghasilan <strong>2,5%</strong>{" "}
             dengan nishab setara <strong>85 gram emas murni</strong>; zakat fitrah{" "}
@@ -422,27 +553,27 @@ export default function ZakatCalculatorSection() {
           </div>
         </div>
 
-        {/* Kolom Hasil (5 Kolom) - Elevasi Tertinggi */}
-        <div className="lg:col-span-5 rounded-3xl bg-white/95 backdrop-blur-md border border-emerald-100 ring-1 ring-white shadow-[0_18px_38px_-10px_rgba(6,78,59,0.26),0_6px_14px_-4px_rgba(6,78,59,0.12)] p-5 md:p-6 space-y-4">
+        {/* Kolom Hasil (5 Kolom) - Kartu Highlight Emas & Zamrud */}
+        <div className="lg:col-span-5 rounded-3xl bg-gradient-to-b from-white via-white to-amber-50/45 border-2 border-amber-300/75 shadow-[0_20px_42px_-10px_rgba(6,78,59,0.28),0_8px_18px_-4px_rgba(217,119,6,0.16)] p-5 md:p-6 space-y-4">
           {activeTab === "penghasilan" && (
             <>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#065f46]">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#065f46]">
                   Hasil Zakat Penghasilan
                 </span>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow-2xs ${
                     hasilPenghasilan.wajibZakat
                       ? "bg-[#047857] text-white"
-                      : "bg-emerald-50 text-[#065f46] border border-emerald-200"
+                      : "bg-amber-50 text-amber-900 border border-amber-300/80"
                   }`}
                 >
                   {hasilPenghasilan.wajibZakat ? "Wajib Zakat" : "Belum Mencapai Nishab"}
                 </span>
               </div>
 
-              <div>
-                <span className="text-xs font-medium text-[#065f46]">
+              <div className="rounded-2xl bg-gradient-to-r from-emerald-50/90 to-amber-50/80 border border-emerald-200/80 p-3.5">
+                <span className="text-xs font-semibold text-[#065f46]">
                   Kewajiban Zakat (2,5%)
                 </span>
                 <div className="text-2xl md:text-3xl font-black text-[#022c22] tabular-nums mt-0.5">
@@ -450,7 +581,7 @@ export default function ZakatCalculatorSection() {
                 </div>
               </div>
 
-              <div className="space-y-1.5 pt-3 border-t border-emerald-200/80 text-xs">
+              <div className="space-y-1.5 pt-2 border-t border-emerald-200/80 text-xs">
                 <div className="flex justify-between text-slate-700">
                   <span>Penghasilan Terhitung:</span>
                   <strong className="tabular-nums">
@@ -472,22 +603,22 @@ export default function ZakatCalculatorSection() {
           {activeTab === "simpanan" && (
             <>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#065f46]">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#065f46]">
                   Hasil Zakat Tabungan / Emas
                 </span>
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow-2xs ${
                     hasilSimpanan.wajibZakat
                       ? "bg-[#047857] text-white"
-                      : "bg-emerald-50 text-[#065f46] border border-emerald-200"
+                      : "bg-amber-50 text-amber-900 border border-amber-300/80"
                   }`}
                 >
                   {hasilSimpanan.wajibZakat ? "Wajib Zakat" : "Belum Wajib Zakat"}
                 </span>
               </div>
 
-              <div>
-                <span className="text-xs font-medium text-[#065f46]">
+              <div className="rounded-2xl bg-gradient-to-r from-emerald-50/90 to-amber-50/80 border border-emerald-200/80 p-3.5">
+                <span className="text-xs font-semibold text-[#065f46]">
                   Kewajiban Zakat Maal (2,5%)
                 </span>
                 <div className="text-2xl md:text-3xl font-black text-[#022c22] tabular-nums mt-0.5">
@@ -495,7 +626,7 @@ export default function ZakatCalculatorSection() {
                 </div>
               </div>
 
-              <div className="space-y-1.5 pt-3 border-t border-emerald-200/80 text-xs">
+              <div className="space-y-1.5 pt-2 border-t border-emerald-200/80 text-xs">
                 <div className="flex justify-between text-slate-700">
                   <span>Harta Bersih Wajib Zakat:</span>
                   <strong className="tabular-nums">
@@ -509,7 +640,7 @@ export default function ZakatCalculatorSection() {
                   </strong>
                 </div>
                 {hasilSimpanan.alasanBelumWajib && (
-                  <p className="text-[11px] text-amber-900 bg-amber-50/95 border border-amber-200 rounded-xl p-2 mt-2 shadow-2xs">
+                  <p className="text-[11px] text-amber-950 bg-amber-100/80 border border-amber-300/80 rounded-xl p-2 mt-2">
                     {hasilSimpanan.alasanBelumWajib}
                   </p>
                 )}
@@ -520,7 +651,7 @@ export default function ZakatCalculatorSection() {
           {activeTab === "fitrah" && (
             <>
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#065f46]">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#065f46]">
                   Hasil Zakat Fitrah
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#047857] text-white shadow-2xs">
@@ -528,8 +659,8 @@ export default function ZakatCalculatorSection() {
                 </span>
               </div>
 
-              <div>
-                <span className="text-xs font-medium text-[#065f46]">
+              <div className="rounded-2xl bg-gradient-to-r from-emerald-50/90 to-amber-50/80 border border-emerald-200/80 p-3.5">
+                <span className="text-xs font-semibold text-[#065f46]">
                   Estimasi Nominal Uang
                 </span>
                 <div className="text-2xl md:text-3xl font-black text-[#022c22] tabular-nums mt-0.5">
@@ -537,9 +668,11 @@ export default function ZakatCalculatorSection() {
                 </div>
               </div>
 
-              <div className="space-y-1.5 pt-3 border-t border-emerald-200/80 text-xs">
+              <div className="space-y-1.5 pt-2 border-t border-emerald-200/80 text-xs">
                 <div className="flex justify-between text-slate-700">
-                  <span>Takaran Beras ({hasilFitrah.takaranPerJiwa} {hasilFitrah.satuan}/jiwa):</span>
+                  <span>
+                    Takaran Beras ({hasilFitrah.takaranPerJiwa} {hasilFitrah.satuan}/jiwa):
+                  </span>
                   <strong className="tabular-nums">
                     {hasilFitrah.totalBeras.toLocaleString("id-ID")} {hasilFitrah.satuan}
                   </strong>
@@ -562,14 +695,14 @@ export default function ZakatCalculatorSection() {
             <button
               type="button"
               onClick={handleSalinRingkasan}
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-emerald-50/90 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-bold transition shadow-[0_4px_10px_-2px_rgba(6,78,59,0.12)]"
+              className="flex-1 px-3.5 py-2.5 rounded-xl bg-white hover:bg-amber-50/70 text-[#047857] border border-emerald-200 text-xs font-bold transition shadow-[0_4px_10px_-2px_rgba(6,78,59,0.12)]"
             >
               {copied ? "✓ Hasil Tersalin" : "📋 Salin Rincian"}
             </button>
             <button
               type="button"
               onClick={scrollToQris}
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-[#047857] hover:bg-emerald-800 text-white text-xs font-bold transition shadow-[0_8px_18px_-4px_rgba(4,120,87,0.45)]"
+              className="flex-1 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#047857] to-[#065f46] hover:from-emerald-800 hover:to-[#064e3b] text-white text-xs font-bold transition shadow-[0_8px_18px_-4px_rgba(4,120,87,0.45)]"
             >
               💳 Tunaikan via QRIS
             </button>
