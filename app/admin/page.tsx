@@ -1041,19 +1041,49 @@ export default function AdminDashboard() {
         updatedBuktiUrl = String(uploadRes.bukti_url || "");
       }
 
-      await postKasAction({
-        action: "UPDATE_TRANSACTION",
-        id_transaksi: editingTx.id_transaksi,
-        tanggal: tanggalClean,
-        keterangan: editingTx.keterangan,
-        jenis: jenisNormalized,
-        kategori: kategoriNormalized,
-        akun: akunNormalized,
-        nominal: nominalNum,
-        pencatat: pencatatAktif,
-        bukti_url: updatedBuktiUrl,
-        hapus_bukti: editHapusBukti,
-      });
+      try {
+        await postKasAction({
+          action: "UPDATE_TRANSACTION",
+          id_transaksi: editingTx.id_transaksi,
+          tanggal: tanggalClean,
+          keterangan: editingTx.keterangan,
+          jenis: jenisNormalized,
+          kategori: kategoriNormalized,
+          akun: akunNormalized,
+          nominal: nominalNum,
+          pencatat: pencatatAktif,
+          bukti_url: updatedBuktiUrl,
+          hapus_bukti: editHapusBukti,
+          forceBalanceOverride: false,
+        });
+      } catch (err) {
+        const errWithCode = err as Error & { code?: string };
+        if (errWithCode?.code === "INSUFFICIENT_BALANCE") {
+          const proceed = confirm(
+            `${errWithCode.message}\n\nLanjutkan menyimpan perubahan transaksi ini?`
+          );
+          if (!proceed) {
+            setSavingEdit(false);
+            return;
+          }
+          await postKasAction({
+            action: "UPDATE_TRANSACTION",
+            id_transaksi: editingTx.id_transaksi,
+            tanggal: tanggalClean,
+            keterangan: editingTx.keterangan,
+            jenis: jenisNormalized,
+            kategori: kategoriNormalized,
+            akun: akunNormalized,
+            nominal: nominalNum,
+            pencatat: pencatatAktif,
+            bukti_url: updatedBuktiUrl,
+            hapus_bukti: editHapusBukti,
+            forceBalanceOverride: true,
+          });
+        } else {
+          throw err;
+        }
+      }
 
       alert("Transaksi kas berhasil diperbarui.");
       handleCloseEditModal();
