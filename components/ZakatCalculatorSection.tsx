@@ -347,17 +347,35 @@ export default function ZakatCalculatorSection() {
                 <label className="block text-xs font-bold text-[#064e3b]">
                   Jumlah Jiwa (Tanggungan)
                 </label>
-                <input
-                  type="number"
-                  min={1}
-                  step={1}
-                  inputMode="numeric"
-                  value={jumlahJiwa}
-                  onChange={(e) =>
-                    setJumlahJiwa(Math.max(1, Math.floor(Number(e.target.value) || 1)))
-                  }
-                  className={INPUT_CLASS}
-                />
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label="Kurangi jumlah jiwa"
+                    onClick={() => setJumlahJiwa((prev) => Math.max(1, prev - 1))}
+                    className="w-10 h-10 shrink-0 rounded-xl bg-white hover:bg-emerald-50 active:scale-95 text-[#047857] border border-emerald-200/90 font-black text-base flex items-center justify-center shadow-[0_2px_6px_-1px_rgba(6,78,59,0.08)] transition"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    inputMode="numeric"
+                    value={jumlahJiwa}
+                    onChange={(e) =>
+                      setJumlahJiwa(Math.max(1, Math.floor(Number(e.target.value) || 1)))
+                    }
+                    className={`${INPUT_CLASS} text-center px-2`}
+                  />
+                  <button
+                    type="button"
+                    aria-label="Tambah jumlah jiwa"
+                    onClick={() => setJumlahJiwa((prev) => prev + 1)}
+                    className="w-10 h-10 shrink-0 rounded-xl bg-[#047857] hover:bg-emerald-800 active:scale-95 text-white border border-emerald-700 font-black text-base flex items-center justify-center shadow-[0_4px_10px_-2px_rgba(4,120,87,0.35)] transition"
+                  >
+                    +
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-1">
