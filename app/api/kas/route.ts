@@ -106,23 +106,22 @@ function computeBalances(
   return { totalSaldo, saldoTunai, saldoBank, perPos };
 }
 
-function validateOutflowStrict(params: {
+function validateOutflowForCreate(params: {
   transactions: Array<Record<string, unknown>>;
   jenis: "Masuk" | "Keluar";
   nominal: number;
   kategori: string;
   akun: "Tunai / Brankas" | "Bank / QRIS";
-  excludeId?: string;
 }): string | null {
   if (params.jenis !== "Keluar") return null;
 
-  const balances = computeBalances(params.transactions, params.excludeId);
+  const balances = computeBalances(params.transactions);
   const posSaldo = balances.perPos[params.kategori] ?? 0;
   const akunSaldo =
     params.akun === "Bank / QRIS" ? balances.saldoBank : balances.saldoTunai;
 
   if (params.nominal > posSaldo) {
-    return `Ditolak (Kaidah ISAK 35): Saldo Pos "${params.kategori}" hanya Rp ${posSaldo.toLocaleString(
+    return `Ditolak (Kaidah ISAK 35): Saldo Pos "${params.kategori}" saat ini Rp ${posSaldo.toLocaleString(
       "id-ID"
     )}, tidak mencukupi untuk pengeluaran Rp ${params.nominal.toLocaleString(
       "id-ID"
@@ -130,9 +129,80 @@ function validateOutflowStrict(params: {
   }
 
   if (params.nominal > akunSaldo) {
-    return `Ditolak (Rekonsiliasi Akun): Saldo Akun "${params.akun}" hanya Rp ${akunSaldo.toLocaleString(
+    return `Ditolak (Rekonsiliasi Akun): Saldo Akun "${akunInputOrLabel(
+      params.akun
+    )}" saat ini Rp ${akunSaldo.toLocaleString(
       "id-ID"
     )}, tidak mencukupi untuk pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`;
+  }
+
+  return null;
+}
+
+function akunInputOrLabel(akun: "Tunai / Brankas" | "Bank / QRIS"): string {
+  return akun;
+}
+
+function validateOutflowForUpdate(params: {
+  transactions: Array<Record<string, unknown>>;
+  idTransaksi: string;
+  jenis: "Masuk" | "Keluar";
+  nominal: number;
+  kategori: string;
+  akun: "Tunai / Brankas" | "Bank / QRIS";
+}): string | null {
+  if (params.jenis !== "Keluar") return null;
+
+  const existingTx = params.transactions.find(
+    (tx) => String(tx.id_transaksi || tx.id || "").trim() === params.idTransaksi
+  );
+
+  const oldNominal = Number(existingTx?.nominal || 0);
+  const oldJenisKeluar = String(existingTx?.jenis || "")
+    .trim()
+    .toLowerCase()
+    .includes("keluar");
+  const oldKategori = existingTx
+    ? normalizePosDana(existingTx.kategori, String(existingTx.keterangan || ""))
+    : "";
+  const oldAkun = existingTx ? normalizeAkunKas(existingTx.akun) : "";
+
+  const isSameOutflowBucket =
+    Boolean(existingTx) &&
+    oldJenisKeluar &&
+    oldKategori === params.kategori &&
+    oldAkun === params.akun;
+
+  // Jika mengedit transaksi keluar pada pos & akun yang sama dan nominal tidak bertambah, izinkan
+  if (isSameOutflowBucket && params.nominal <= oldNominal) {
+    return null;
+  }
+
+  const incrementalOutflow = isSameOutflowBucket
+    ? Math.max(0, params.nominal - oldNominal)
+    : params.nominal;
+
+  if (incrementalOutflow <= 0) return null;
+
+  const balances = computeBalances(params.transactions);
+  const posSaldo = balances.perPos[params.kategori] ?? 0;
+  const akunSaldo =
+    params.akun === "Bank / QRIS" ? balances.saldoBank : balances.saldoTunai;
+
+  if (incrementalOutflow > posSaldo) {
+    return `Ditolak (Kaidah ISAK 35): Tambahan pengeluaran Rp ${incrementalOutflow.toLocaleString(
+      "id-ID"
+    )} melebihi sisa saldo Pos "${params.kategori}" saat ini (Rp ${posSaldo.toLocaleString(
+      "id-ID"
+    )}).`;
+  }
+
+  if (incrementalOutflow > akunSaldo) {
+    return `Ditolak (Rekonsiliasi Akun): Tambahan pengeluaran Rp ${incrementalOutflow.toLocaleString(
+      "id-ID"
+    )} melebihi sisa saldo Akun "${params.akun}" saat ini (Rp ${akunSaldo.toLocaleString(
+      "id-ID"
+    )}).`;
   }
 
   return null;
@@ -381,13 +451,13 @@ export async function POST(request: Request) {
       }
 
       const existingTransactions = await getKasTransactions();
-      const balanceError = validateOutflowStrict({
+      const balanceError = validateOutflowForUpdate({
         transactions: existingTransactions as unknown as Array<Record<string, unknown>>,
+        idTransaksi,
         jenis: jenisNormalized,
         nominal: nominalNum,
         kategori: kategoriNormalized,
         akun: akunNormalized,
-        excludeId: idTransaksi,
       });
 
       if (balanceError) {
@@ -450,7 +520,7 @@ export async function POST(request: Request) {
     }
 
     const existingTransactions = await getKasTransactions();
-    const balanceError = validateOutflowStrict({
+    const balanceError = validateOutflowForCreate({
       transactions: existingTransactions as unknown as Array<Record<string, unknown>>,
       jenis: jenisNormalized,
       nominal: nominalNum,
