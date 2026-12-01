@@ -20,12 +20,12 @@ const VALID_POS_DANA = new Set<string>(POS_DANA_LIST);
 const VALID_AKUN_KAS = new Set(["Tunai / Brankas", "Bank / QRIS"]);
 
 function parseNominalNumber(raw: unknown): number {
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
+  if (typeof raw === "number") return Number.isFinite(raw) ? Math.round(raw) : 0;
   const cleaned = String(raw ?? "")
     .replace(/[^0-9.-]/g, "")
     .trim();
   const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? parsed : 0;
+  return Number.isFinite(parsed) ? Math.round(parsed) : 0;
 }
 
 function normalizePosDana(raw: unknown, keteranganHint = ""): string {
@@ -125,13 +125,7 @@ function resolveTransactionsForBalance(
       >)
     : [];
 
-  if (snapshot.length === 0) return sheetTransactions;
-  if (sheetTransactions.length === 0) return snapshot;
-
-  const sheetBal = computeBalances(sheetTransactions);
-  const snapBal = computeBalances(snapshot);
-
-  if (snapBal.totalSaldo > sheetBal.totalSaldo || snapshot.length > sheetTransactions.length) {
+  if (snapshot.length > 0) {
     return snapshot;
   }
 
