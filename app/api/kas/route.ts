@@ -19,6 +19,15 @@ export const POS_DANA_LIST = [
 const VALID_POS_DANA = new Set<string>(POS_DANA_LIST);
 const VALID_AKUN_KAS = new Set(["Tunai / Brankas", "Bank / QRIS"]);
 
+function parseNominalNumber(raw: unknown): number {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
+  const cleaned = String(raw ?? "")
+    .replace(/[^0-9.-]/g, "")
+    .trim();
+  const parsed = Number(cleaned);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
 function normalizePosDana(raw: unknown, keteranganHint = ""): string {
   const clean = String(raw || "").trim();
   if (VALID_POS_DANA.has(clean)) return clean;
@@ -82,8 +91,8 @@ function computeBalances(
     const txId = String(tx.id_transaksi || tx.id || "").trim();
     if (excludeId && txId === excludeId) continue;
 
-    const nom = Number(tx.nominal || 0);
-    if (!Number.isFinite(nom) || nom <= 0) continue;
+    const nom = parseNominalNumber(tx.nominal);
+    if (nom <= 0) continue;
 
     const jenisLower = String(tx.jenis || "").trim().toLowerCase();
     const isKeluar = jenisLower.includes("keluar");
@@ -129,18 +138,12 @@ function validateOutflowForCreate(params: {
   }
 
   if (params.nominal > akunSaldo) {
-    return `Ditolak (Rekonsiliasi Akun): Saldo Akun "${akunInputOrLabel(
-      params.akun
-    )}" saat ini Rp ${akunSaldo.toLocaleString(
+    return `Ditolak (Rekonsiliasi Akun): Saldo Akun "${params.akun}" saat ini Rp ${akunSaldo.toLocaleString(
       "id-ID"
     )}, tidak mencukupi untuk pengeluaran Rp ${params.nominal.toLocaleString("id-ID")}.`;
   }
 
   return null;
-}
-
-function akunInputOrLabel(akun: "Tunai / Brankas" | "Bank / QRIS"): string {
-  return akun;
 }
 
 function validateOutflowForUpdate(params: {
@@ -157,50 +160,57 @@ function validateOutflowForUpdate(params: {
     (tx) => String(tx.id_transaksi || tx.id || "").trim() === params.idTransaksi
   );
 
-  const oldNominal = Number(existingTx?.nominal || 0);
-  const oldJenisKeluar = String(existingTx?.jenis || "")
+  if (!existingTx) {
+    return validateOutflowForCreate({
+      transactions: params.transactions,
+      jenis: params.jenis,
+      nominal: params.nominal,
+      kategori: params.kategori,
+      akun: params.akun,
+    });
+  }
+
+  const oldNominal = parseNominalNumber(existingTx.nominal);
+  const oldJenisKeluar = String(existingTx.jenis || "")
     .trim()
     .toLowerCase()
     .includes("keluar");
-  const oldKategori = existingTx
-    ? normalizePosDana(existingTx.kategori, String(existingTx.keterangan || ""))
-    : "";
-  const oldAkun = existingTx ? normalizeAkunKas(existingTx.akun) : "";
+  const oldKategori = normalizePosDana(
+    existingTx.kategori,
+    String(existingTx.keterangan || "")
+  );
+  const oldAkun = normalizeAkunKas(existingTx.akun);
 
-  const isSameOutflowBucket =
-    Boolean(existingTx) &&
-    oldJenisKeluar &&
-    oldKategori === params.kategori &&
-    oldAkun === params.akun;
-
-  // Jika mengedit transaksi keluar pada pos & akun yang sama dan nominal tidak bertambah, izinkan
-  if (isSameOutflowBucket && params.nominal <= oldNominal) {
+  // Jika transaksi lama sudah Keluar dan nominal tidak dinaikkan, selalu izinkan saat edit
+  if (oldJenisKeluar && params.nominal <= oldNominal) {
     return null;
   }
 
-  const incrementalOutflow = isSameOutflowBucket
-    ? Math.max(0, params.nominal - oldNominal)
-    : params.nominal;
+  // Hitung saldo tersedia setelah mengembalikan dampak transaksi lama (karena akan digantikan)
+  const balancesWithoutOld = computeBalances(params.transactions, params.idTransaksi);
+  const refundedPos =
+    oldJenisKeluar && oldKategori === params.kategori ? oldNominal : 0;
+  const refundedAkun =
+    oldJenisKeluar && oldAkun === params.akun ? oldNominal : 0;
 
-  if (incrementalOutflow <= 0) return null;
+  const availablePos = (balancesWithoutOld.perPos[params.kategori] ?? 0) + refundedPos;
+  const availableAkun =
+    (params.akun === "Bank / QRIS"
+      ? balancesWithoutOld.saldoBank
+      : balancesWithoutOld.saldoTunai) + refundedAkun;
 
-  const balances = computeBalances(params.transactions);
-  const posSaldo = balances.perPos[params.kategori] ?? 0;
-  const akunSaldo =
-    params.akun === "Bank / QRIS" ? balances.saldoBank : balances.saldoTunai;
-
-  if (incrementalOutflow > posSaldo) {
-    return `Ditolak (Kaidah ISAK 35): Tambahan pengeluaran Rp ${incrementalOutflow.toLocaleString(
+  if (params.nominal > availablePos) {
+    return `Ditolak (Kaidah ISAK 35): Pengeluaran Rp ${params.nominal.toLocaleString(
       "id-ID"
-    )} melebihi sisa saldo Pos "${params.kategori}" saat ini (Rp ${posSaldo.toLocaleString(
+    )} melebihi sisa saldo Pos "${params.kategori}" saat ini (Rp ${availablePos.toLocaleString(
       "id-ID"
     )}).`;
   }
 
-  if (incrementalOutflow > akunSaldo) {
-    return `Ditolak (Rekonsiliasi Akun): Tambahan pengeluaran Rp ${incrementalOutflow.toLocaleString(
+  if (params.nominal > availableAkun) {
+    return `Ditolak (Rekonsiliasi Akun): Pengeluaran Rp ${params.nominal.toLocaleString(
       "id-ID"
-    )} melebihi sisa saldo Akun "${params.akun}" saat ini (Rp ${akunSaldo.toLocaleString(
+    )} melebihi sisa saldo Akun "${params.akun}" saat ini (Rp ${availableAkun.toLocaleString(
       "id-ID"
     )}).`;
   }
@@ -267,7 +277,7 @@ export async function POST(request: Request) {
       const akun = VALID_AKUN_KAS.has(String(body.akun || "").trim())
         ? (String(body.akun).trim() as "Tunai / Brankas" | "Bank / QRIS")
         : normalizeAkunKas(body.akun);
-      const nominalNum = Number(body.nominal ?? 0);
+      const nominalNum = parseNominalNumber(body.nominal);
       const alasan = String(body.alasan || "").trim();
       const pencatat = String(body.pencatat || "Admin DKM").trim();
 
@@ -283,7 +293,7 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      if (!Number.isFinite(nominalNum) || nominalNum <= 0) {
+      if (nominalNum <= 0) {
         return NextResponse.json(
           { ok: false, error: "Nominal reklasifikasi harus lebih besar dari 0." },
           { status: 400 }
@@ -434,7 +444,7 @@ export async function POST(request: Request) {
       )
         ? (String(body.akun).trim() as "Tunai / Brankas" | "Bank / QRIS")
         : normalizeAkunKas(body.akun);
-      const nominalNum = Number(body.nominal ?? 0);
+      const nominalNum = parseNominalNumber(body.nominal);
 
       if (!keteranganClean) {
         return NextResponse.json(
@@ -443,7 +453,7 @@ export async function POST(request: Request) {
         );
       }
 
-      if (!Number.isFinite(nominalNum) || nominalNum <= 0) {
+      if (nominalNum <= 0) {
         return NextResponse.json(
           { ok: false, error: "Nominal transaksi harus lebih besar dari 0." },
           { status: 400 }
@@ -503,7 +513,7 @@ export async function POST(request: Request) {
     )
       ? (String(body.akun).trim() as "Tunai / Brankas" | "Bank / QRIS")
       : normalizeAkunKas(body.akun);
-    const nominalNum = Number(body.nominal ?? 0);
+    const nominalNum = parseNominalNumber(body.nominal);
 
     if (!keteranganClean) {
       return NextResponse.json(
@@ -512,7 +522,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!Number.isFinite(nominalNum) || nominalNum <= 0) {
+    if (nominalNum <= 0) {
       return NextResponse.json(
         { ok: false, error: "Nominal transaksi harus lebih besar dari 0." },
         { status: 400 }
