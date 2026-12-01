@@ -714,31 +714,34 @@ export default function PublicPortal() {
           <div className="space-y-6">
             <div
               id="qris"
-              className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3.5"
+              className="bg-white p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3.5"
             >
               <h3 className="font-extrabold text-sm text-[#0b1c30]">💳 Transfer Bank &amp; QRIS</h3>
 
-              <div className="rounded-2xl bg-gradient-to-br from-[#059669] via-[#047857] to-[#065f46] border border-emerald-700/80 px-4 py-4 text-white space-y-2 shadow-[0_10px_24px_-6px_rgba(6,78,59,0.32)]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-50 bg-white/15 px-2.5 py-0.5 rounded-full border border-white/25 whitespace-nowrap">
+              <div className="rounded-2xl bg-gradient-to-br from-[#059669] via-[#047857] to-[#065f46] border border-emerald-700/80 px-3.5 sm:px-4 py-4 text-white space-y-2.5 shadow-[0_10px_24px_-6px_rgba(6,78,59,0.32)]">
+                <div className="flex justify-center">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-emerald-50 bg-white/15 px-2.5 py-0.5 rounded-full border border-white/25">
                     BSI (BANK SYARIAH INDONESIA)
                   </span>
-                  <button
-                    type="button"
-                    onClick={handleSalinRekening}
-                    className="text-[10px] font-bold text-[#064e3b] hover:text-[#022c22] bg-emerald-50 hover:bg-white px-2.5 py-1 rounded-lg border border-white/80 transition whitespace-nowrap shrink-0"
-                  >
-                    {copiedRek ? "✓ Tersalin" : "📋 Salin No. Rek"}
-                  </button>
                 </div>
 
-                <div className="pt-1 text-center space-y-1">
+                <div className="text-center space-y-1">
                   <div className="font-mono text-xl sm:text-2xl font-black tracking-widest text-white tabular-nums drop-shadow-2xs">
                     7309779368
                   </div>
                   <p className="text-[11px] font-bold tracking-wide text-emerald-100 uppercase">
                     A.N. MASJID BAITUL MUMININ
                   </p>
+                </div>
+
+                <div className="flex justify-center pt-0.5">
+                  <button
+                    type="button"
+                    onClick={handleSalinRekening}
+                    className="text-[11px] font-bold text-[#064e3b] hover:text-[#022c22] bg-emerald-50 hover:bg-white px-3.5 py-1 rounded-lg border border-white/80 transition shadow-2xs"
+                  >
+                    {copiedRek ? "✓ Tersalin" : "📋 Salin No. Rek"}
+                  </button>
                 </div>
               </div>
 
