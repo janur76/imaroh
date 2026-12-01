@@ -56,6 +56,7 @@ const POS_DANA_OPTIONS = [
 ] as const;
 
 type PosDanaName = (typeof POS_DANA_OPTIONS)[number];
+type TagChip = { label: string; tag: string };
 
 const POS_DANA_META: Record<
   PosDanaName,
@@ -63,23 +64,32 @@ const POS_DANA_META: Record<
     sifat: "Tanpa Pembatasan" | "Dana Terikat";
     placeholderMasuk: string;
     placeholderKeluar: string;
-    chips: Array<{ label: string; tag: string }>;
+    chipsMasuk: TagChip[];
+    chipsKeluar: TagChip[];
   }
 > = {
   "Operasional & Infak Umum": {
     sifat: "Tanpa Pembatasan",
     placeholderMasuk: "Contoh: Infak Kotak Jumat / Infak Hamba Allah",
     placeholderKeluar: "Contoh: Pembayaran Listrik PLN / Air PDAM / Kebersihan",
-    chips: [
+    chipsMasuk: [
       { label: "+ Infak Jumat", tag: "Infak Kotak Jumat" },
-      { label: "+ Utilitas", tag: "Listrik & Air Masjid" },
+      { label: "+ Infak Harian", tag: "Infak Hamba Allah" },
+    ],
+    chipsKeluar: [
+      { label: "+ Listrik & Air", tag: "Pembayaran Listrik & Air Masjid" },
+      { label: "+ Kebersihan", tag: "Perlengkapan & Kebersihan Masjid" },
     ],
   },
   "Pembangunan & Renovasi": {
     sifat: "Dana Terikat",
     placeholderMasuk: "Contoh: Donasi Paving Halaman / Wakaf Material",
     placeholderKeluar: "Contoh: Belanja Semen & Pasir / Upah Tukang Kanopi",
-    chips: [
+    chipsMasuk: [
+      { label: "+ Donasi Fisik", tag: "Donasi Pembangunan Masjid" },
+      { label: "+ Wakaf Bahan", tag: "Wakaf Material Bangunan" },
+    ],
+    chipsKeluar: [
       { label: "+ Material", tag: "Belanja Material Bangunan" },
       { label: "+ Upah Tukang", tag: "Upah Tukang Renovasi" },
     ],
@@ -88,36 +98,52 @@ const POS_DANA_META: Record<
     sifat: "Dana Terikat",
     placeholderMasuk: "Contoh: Donasi Santunan Yatim / Infak Peduli Dhuafa",
     placeholderKeluar: "Contoh: Santunan Anak Yatim / Paket Sembako Dhuafa",
-    chips: [
-      { label: "+ [Yatim]", tag: "[Yatim]" },
-      { label: "+ [Dhuafa]", tag: "[Dhuafa]" },
+    chipsMasuk: [
+      { label: "+ Donasi Yatim", tag: "Donasi Santunan Anak Yatim" },
+      { label: "+ Donasi Dhuafa", tag: "Infak Peduli Dhuafa" },
+    ],
+    chipsKeluar: [
+      { label: "+ [Yatim]", tag: "[Yatim] Santunan Anak Yatim" },
+      { label: "+ [Dhuafa]", tag: "[Dhuafa] Paket Sembako Dhuafa" },
     ],
   },
   "Program Khusus — Qurban": {
     sifat: "Dana Terikat",
     placeholderMasuk: "Contoh: Iuran Patungan Sapi Qurban / Infak Operasional Qurban",
     placeholderKeluar: "Contoh: Pelunasan Hewan Qurban / Kemasan & Peralatan Sembelih",
-    chips: [
-      { label: "+ [Qurban]", tag: "[Qurban]" },
-      { label: "+ Patungan", tag: "[Qurban] Patungan Hewan" },
+    chipsMasuk: [
+      { label: "+ [Qurban]", tag: "[Qurban] Tabungan / Iuran Qurban" },
+      { label: "+ Ops Qurban", tag: "[Qurban] Infak Operasional Qurban" },
+    ],
+    chipsKeluar: [
+      { label: "+ [Qurban]", tag: "[Qurban] Hewan & Operasional Qurban" },
+      { label: "+ Distribusi", tag: "[Qurban] Pengemasan & Penyaluran" },
     ],
   },
   "Program Khusus — PHBI": {
     sifat: "Dana Terikat",
     placeholderMasuk: "Contoh: Donasi Peringatan Isra Mi'raj / Ramadhan",
     placeholderKeluar: "Contoh: Konsumsi Jamaah PHBI / Perlengkapan & Dekorasi",
-    chips: [
-      { label: "+ [PHBI]", tag: "[PHBI]" },
-      { label: "+ Ramadhan", tag: "[PHBI] Ramadhan" },
+    chipsMasuk: [
+      { label: "+ [PHBI]", tag: "[PHBI] Donasi Kegiatan PHBI" },
+      { label: "+ Ramadhan", tag: "[PHBI] Syiar & Buka Puasa Ramadhan" },
+    ],
+    chipsKeluar: [
+      { label: "+ [PHBI]", tag: "[PHBI] Konsumsi & Perlengkapan Acara" },
+      { label: "+ Penceramah", tag: "[PHBI] Bisyarah & Undangan" },
     ],
   },
   "Program Khusus — Kajian & Syiar": {
     sifat: "Dana Terikat",
     placeholderMasuk: "Contoh: Infak Kajian Akbar / Donasi Syiar Masjid",
     placeholderKeluar: "Contoh: Bisyarah Ustadz / Konsumsi Kajian Rutin",
-    chips: [
-      { label: "+ [Kajian]", tag: "[Kajian]" },
-      { label: "+ [Syiar]", tag: "[Syiar]" },
+    chipsMasuk: [
+      { label: "+ [Kajian]", tag: "[Kajian] Infak Majelis Ilmu" },
+      { label: "+ [Syiar]", tag: "[Syiar] Dukungan Program Syiar" },
+    ],
+    chipsKeluar: [
+      { label: "+ [Kajian]", tag: "[Kajian] Konsumsi & Perlengkapan" },
+      { label: "+ Bisyarah", tag: "[Kajian] Bisyarah Pemateri" },
     ],
   },
 };
@@ -417,6 +443,16 @@ export default function AdminDashboard() {
 
     const matchedPeriode = periodes.find((p) => p.periode === txPeriode);
     return String(matchedPeriode?.status || "").toUpperCase() === "CLOSED";
+  };
+
+  const handleJenisChange = (nextJenis: string) => {
+    setJenis(nextJenis);
+    const trimmedKet = keterangan.trim();
+    if (nextJenis === "keluar" && /^infak\b/i.test(trimmedKet)) {
+      setKeterangan("");
+    } else if (nextJenis === "masuk" && /^pembayaran\b/i.test(trimmedKet)) {
+      setKeterangan("");
+    }
   };
 
   const handleInsertQuickTag = (tag: string) => {
@@ -831,7 +867,13 @@ export default function AdminDashboard() {
 
     const jenisNormalized = jenis === "keluar" ? "Keluar" : "Masuk";
 
-    // Guardrail ISAK 35 di sisi klien sebelum upload nota
+    if (jenisNormalized === "Keluar" && /^infak\b/i.test(ket)) {
+      const okKet = confirm(
+        `Uraian diawali kata "${ket.split(" ")[0]}" pada transaksi Kas Keluar. Yakin uraian pengeluaran ini sudah benar?`
+      );
+      if (!okKet) return;
+    }
+
     if (jenisNormalized === "Keluar") {
       const saldoPos = kpi.posSaldo[kategoriInput] ?? 0;
       const saldoAkun = akunInput === "Bank / QRIS" ? kpi.saldoBank : kpi.saldoTunai;
@@ -1036,7 +1078,8 @@ export default function AdminDashboard() {
 
     const id_transaksi = item.id_transaksi || "";
     const detailRingkas = `${item.keterangan || "-"} (${normalizePosDanaLabel(
-      item.kategori
+      item.kategori,
+      String(item.keterangan || "")
     )} • Rp ${Number(item.nominal || 0).toLocaleString("id-ID")})`;
 
     const alasan = prompt(
@@ -1151,6 +1194,7 @@ export default function AdminDashboard() {
   const activePosMeta = POS_DANA_META[kategoriInput] || POS_DANA_META["Operasional & Infak Umum"];
   const activePlaceholder =
     jenis === "keluar" ? activePosMeta.placeholderKeluar : activePosMeta.placeholderMasuk;
+  const activeChips = jenis === "keluar" ? activePosMeta.chipsKeluar : activePosMeta.chipsMasuk;
 
   return (
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8 print:bg-white print:p-0 print:text-slate-900">
@@ -1476,7 +1520,7 @@ export default function AdminDashboard() {
                   </label>
                   <select
                     value={jenis}
-                    onChange={(e) => setJenis(e.target.value)}
+                    onChange={(e) => handleJenisChange(e.target.value)}
                     className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm"
                   >
                     <option value="masuk">Kas Masuk (Infak / Donasi)</option>
@@ -1546,9 +1590,9 @@ export default function AdminDashboard() {
                     Keterangan / Uraian
                   </label>
                   <div className="flex flex-wrap items-center gap-1">
-                    {activePosMeta.chips.map((chip) => (
+                    {activeChips.map((chip) => (
                       <button
-                        key={chip.tag}
+                        key={chip.label}
                         type="button"
                         onClick={() => handleInsertQuickTag(chip.tag)}
                         className="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[10px] font-semibold transition"
