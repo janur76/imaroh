@@ -30,6 +30,12 @@ export const metadata: Metadata = {
       "Portal transparansi kas masjid, jadwal kajian, kabar kegiatan, dan informasi resmi Masjid Baitul Mu'minin.",
     images: [
       {
+        url: "/poster-zakat.jpg",
+        width: 1200,
+        height: 1200,
+        alt: "Poster Saatnya Berzakat — Masjid Baitul Mu'minin",
+      },
+      {
         url: "/mbm_news.jpg",
         width: 1080,
         height: 1350,
@@ -42,7 +48,7 @@ export const metadata: Metadata = {
     title: "Imaroh — Portal Resmi Masjid Baitul Mu'minin",
     description:
       "Portal transparansi kas masjid, jadwal kajian, kabar kegiatan, dan informasi resmi Masjid Baitul Mu'minin.",
-    images: ["/mbm_news.jpg"],
+    images: ["/poster-zakat.jpg", "/mbm_news.jpg"],
   },
 };
 
