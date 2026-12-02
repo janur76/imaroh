@@ -3,7 +3,6 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { fetchImarohData, ImarohApiResponse } from "@/lib/api";
-import { parseNominal } from "@/lib/sheets";
 import ZakatCalculatorSection from "@/components/ZakatCalculatorSection";
 import SyiarMasjidSection, { SyiarItem } from "@/components/SyiarMasjidSection";
 import PhbiSection from "@/components/home/PhbiSection";
@@ -32,6 +31,45 @@ const POS_DANA_LIST = [
   "Program Khusus — PHBI",
   "Program Khusus — Kajian & Syiar",
 ] as const;
+
+function parseNominalClient(value: unknown): number {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? Math.round(value) : 0;
+  }
+  const str = String(value ?? "").trim();
+  if (!str) return 0;
+
+  const withoutCurrency = str.replace(/rp\.?/gi, "").trim();
+  const isNegative =
+    withoutCurrency.startsWith("-") ||
+    (withoutCurrency.startsWith("(") && withoutCurrency.endsWith(")"));
+
+  const cleaned = withoutCurrency.replace(/[^0-9,.-]/g, "");
+  if (!cleaned) return 0;
+
+  let normalized = cleaned;
+  if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    normalized = cleaned.replace(/\./g, "");
+  } else if (cleaned.includes(",") && cleaned.includes(".")) {
+    normalized = cleaned.replace(/\./g, "").replace(",", ".");
+  } else if (cleaned.includes(",")) {
+    if (/^-?\d{1,3}(,\d{3})+$/.test(cleaned)) {
+      normalized = cleaned.replace(/,/g, "");
+    } else {
+      normalized = cleaned.replace(",", ".");
+    }
+  }
+
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed)) return 0;
+  const rounded = Math.round(Math.abs(parsed));
+  return isNegative ? -rounded : rounded;
+}
+
+function getItemNominal(item: any): number {
+  const raw = item?.nominal ?? item?.jumlah ?? item?.amount ?? 0;
+  return Math.abs(parseNominalClient(raw));
+}
 
 function isVoidedKas(item: any): boolean {
   const status = String(item?.status_buku || "").trim().toUpperCase();
@@ -300,7 +338,7 @@ export default function PublicPortal() {
       };
 
       activeKasList.forEach((item) => {
-        const nom = Math.abs(parseNominal(item.nominal));
+        const nom = getItemNominal(item);
         const jns = String(item.jenis || "").toLowerCase();
         const isMasuk = jns.includes("masuk") || jns === "in";
         const isKeluar = jns.includes("keluar") || jns === "out";
@@ -701,7 +739,7 @@ export default function PublicPortal() {
                           </span>
                         </td>
                         <td className="p-3 text-right font-bold text-slate-900 whitespace-nowrap">
-                          Rp {Math.abs(parseNominal(item.nominal)).toLocaleString("id-ID")}
+                          Rp {getItemNominal(item).toLocaleString("id-ID")}
                         </td>
                       </tr>
                     ))
