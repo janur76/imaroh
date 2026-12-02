@@ -473,20 +473,22 @@ export default function PublicPortal() {
 
   return (
     <main className="min-h-screen bg-gradient-to-b from-[#f0fdf4] via-[#f8f9ff] to-[#f0fdf4] text-[#0b1c30]">
-      {/* Top Navbar Publik — Desain Lebih Berwibawa & Berkarakter */}
-      <header className="sticky top-0 z-50 bg-gradient-to-r from-[#f7fef9]/95 via-white/95 to-[#ecfdf5]/95 backdrop-blur-md border-b border-emerald-200/80 shadow-[0_6px_24px_-8px_rgba(6,78,59,0.16)]">
-        <div className="h-1 w-full bg-gradient-to-r from-[#064e3b] via-[#059669] to-amber-400/80" />
+      {/* Top Navbar Publik — Dark Emerald & Gold Accent untuk Logo Putih */}
+      <header className="sticky top-0 z-50 bg-gradient-to-r from-[#022c22]/95 via-[#064e3b]/95 to-[#047857]/95 backdrop-blur-md border-b border-emerald-700/60 shadow-[0_10px_28px_-10px_rgba(2,44,34,0.55)]">
+        <div className="h-1 w-full bg-gradient-to-r from-amber-400/90 via-emerald-400 to-amber-300/90" />
         <div className="max-w-7xl mx-auto px-4 md:px-8 py-3 md:py-3.5 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 sm:gap-4 min-w-0">
             <div className="relative shrink-0">
               {profil.logo_url ? (
-                <img
-                  src={profil.logo_url}
-                  alt="Logo Masjid"
-                  className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-white p-1.5 object-contain border border-emerald-200 shadow-[0_6px_16px_-6px_rgba(6,78,59,0.28)]"
-                />
+                <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-white/10 border border-white/20 p-1.5 flex items-center justify-center shadow-[0_6px_16px_-6px_rgba(0,0,0,0.4)]">
+                  <img
+                    src={profil.logo_url}
+                    alt="Logo Masjid"
+                    className="w-full h-full object-contain"
+                  />
+                </div>
               ) : (
-                <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-gradient-to-br from-[#064e3b] to-[#047857] text-white flex items-center justify-center text-2xl shadow-md">
+                <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-white/10 border border-white/20 text-white flex items-center justify-center text-2xl shadow-md">
                   🕌
                 </div>
               )}
@@ -494,16 +496,16 @@ export default function PublicPortal() {
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-extrabold tracking-wider text-emerald-900 uppercase bg-emerald-100/90 px-2.5 py-0.5 rounded-full border border-emerald-300/70 truncate max-w-full">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block" />
+                <span className="inline-flex items-center gap-1.5 text-[9px] sm:text-[10px] font-extrabold tracking-wider text-amber-200 uppercase bg-amber-400/15 px-2.5 py-0.5 rounded-full border border-amber-300/30 truncate max-w-full">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-300 inline-block" />
                   Portal Resmi Masjid Digital
                 </span>
               </div>
-              <h1 className="text-base sm:text-xl md:text-2xl font-black tracking-tight text-[#064e3b] mt-0.5 leading-tight truncate">
+              <h1 className="text-base sm:text-xl md:text-2xl font-black tracking-tight text-white mt-0.5 leading-tight truncate">
                 {namaMasjidHeader}
               </h1>
               {lokasiMasjidHeader && (
-                <p className="text-[11px] sm:text-xs font-semibold text-slate-600 leading-tight mt-0.5 truncate">
+                <p className="text-[11px] sm:text-xs font-medium text-emerald-200/90 leading-tight mt-0.5 truncate">
                   {lokasiMasjidHeader}
                 </p>
               )}
@@ -522,7 +524,7 @@ export default function PublicPortal() {
 
       {/* Running Text Berjalan Rapat & Mulus */}
       {profil.running_text && (
-        <div className="bg-[#064e3b] text-emerald-50 text-xs py-2.5 px-4 overflow-hidden relative shadow-inner">
+        <div className="bg-[#011f18] text-emerald-100 text-xs py-2 px-4 overflow-hidden relative border-b border-emerald-900/80 shadow-inner">
           <style jsx>{`
             @keyframes ticker {
               0% {
@@ -545,19 +547,19 @@ export default function PublicPortal() {
           <div className="ticker-wrap font-medium">
             <div className="flex items-center shrink-0">
               <span>📢 {profil.running_text}</span>
-              <span className="mx-8">&bull;</span>
+              <span className="mx-8 text-amber-400">&bull;</span>
               <span>📍 {alamatMasjidLengkap}</span>
-              <span className="mx-8">&bull;</span>
+              <span className="mx-8 text-amber-400">&bull;</span>
               <span>🕌 Selamat Datang di Portal Resmi Masjid Digital Baitul Mu&apos;minin</span>
-              <span className="mx-8">&bull;</span>
+              <span className="mx-8 text-amber-400">&bull;</span>
             </div>
             <div className="flex items-center shrink-0" aria-hidden="true">
               <span>📢 {profil.running_text}</span>
-              <span className="mx-8">&bull;</span>
+              <span className="mx-8 text-amber-400">&bull;</span>
               <span>📍 {alamatMasjidLengkap}</span>
-              <span className="mx-8">&bull;</span>
+              <span className="mx-8 text-amber-400">&bull;</span>
               <span>🕌 Selamat Datang di Portal Resmi Masjid Digital Baitul Mu&apos;minin</span>
-              <span className="mx-8">&bull;</span>
+              <span className="mx-8 text-amber-400">&bull;</span>
             </div>
           </div>
         </div>
@@ -1118,4 +1120,3 @@ export default function PublicPortal() {
     </main>
   );
 }
-
