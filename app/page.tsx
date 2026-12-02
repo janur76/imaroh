@@ -7,6 +7,7 @@ import ZakatCalculatorSection from "@/components/ZakatCalculatorSection";
 import SyiarMasjidSection, { SyiarItem } from "@/components/SyiarMasjidSection";
 import PhbiSection from "@/components/home/PhbiSection";
 import BaitulMumininNewsSection from "@/components/BaitulMumininNewsSection";
+import ImarohMobileNav from "@/components/home/ImarohMobileNav";
 import { DEFAULT_SYIAR_PROGRAMS, SyiarProgramRecord } from "@/lib/syiar";
 
 type FilterMutasi = "semua" | "masuk" | "keluar" | "qris" | "phbi";
@@ -502,15 +503,23 @@ export default function PublicPortal() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => router.push("/admin/login")}
-            className="px-3 py-2 sm:px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[11px] sm:text-xs font-bold transition duration-200 shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"
-          >
-            <span>🔐</span>
-            <span className="sm:hidden">Login Admin</span>
-            <span className="hidden sm:inline">Login Takmir / Admin</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => router.push("/admin/login")}
+              className="px-3 py-2 sm:px-4 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[11px] sm:text-xs font-bold transition duration-200 shadow-sm flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <span>🔐</span>
+              <span className="sm:hidden">Login Admin</span>
+              <span className="hidden sm:inline">Login Takmir / Admin</span>
+            </button>
+
+            <ImarohMobileNav
+              namaMasjid={namaMasjidHeader}
+              lokasiSingkat={lokasiMasjidHeader}
+              logoUrl={profil.logo_url}
+            />
+          </div>
         </div>
       </header>
 
@@ -558,7 +567,7 @@ export default function PublicPortal() {
       )}
 
       {/* Hero Section & Ringkasan Saldo */}
-      <div className="max-w-7xl mx-auto px-4 md:px-8 py-8 space-y-6">
+      <div id="ringkasan-kas" className="scroll-mt-24 max-w-7xl mx-auto px-4 md:px-8 py-8 space-y-6">
         <div className="bg-gradient-to-br from-[#064e3b] via-[#047857] to-[#022c22] text-white p-8 md:p-10 rounded-3xl shadow-xl relative overflow-hidden">
           <div className="absolute right-0 top-0 translate-x-8 -translate-y-8 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
@@ -602,7 +611,10 @@ export default function PublicPortal() {
         </div>
 
         {/* Transparansi Saldo per Pos Dana (ISAK 35) */}
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#a7f3d0] via-[#d1fae5] to-[#6ee7b7]/75 p-5 md:p-7 rounded-3xl shadow-[0_12px_30px_-8px_rgba(6,78,59,0.16)] border border-emerald-300/80 space-y-4">
+        <div
+          id="pos-dana"
+          className="scroll-mt-24 relative overflow-hidden bg-gradient-to-br from-[#a7f3d0] via-[#d1fae5] to-[#6ee7b7]/75 p-5 md:p-7 rounded-3xl shadow-[0_12px_30px_-8px_rgba(6,78,59,0.16)] border border-emerald-300/80 space-y-4"
+        >
           <div className="pointer-events-none absolute -right-12 -top-12 w-52 h-52 rounded-full bg-emerald-400/25 blur-2xl" />
           <div className="pointer-events-none absolute -left-10 -bottom-14 w-48 h-48 rounded-full bg-teal-400/25 blur-2xl" />
 
@@ -669,7 +681,7 @@ export default function PublicPortal() {
         </div>
 
         {/* Tabel Mutasi Kas Publik & Sidebar */}
-        <div id="mutasi" className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div id="mutasi" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-5">
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
               <div>
@@ -781,7 +793,7 @@ export default function PublicPortal() {
           <div className="space-y-6">
             <div
               id="qris"
-              className="bg-white p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3.5"
+              className="scroll-mt-24 bg-white p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3.5"
             >
               <h3 className="font-extrabold text-sm text-[#0b1c30]">💳 Transfer Bank &amp; QRIS</h3>
 
@@ -851,7 +863,7 @@ export default function PublicPortal() {
               </p>
             </div>
 
-            <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
+            <div id="kajian" className="scroll-mt-24 bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-extrabold text-base text-[#0b1c30] flex items-center gap-2">
                   <span>📅</span> Agenda &amp; Jadwal Kajian
@@ -934,10 +946,12 @@ export default function PublicPortal() {
         <PhbiSection />
 
         {/* Section Syiar & Informasi Masjid */}
-        <SyiarMasjidSection
-          items={syiarItemsWithPhotos}
-          namaMasjid={profil.nama_masjid || "Masjid Baitul Mu'minin"}
-        />
+        <div id="syiar-masjid" className="scroll-mt-24">
+          <SyiarMasjidSection
+            items={syiarItemsWithPhotos}
+            namaMasjid={profil.nama_masjid || "Masjid Baitul Mu'minin"}
+          />
+        </div>
       </div>
 
       {/* Modal Detail Agenda & Dokumentasi Foto Kajian */}
