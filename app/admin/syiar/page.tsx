@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   buildPhotoCandidates,
@@ -12,11 +12,51 @@ import {
   SyiarProgramRecord,
 } from "@/lib/syiar";
 
+async function compressImageFile(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
+    const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
+    const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      return file;
+    }
+
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+    bitmap.close();
+
+    const blob: Blob | null = await new Promise((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/jpeg", quality)
+    );
+
+    if (!blob) return file;
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "foto-syiar";
+    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 export default function AdminSyiarPage() {
   const router = useRouter();
+  const posterInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
   const [items, setItems] = useState<SyiarProgramRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState("");
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [slug, setSlug] = useState("");
@@ -79,6 +119,7 @@ export default function AdminSyiarPage() {
     setDalilSumber("");
     setUrutan(items.length + 1);
     setTampilPublik(true);
+    setUploadStatusText("");
     setInfoUtama([{ label: "Penyelenggara", nilai: "Takmir Masjid Baitul Mu'minin" }]);
     setPaketList([]);
     setKontakWa([{ nama: "Takmir / Panitia", nomorTampil: "", waLink: "" }]);
@@ -101,10 +142,93 @@ export default function AdminSyiarPage() {
     setDalilSumber(item.dalil_sumber || "");
     setUrutan(item.urutan || 1);
     setTampilPublik(item.tampil_publik !== false);
+    setUploadStatusText("");
     setInfoUtama(Array.isArray(item.info_utama) && item.info_utama.length > 0 ? item.info_utama : []);
     setPaketList(Array.isArray(item.paket_list) ? item.paket_list : []);
     setKontakWa(Array.isArray(item.kontak_wa) && item.kontak_wa.length > 0 ? item.kontak_wa : []);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const uploadSingleCompressedPhoto = async (rawFile: File, labelPrefix: string): Promise<string> => {
+    const compressedFile = await compressImageFile(rawFile, 1280, 0.8);
+    const body = new FormData();
+    body.append("file", compressedFile);
+    body.append("judul", `${labelPrefix}-${judul.trim() || "syiar"}`);
+
+    const res = await fetch("/api/upload-kegiatan", {
+      method: "POST",
+      body,
+    });
+
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      throw new Error(data?.error || data?.message || "Gagal mengunggah foto ke Google Drive.");
+    }
+
+    const directUrl =
+      data.lh3Url ||
+      (data.fileId ? `https://lh3.googleusercontent.com/d/${data.fileId}` : "") ||
+      (data.url ? normalizeDriveImageUrl(String(data.url)) : "");
+
+    if (!directUrl) {
+      throw new Error("Respons upload tidak mengembalikan URL gambar / fileId.");
+    }
+
+    return directUrl;
+  };
+
+  const handlePosterGalleryUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingPoster(true);
+    try {
+      setUploadStatusText("Mengompres & mengunggah poster...");
+      const directUrl = await uploadSingleCompressedPhoto(file, "poster");
+      setPosterUrl(directUrl);
+      setPosterFallbackIdx(0);
+      setUploadStatusText("Poster berhasil dikompres & diunggah ke Google Drive.");
+    } catch (err) {
+      setUploadStatusText("");
+      alert(err instanceof Error ? err.message : "Gagal mengunggah poster dari galeri.");
+    } finally {
+      setUploadingPoster(false);
+      e.target.value = "";
+    }
+  };
+
+  const handleGalleryUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setUploadingGallery(true);
+    try {
+      const uploadedUrls: string[] = [];
+
+      for (let i = 0; i < files.length; i++) {
+        setUploadStatusText(`Mengompres & mengunggah foto dokumentasi ${i + 1} dari ${files.length}...`);
+        const directUrl = await uploadSingleCompressedPhoto(files[i], "dokumentasi");
+        uploadedUrls.push(directUrl);
+      }
+
+      if (uploadedUrls.length > 0) {
+        setGaleriFoto((prev) =>
+          Array.from(
+            new Set([
+              ...prev.map((u) => normalizeDriveImageUrl(u)).filter(Boolean),
+              ...uploadedUrls,
+            ])
+          )
+        );
+        setUploadStatusText(`${uploadedUrls.length} foto dokumentasi berhasil dikompres & masuk ke daftar.`);
+      }
+    } catch (err) {
+      setUploadStatusText("");
+      alert(err instanceof Error ? err.message : "Gagal mengunggah foto dokumentasi dari galeri.");
+    } finally {
+      setUploadingGallery(false);
+      e.target.value = "";
+    }
   };
 
   const handleAddBulkPhotos = () => {
@@ -128,6 +252,11 @@ export default function AdminSyiarPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploadingPoster || uploadingGallery) {
+      alert("Tunggu proses upload foto selesai terlebih dahulu.");
+      return;
+    }
+
     if (!judul.trim()) {
       alert("Judul program wajib diisi.");
       return;
@@ -208,33 +337,36 @@ export default function AdminSyiarPage() {
   const activePosterPreview =
     posterFallbackIdx < posterCandidates.length ? posterCandidates[posterFallbackIdx] : "";
 
+  const isAnyUploading = uploadingPoster || uploadingGallery;
+
   return (
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8">
       <div className="max-w-5xl mx-auto space-y-6">
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <span className="text-xs uppercase font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+        {/* Top Bar Hijau Gradasi */}
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#022c22] via-[#064e3b] to-[#047857] text-white p-6 rounded-3xl border border-emerald-500/30 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="relative z-10">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-emerald-300 bg-white/10 px-3 py-1 rounded-full border border-emerald-300/25 inline-block">
               Modul Syiar &amp; Program Qurban
             </span>
-            <h1 className="text-2xl font-extrabold text-[#0b1c30] mt-2">
+            <h1 className="text-2xl font-extrabold text-white mt-2">
               Kelola Program Syiar &amp; Tabungan Qurban
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Atur poster &amp; foto dokumentasi dari link Google Drive, dalil, informasi utama, paket Qurban, serta kontak WhatsApp panitia.
+            <p className="text-xs text-emerald-100/85 mt-1">
+              Atur poster &amp; foto dokumentasi dari galeri HP atau Google Drive, dalil, informasi utama, paket Qurban, serta kontak WhatsApp panitia.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative z-10 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => router.push("/admin")}
-              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold transition"
             >
               ← Kembali ke Dashboard Kas
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition"
+              className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 border border-rose-300/35 text-xs font-bold transition"
             >
               Keluar
             </button>
@@ -262,6 +394,12 @@ export default function AdminSyiarPage() {
               </button>
             )}
           </div>
+
+          {uploadStatusText && (
+            <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
+              {uploadStatusText}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -377,22 +515,46 @@ export default function AdminSyiarPage() {
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Link Poster Google Drive (atau path `/nama-file.jpg`)
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Poster Program (Galeri HP atau Link Google Drive)
                 </label>
+
+                <button
+                  type="button"
+                  disabled={isAnyUploading}
+                  onClick={() => posterInputRef.current?.click()}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition border ${
+                    isAnyUploading
+                      ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                      : "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs"
+                  }`}
+                >
+                  <span>📷</span>
+                  <span>{uploadingPoster ? "Mengunggah Poster..." : "Upload Poster dari HP"}</span>
+                </button>
+
                 <input
-                  type="text"
-                  value={posterUrl}
-                  onChange={(e) => {
-                    setPosterUrl(e.target.value);
-                    setPosterFallbackIdx(0);
-                  }}
-                  onBlur={() => setPosterUrl((prev) => normalizeDriveImageUrl(prev))}
-                  placeholder="Tempel link berbagi Google Drive poster (Anyone with the link → Viewer)"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-white font-mono"
+                  ref={posterInputRef}
+                  type="file"
+                  accept="image/*"
+                  disabled={isAnyUploading}
+                  onChange={handlePosterGalleryUpload}
+                  className="hidden"
                 />
               </div>
+
+              <input
+                type="text"
+                value={posterUrl}
+                onChange={(e) => {
+                  setPosterUrl(e.target.value);
+                  setPosterFallbackIdx(0);
+                }}
+                onBlur={() => setPosterUrl((prev) => normalizeDriveImageUrl(prev))}
+                placeholder="Pilih poster dari galeri HP atau tempel link Google Drive / path /nama-file.jpg"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-white font-mono"
+              />
               {activePosterPreview && (
                 <div className="flex items-center gap-4">
                   <img
@@ -402,7 +564,7 @@ export default function AdminSyiarPage() {
                     className="w-24 h-32 object-cover rounded-xl border border-slate-300 bg-white"
                   />
                   <p className="text-[11px] text-slate-500">
-                    Pratinjau poster otomatis dikonversi ke format gambar langsung Google Drive.
+                    Poster dari galeri HP otomatis dikompres &amp; diubah ke format gambar langsung Google Drive.
                   </p>
                 </div>
               )}
@@ -410,22 +572,47 @@ export default function AdminSyiarPage() {
 
             {/* Slot CRUD Foto Dokumentasi Kegiatan */}
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <span className="text-xs font-bold text-slate-800 block">
                     Dokumentasi Foto Kegiatan ({galeriFoto.length} Foto)
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    Klik + Tambah Foto untuk menambah satu per satu, atau tempel banyak link sekaligus di bawah.
+                    Pilih langsung dari galeri HP, klik + Tambah Foto, atau tempel banyak link sekaligus di bawah.
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setGaleriFoto((prev) => [...prev, ""])}
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0"
-                >
-                  + Tambah Foto
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isAnyUploading}
+                    onClick={() => galleryInputRef.current?.click()}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition border ${
+                      isAnyUploading
+                        ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                        : "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700"
+                    }`}
+                  >
+                    <span>📷</span>
+                    <span>{uploadingGallery ? "Mengunggah..." : "Pilih dari Galeri HP"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGaleriFoto((prev) => [...prev, ""])}
+                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold"
+                  >
+                    + Tambah Link
+                  </button>
+                </div>
+
+                <input
+                  ref={galleryInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={isAnyUploading}
+                  onChange={handleGalleryUpload}
+                  className="hidden"
+                />
               </div>
 
               <div className="p-3 rounded-xl bg-emerald-50/60 border border-emerald-200/80 space-y-2">
@@ -437,7 +624,7 @@ export default function AdminSyiarPage() {
                     rows={2}
                     value={bulkFotoInput}
                     onChange={(e) => setBulkFotoInput(e.target.value)}
-                    placeholder="https://drive.google.com/file/d/ID_FOTO_1/view&#10;https://drive.google.com/file/d/ID_FOTO_2/view"
+                    placeholder={"https://drive.google.com/file/d/ID_FOTO_1/view\nhttps://drive.google.com/file/d/ID_FOTO_2/view"}
                     className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white font-mono"
                   />
                   <button
@@ -718,10 +905,12 @@ export default function AdminSyiarPage() {
             <div className="flex justify-end pt-2">
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || isAnyUploading}
                 className="py-3 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition shadow-md disabled:opacity-50"
               >
-                {saving
+                {isAnyUploading
+                  ? "Menunggu Upload Foto..."
+                  : saving
                   ? "Menyimpan..."
                   : editingId
                   ? "Simpan Perubahan Program"
