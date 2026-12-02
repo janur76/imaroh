@@ -810,6 +810,3 @@ export default function AdminInventaris() {
     </main>
   );
 }
-```[cite: 10, 11]
-
-Silakan *replace* `app/admin/inventaris/page.tsx` lalu *push*—*header* inventarisnya sekarang sudah seragam hijau gradasi[cite: 10, 11].
