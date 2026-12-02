@@ -19,6 +19,111 @@ function formatRupiah(val: number): string {
 const INPUT_CLASS =
   "w-full px-3.5 py-2.5 rounded-xl bg-white border border-emerald-200/90 text-sm font-semibold text-slate-900 shadow-[inset_0_1px_2px_rgba(6,78,59,0.08),0_3px_8px_-2px_rgba(6,78,59,0.08)] focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-emerald-600 transition";
 
+function IslamicSparkleOverlay() {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+      {/* Ornamen Bintang Islami (Rub el Hizb) & Bulan Sabit Halus */}
+      <svg
+        className="w-full h-full opacity-85"
+        viewBox="0 0 1200 520"
+        preserveAspectRatio="xMidYMid slice"
+        fill="none"
+      >
+        <defs>
+          <linearGradient id="sparkleGold" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#fef9c3" />
+            <stop offset="55%" stopColor="#fbbf24" />
+            <stop offset="100%" stopColor="#f59e0b" />
+          </linearGradient>
+          <linearGradient id="sparkleMint" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#ecfdf5" />
+            <stop offset="100%" stopColor="#6ee7b7" />
+          </linearGradient>
+        </defs>
+
+        {/* Bintang 8-Sudut Islami Halus di Kiri Atas & Tengah */}
+        <g transform="translate(265, 68)" opacity="0.28" stroke="#fde68a" strokeWidth="1.5">
+          <rect x="-14" y="-14" width="28" height="28" rx="3" />
+          <rect
+            x="-14"
+            y="-14"
+            width="28"
+            height="28"
+            rx="3"
+            transform="rotate(45)"
+          />
+          <circle cx="0" cy="0" r="5" fill="#fde68a" stroke="none" />
+        </g>
+
+        <g transform="translate(645, 92)" opacity="0.22" stroke="#a7f3d0" strokeWidth="1.5">
+          <rect x="-16" y="-16" width="32" height="32" rx="3" />
+          <rect
+            x="-16"
+            y="-16"
+            width="32"
+            height="32"
+            rx="3"
+            transform="rotate(45)"
+          />
+        </g>
+
+        {/* Bulan Sabit Emas Halus di Area Tengah-Atas */}
+        <path
+          d="M520 56 A16 16 0 1 0 538 78 A12.5 12.5 0 1 1 520 56 Z"
+          fill="url(#sparkleGold)"
+          opacity="0.55"
+        />
+
+        {/* Kilau Bintang 4-Sudut (Bling-Bling Sparkles) */}
+        {/* Sparkle 1: Dekat Judul Saatnya Berzakat */}
+        <path
+          d="M355 128 C357 136, 361 140, 369 142 C361 144, 357 148, 355 156 C353 148, 349 144, 341 142 C349 140, 353 136, 355 128 Z"
+          fill="url(#sparkleGold)"
+        />
+        {/* Sparkle 2: Bagian Atas Tengah */}
+        <path
+          d="M445 38 C446.5 44, 449.5 47, 455.5 48.5 C449.5 50, 446.5 53, 445 59 C443.5 53, 440.5 50, 434.5 48.5 C440.5 47, 443.5 44, 445 38 Z"
+          fill="#fef08a"
+        />
+        {/* Sparkle 3: Tengah Kanan */}
+        <path
+          d="M742 152 C744 160, 748 164, 756 166 C748 168, 744 172, 742 180 C740 172, 736 168, 728 166 C736 164, 740 160, 742 152 Z"
+          fill="url(#sparkleGold)"
+        />
+        {/* Sparkle 4: Kiri Bawah Banner */}
+        <path
+          d="M92 385 C93.5 391, 96.5 394, 102.5 395.5 C96.5 397, 93.5 400, 92 406 C90.5 400, 87.5 397, 81.5 395.5 C87.5 394, 90.5 391, 92 385 Z"
+          fill="url(#sparkleMint)"
+        />
+        {/* Sparkle 5: Tengah Bawah */}
+        <path
+          d="M585 352 C586.5 357, 589 359.5, 594 361 C589 362.5, 586.5 365, 585 370 C583.5 365, 581 362.5, 576 361 C581 359.5, 583.5 357, 585 352 Z"
+          fill="#fde047"
+        />
+        {/* Sparkle 6: Kanan Atas */}
+        <path
+          d="M845 54 C846.5 60, 849.5 63, 855.5 64.5 C849.5 66, 846.5 69, 845 75 C843.5 69, 840.5 66, 834.5 64.5 C840.5 63, 843.5 60, 845 54 Z"
+          fill="url(#sparkleMint)"
+        />
+
+        {/* Titik-Titik Kilau Emas & Mint */}
+        <circle cx="195" cy="52" r="4" fill="#fde047" opacity="0.85" />
+        <circle cx="310" cy="42" r="3" fill="#a7f3d0" opacity="0.75" />
+        <circle cx="395" cy="96" r="3.5" fill="#fbbf24" opacity="0.85" />
+        <circle cx="485" cy="128" r="3" fill="#d1fae5" opacity="0.7" />
+        <circle cx="695" cy="56" r="4" fill="#fde047" opacity="0.8" />
+        <circle cx="785" cy="98" r="3" fill="#6ee7b7" opacity="0.75" />
+        <circle cx="660" cy="235" r="3.5" fill="#fbbf24" opacity="0.85" />
+        <circle cx="718" cy="312" r="4" fill="#fde047" opacity="0.85" />
+        <circle cx="535" cy="285" r="3" fill="#a7f3d0" opacity="0.7" />
+        <circle cx="425" cy="396" r="3.5" fill="#fbbf24" opacity="0.8" />
+        <circle cx="655" cy="408" r="3" fill="#6ee7b7" opacity="0.75" />
+        <circle cx="235" cy="422" r="3" fill="#fde047" opacity="0.75" />
+      </svg>
+    </div>
+  );
+}
+
 export default function ZakatCalculatorSection() {
   const [activeTab, setActiveTab] = useState<KalkulatorTab>("penghasilan");
   const [copied, setCopied] = useState<boolean>(false);
@@ -143,6 +248,9 @@ export default function ZakatCalculatorSection() {
     >
       {/* HERO BANNER: SAATNYA BERZAKAT (Responsif Mobile, Tablet & Desktop) */}
       <div className="relative overflow-hidden rounded-t-[22px] bg-gradient-to-br from-[#16a34a] via-[#047857] to-[#064e3b] text-white px-5 pt-6 pb-10 sm:px-8 sm:pt-8 sm:pb-12 lg:px-10 lg:pt-9 lg:pb-14">
+        {/* Bling-Bling Islami, Kilau Bintang & Titik Cahaya */}
+        <IslamicSparkleOverlay />
+
         {/* Dekorasi Pita Emas & Confetti Halus */}
         <svg
           className="pointer-events-none absolute -top-4 -left-4 w-36 h-36 sm:w-48 sm:h-48 opacity-80"
