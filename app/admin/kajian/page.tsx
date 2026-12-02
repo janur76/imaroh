@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, FormEvent, ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { fetchImarohData } from "@/lib/api";
 
@@ -59,7 +59,7 @@ function normalizeMultiFotoInput(rawInput: string): string {
     .filter(Boolean)
     .map(normalizeDriveImageUrl);
 
-  return parts.join("\n");
+  return Array.from(new Set(parts)).join("\n");
 }
 
 function parsePreviewPhotos(rawInput?: string): string[] {
@@ -68,6 +68,40 @@ function parsePreviewPhotos(rawInput?: string): string[] {
     .split(/[\n,]+/)
     .map((item) => normalizeDriveImageUrl(item))
     .filter(Boolean);
+}
+
+async function compressImageFile(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
+    const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
+    const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      return file;
+    }
+
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+    bitmap.close();
+
+    const blob: Blob | null = await new Promise((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/jpeg", quality)
+    );
+
+    if (!blob) return file;
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "foto-kajian";
+    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
 }
 
 async function postImarohAction(payload: Record<string, unknown>) {
@@ -93,9 +127,13 @@ async function postImarohAction(payload: Record<string, unknown>) {
 
 export default function KajianAdminPage() {
   const router = useRouter();
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
   const [kajianList, setKajianList] = useState<KajianItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState("");
 
   // Mode Edit (null = mode Tambah Jadwal Kajian Baru)
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -136,6 +174,7 @@ export default function KajianAdminPage() {
     setTempat("");
     setDeskripsi("");
     setFotoUrl("");
+    setUploadStatusText("");
   };
 
   const handleStartEdit = (item: KajianItem) => {
@@ -147,7 +186,67 @@ export default function KajianAdminPage() {
     setTempat(item.tempat || "");
     setDeskripsi(item.deskripsi || "");
     setFotoUrl(item.foto_url ? normalizeMultiFotoInput(item.foto_url) : "");
+    setUploadStatusText("");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleRemovePreviewPhoto = (targetUrl: string) => {
+    const remaining = parsePreviewPhotos(fotoUrl).filter((url) => url !== targetUrl);
+    setFotoUrl(remaining.join("\n"));
+  };
+
+  const handleGalleryUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setUploadingPhoto(true);
+    try {
+      const uploadedUrls: string[] = [];
+
+      for (let i = 0; i < files.length; i++) {
+        const rawFile = files[i];
+        setUploadStatusText(`Mengompres & mengunggah foto ${i + 1} dari ${files.length}...`);
+
+        const compressedFile = await compressImageFile(rawFile, 1280, 0.8);
+        const body = new FormData();
+        body.append("file", compressedFile);
+        body.append("judul", tema.trim() || "Dokumentasi Kajian");
+
+        const res = await fetch("/api/upload-kegiatan", {
+          method: "POST",
+          body,
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || data?.message || "Gagal mengunggah foto ke Google Drive.");
+        }
+
+        const directUrl =
+          data.lh3Url ||
+          (data.fileId ? `https://lh3.googleusercontent.com/d/${data.fileId}` : "") ||
+          (data.url ? normalizeDriveImageUrl(String(data.url)) : "");
+
+        if (!directUrl) {
+          throw new Error("Respons upload tidak mengembalikan URL gambar / fileId.");
+        }
+
+        uploadedUrls.push(directUrl);
+      }
+
+      if (uploadedUrls.length > 0) {
+        setFotoUrl((prev) =>
+          normalizeMultiFotoInput([prev, ...uploadedUrls].filter(Boolean).join("\n"))
+        );
+        setUploadStatusText(`${uploadedUrls.length} foto berhasil dikompres & masuk ke daftar.`);
+      }
+    } catch (err) {
+      setUploadStatusText("");
+      alert(err instanceof Error ? err.message : "Gagal mengunggah foto dari galeri.");
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = "";
+    }
   };
 
   const handleLogout = async () => {
@@ -161,8 +260,13 @@ export default function KajianAdminPage() {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (uploadingPhoto) {
+      alert("Tunggu proses upload foto selesai terlebih dahulu.");
+      return;
+    }
+
     if (!tanggal || !tema || !pemateri) {
       alert("Harap isi tanggal, tema, dan pemateri kajian!");
       return;
@@ -240,31 +344,31 @@ export default function KajianAdminPage() {
   return (
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8">
       <div className="max-w-5xl mx-auto space-y-6">
-        {/* Top Bar */}
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <span className="text-xs uppercase font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+        {/* Top Bar Hijau Gradasi */}
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#022c22] via-[#064e3b] to-[#047857] text-white p-6 rounded-3xl border border-emerald-500/30 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="relative z-10">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-emerald-300 bg-white/10 px-3 py-1 rounded-full border border-emerald-300/25 inline-block">
               Modul Kajian &amp; Dokumentasi
             </span>
-            <h1 className="text-2xl font-extrabold text-[#0b1c30] mt-2">
+            <h1 className="text-2xl font-extrabold text-white mt-2">
               Kelola Jadwal &amp; Dokumentasi Kajian
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-emerald-100/85 mt-1">
               Catatan kajian rutin beserta dokumentasi foto kegiatan dari Google Drive.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative z-10 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => router.push("/admin")}
-              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold transition"
             >
               ← Kembali ke Dashboard Kas
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition"
+              className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 border border-rose-300/35 text-xs font-bold transition"
             >
               Keluar
             </button>
@@ -279,7 +383,7 @@ export default function KajianAdminPage() {
                 {editingId ? `Edit Jadwal Kajian (${editingId})` : "Tambah Jadwal Kajian Baru"}
               </h2>
               <p className="text-xs text-slate-500">
-                Isi jadwal kajian, penjelasan singkat isi kajian, dan tempel link foto dokumentasi Google Drive bila tersedia.
+                Isi jadwal kajian, penjelasan singkat isi kajian, lalu unggah foto dari galeri HP atau tempel link Google Drive.
               </p>
             </div>
             {editingId && (
@@ -375,19 +479,47 @@ export default function KajianAdminPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Link Foto Google Drive (Opsional, Bisa &gt; 1 Foto)
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Foto Dokumentasi Kajian (Galeri HP atau Link Google Drive)
+                </label>
+
+                <button
+                  type="button"
+                  disabled={uploadingPhoto}
+                  onClick={() => galleryInputRef.current?.click()}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition border ${
+                    uploadingPhoto
+                      ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                      : "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs"
+                  }`}
+                >
+                  <span>📷</span>
+                  <span>{uploadingPhoto ? "Mengunggah..." : "Pilih dari Galeri HP"}</span>
+                </button>
+
+                <input
+                  ref={galleryInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploadingPhoto}
+                  onChange={handleGalleryUpload}
+                  className="hidden"
+                />
+              </div>
+
               <textarea
                 rows={3}
                 value={fotoUrl}
                 onChange={(e) => setFotoUrl(e.target.value)}
                 onBlur={() => setFotoUrl((prev) => normalizeMultiFotoInput(prev))}
-                placeholder="Tempel link foto Google Drive (pisah Enter atau koma untuk beberapa foto)"
+                placeholder="Pilih foto dari galeri HP atau tempel link foto Google Drive (pisah Enter atau koma untuk beberapa foto)"
                 className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
               />
               <p className="text-[11px] text-slate-400 mt-1">
-                Link Google Drive otomatis dikonversi ke format gambar langsung saat disimpan.
+                {uploadStatusText ||
+                  "Foto dari galeri HP otomatis dikompres, disimpan ke Google Drive, dan diubah menjadi format gambar langsung (lh3)."}
               </p>
             </div>
 
@@ -400,13 +532,21 @@ export default function KajianAdminPage() {
                   {previewPhotos.map((url, idx) => (
                     <div
                       key={`${url}-${idx}`}
-                      className="h-24 rounded-xl bg-white border border-slate-200 overflow-hidden"
+                      className="relative h-24 rounded-xl bg-white border border-slate-200 overflow-hidden"
                     >
                       <img
                         src={url}
                         alt={`Pratinjau foto kajian ${idx + 1}`}
                         className="w-full h-full object-cover"
                       />
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePreviewPhoto(url)}
+                        title="Hapus foto ini dari daftar"
+                        className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-slate-900/75 hover:bg-rose-600 text-white text-[10px] font-bold transition"
+                      >
+                        ✕
+                      </button>
                     </div>
                   ))}
                 </div>
@@ -416,10 +556,12 @@ export default function KajianAdminPage() {
             <div className="flex justify-end pt-1">
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || uploadingPhoto}
                 className="py-3 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition shadow-md disabled:opacity-50"
               >
-                {loading
+                {uploadingPhoto
+                  ? "Menunggu Upload Foto..."
+                  : loading
                   ? "Menyimpan..."
                   : editingId
                   ? "Simpan Perubahan"
