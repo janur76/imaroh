@@ -139,10 +139,10 @@ export default function ZakatCalculatorSection() {
   return (
     <section
       id="kalkulator-zakat"
-      className="relative overflow-hidden bg-gradient-to-b from-[#ecfdf5] via-white to-[#f0fdf4] rounded-3xl shadow-[0_24px_55px_-14px_rgba(6,78,59,0.26),0_6px_16px_-4px_rgba(180,83,9,0.12)] border-2 border-emerald-300/90"
+      className="relative bg-gradient-to-b from-[#ecfdf5] via-white to-[#f0fdf4] rounded-3xl shadow-[0_24px_55px_-14px_rgba(6,78,59,0.26),0_6px_16px_-4px_rgba(180,83,9,0.12)] border-2 border-emerald-300/90"
     >
       {/* HERO BANNER: SAATNYA BERZAKAT (Responsif Mobile, Tablet & Desktop) */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#16a34a] via-[#047857] to-[#064e3b] text-white px-5 pt-6 pb-8 sm:px-8 sm:pt-8 sm:pb-10 lg:px-10 lg:pt-9 lg:pb-11">
+      <div className="relative overflow-hidden rounded-t-[22px] bg-gradient-to-br from-[#16a34a] via-[#047857] to-[#064e3b] text-white px-5 pt-6 pb-10 sm:px-8 sm:pt-8 sm:pb-12 lg:px-10 lg:pt-9 lg:pb-14">
         {/* Dekorasi Pita Emas & Confetti Halus */}
         <svg
           className="pointer-events-none absolute -top-4 -left-4 w-36 h-36 sm:w-48 sm:h-48 opacity-80"
@@ -264,7 +264,7 @@ export default function ZakatCalculatorSection() {
                 src="/zakat-model.png"
                 alt="Ilustrasi Ajakan Berzakat Masjid Baitul Mu'minin"
                 onError={() => setModelImgError(true)}
-                className="w-52 sm:w-64 lg:w-72 xl:w-80 h-auto object-contain drop-shadow-[0_16px_28px_rgba(2,44,34,0.45)] select-none -mb-8 sm:-mb-10 lg:-mb-11"
+                className="w-52 sm:w-64 lg:w-72 xl:w-80 h-auto object-contain drop-shadow-[0_16px_28px_rgba(2,44,34,0.45)] select-none -mb-10 sm:-mb-12 lg:-mb-14"
               />
             ) : (
               <div className="w-full max-w-xs rounded-3xl bg-white/10 backdrop-blur-md border border-amber-200/30 p-5 text-center space-y-2">
@@ -281,36 +281,36 @@ export default function ZakatCalculatorSection() {
         </div>
       </div>
 
-      {/* STRIP TRANSISI PUTIH + EMAS BATANGAN + PILL AJAKAN HITUNG */}
-      <div className="relative z-20 bg-white border-b border-emerald-200/80 px-5 sm:px-8 lg:px-10 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-3 text-xs text-slate-600">
+      {/* STRIP TRANSISI PUTIH + EMAS BATANGAN (+160% NAIK KE AREA HIJAU DI ATAS) + PILL AJAKAN HITUNG */}
+      <div className="relative z-20 bg-white border-b border-emerald-200/80 px-5 sm:px-8 lg:px-10 py-4 sm:py-5 flex flex-col md:flex-row items-center justify-between gap-4 sm:gap-5">
+        <div className="flex items-center gap-4 sm:gap-5 text-xs text-slate-600">
           {!emasImgError ? (
             <img
               src="/zakat-emas.png"
               alt="Acuan Nishab Emas 85 Gram"
               onError={() => setEmasImgError(true)}
-              className="w-16 sm:w-20 h-auto object-contain -mt-6 sm:-mt-8 drop-shadow-md shrink-0"
+              className="w-36 sm:w-48 h-auto object-contain -mt-14 sm:-mt-20 drop-shadow-[0_10px_18px_rgba(2,44,34,0.28)] shrink-0"
             />
           ) : (
-            <span className="text-2xl shrink-0">🪙</span>
+            <span className="text-3xl shrink-0">🪙</span>
           )}
-          <div>
-            <span className="font-extrabold text-[#064e3b] block">
+          <div className="space-y-0.5">
+            <span className="font-extrabold text-sm text-[#064e3b] block">
               Simulasi Mandiri &amp; 100% Privasi Terjaga
             </span>
-            <span className="text-[11px] text-slate-500">
+            <span className="text-[11px] sm:text-xs text-slate-500 block">
               Perhitungan berlangsung langsung di perangkat Anda tanpa menyimpan data pribadi ke server.
             </span>
           </div>
         </div>
 
-        <div className="w-full md:w-auto text-center px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#16a34a] to-[#047857] text-white text-xs sm:text-sm font-extrabold shadow-[0_8px_18px_-4px_rgba(4,120,87,0.4)]">
-          Silakan Hitung Zakat Bapak/Ibu dengan Aplikasi di Bawah Ini:
+        <div className="w-full md:w-auto text-center px-5 py-3 rounded-2xl bg-gradient-to-r from-[#16a34a] to-[#047857] text-white text-xs sm:text-sm font-extrabold shadow-[0_8px_18px_-4px_rgba(4,120,87,0.4)]">
+          Hitung Estimasi Zakat Bapak/Ibu di Bawah Ini — Cepat, Jelas &amp; Sesuai Nishab
         </div>
       </div>
 
       {/* AREA KALKULATOR INTERAKTIF */}
-      <div className="p-5 sm:p-6 md:p-8 space-y-6 bg-gradient-to-br from-[#ecfdf5]/85 via-[#d1fae5]/55 to-[#fef3c7]/35">
+      <div className="rounded-b-[22px] p-5 sm:p-6 md:p-8 space-y-6 bg-gradient-to-br from-[#ecfdf5]/85 via-[#d1fae5]/55 to-[#fef3c7]/35">
         {/* Tab Switcher Jenis Zakat */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <span className="text-xs font-extrabold uppercase tracking-wider text-[#064e3b]">
