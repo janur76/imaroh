@@ -365,29 +365,29 @@ export default function AdminKegiatanPage() {
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900 py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-5xl mx-auto space-y-8">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-6 rounded-3xl border border-slate-200 shadow-sm">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+        {/* Header Hijau Gradasi */}
+        <div className="relative overflow-hidden flex flex-wrap items-center justify-between gap-4 bg-gradient-to-br from-[#022c22] via-[#064e3b] to-[#047857] text-white p-6 rounded-3xl border border-emerald-500/30 shadow-lg">
+          <div className="relative z-10">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">
               Panel Takmir • Baitul Mu&apos;minin News
             </p>
-            <h1 className="text-2xl font-extrabold text-slate-900 mt-0.5">
+            <h1 className="text-2xl font-extrabold text-white mt-0.5">
               Kelola Kabar &amp; Progres Kegiatan Masjid
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
+            <p className="text-xs text-emerald-100/85 mt-1">
               Catat aktivitas lapangan singkat (misal pasang paving, cat tembok, kerja bakti) agar cepat tampil di portal publik.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="relative z-10 flex items-center gap-2">
             <Link
               href="/admin"
-              className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
+              className="px-4 py-2 rounded-xl bg-white/10 border border-white/25 text-xs font-bold text-white hover:bg-white/20 transition"
             >
               ← Kembali ke Admin
             </Link>
             <Link
               href="/"
-              className="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 hover:bg-emerald-100"
+              className="px-4 py-2 rounded-xl bg-emerald-300 text-[#022c22] border border-emerald-200 text-xs font-extrabold hover:bg-emerald-200 transition"
             >
               Lihat Portal Publik
             </Link>
