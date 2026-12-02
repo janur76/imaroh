@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, FormEvent } from "react";
+import { useEffect, useState, useCallback, FormEvent, ChangeEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 
@@ -44,7 +44,10 @@ function extractDriveFileId(rawUrl: string): string | null {
   if (dPathMatch?.[1] && trimmed.includes("drive.google.com")) return dPathMatch[1];
 
   const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  if (idParamMatch?.[1] && (trimmed.includes("drive.google.com") || trimmed.includes("googleusercontent.com"))) {
+  if (
+    idParamMatch?.[1] &&
+    (trimmed.includes("drive.google.com") || trimmed.includes("googleusercontent.com"))
+  ) {
     return idParamMatch[1];
   }
 
@@ -73,7 +76,37 @@ function normalizeMultiFotoInput(rawInput: string): string {
     .filter(Boolean)
     .map(normalizeDriveImageUrl);
 
-  return parts.join("\n");
+  return Array.from(new Set(parts)).join("\n");
+}
+
+async function compressImageFile(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+
+  const bitmap = await createImageBitmap(file);
+  const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
+  const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
+  const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = targetWidth;
+  canvas.height = targetHeight;
+
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    bitmap.close();
+    return file;
+  }
+
+  ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+  bitmap.close();
+
+  const blob: Blob | null = await new Promise((resolve) =>
+    canvas.toBlob((b) => resolve(b), "image/jpeg", quality)
+  );
+
+  if (!blob) return file;
+  const baseName = file.name.replace(/\.[^.]+$/, "") || "foto-kegiatan";
+  return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
 }
 
 function getErrorMessage(err: unknown): string {
@@ -89,6 +122,8 @@ export default function AdminKegiatanPage() {
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState("");
   const [pesan, setPesan] = useState<{ tipe: "ok" | "err"; teks: string } | null>(null);
 
   const fetchAll = useCallback(async () => {
@@ -122,6 +157,7 @@ export default function AdminKegiatanPage() {
 
   function mulaiEdit(item: BeritaItem) {
     setPesan(null);
+    setUploadStatusText("");
     setForm({
       id: item.id,
       judul: item.judul,
@@ -136,16 +172,85 @@ export default function AdminKegiatanPage() {
   }
 
   function resetForm() {
+    setUploadStatusText("");
     setForm({
       ...emptyForm,
       tanggal_update: new Date().toISOString().slice(0, 10),
     });
   }
 
+  async function handleGalleryUpload(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setUploadingPhoto(true);
+    setPesan(null);
+
+    try {
+      const uploadedUrls: string[] = [];
+
+      for (let i = 0; i < files.length; i++) {
+        const rawFile = files[i];
+        setUploadStatusText(`Mengompres & mengunggah foto ${i + 1} dari ${files.length}...`);
+
+        const compressedFile = await compressImageFile(rawFile, 1280, 0.8);
+        const body = new FormData();
+        body.append("file", compressedFile);
+        if (form.judul.trim()) {
+          body.append("judul", form.judul.trim());
+        }
+
+        const res = await fetch("/api/upload-kegiatan", {
+          method: "POST",
+          body,
+        });
+
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.error || data?.message || "Gagal mengunggah foto ke Google Drive");
+        }
+
+        const directUrl =
+          data.lh3Url ||
+          (data.fileId ? `https://lh3.googleusercontent.com/d/${data.fileId}` : "") ||
+          (data.url ? normalizeDriveImageUrl(String(data.url)) : "");
+
+        if (!directUrl) {
+          throw new Error("Respons upload tidak mengembalikan URL gambar / fileId");
+        }
+
+        uploadedUrls.push(directUrl);
+      }
+
+      if (uploadedUrls.length > 0) {
+        setForm((prev) => ({
+          ...prev,
+          foto_url: normalizeMultiFotoInput([prev.foto_url, ...uploadedUrls].filter(Boolean).join("\n")),
+        }));
+        setUploadStatusText(`${uploadedUrls.length} foto berhasil dikompres & masuk ke daftar.`);
+        setPesan({
+          tipe: "ok",
+          teks: `${uploadedUrls.length} foto dari galeri berhasil dikompres, disimpan ke Google Drive, dan siap dipublikasikan.`,
+        });
+      }
+    } catch (err) {
+      setUploadStatusText("");
+      setPesan({ tipe: "err", teks: "Upload foto gagal: " + getErrorMessage(err) });
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = "";
+    }
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!supabase) {
       setPesan({ tipe: "err", teks: "Koneksi Supabase belum terkonfigurasi." });
+      return;
+    }
+
+    if (uploadingPhoto) {
+      setPesan({ tipe: "err", teks: "Tunggu proses upload foto selesai terlebih dahulu." });
       return;
     }
 
@@ -355,12 +460,34 @@ export default function AdminKegiatanPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Link Foto Google Drive (Opsional, Bisa &gt; 1 Foto)
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <label className="block text-xs font-bold text-slate-700">
+                  Foto Kegiatan (Galeri HP atau Link Google Drive)
+                </label>
+
+                <label
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer transition border ${
+                    uploadingPhoto
+                      ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                      : "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs"
+                  }`}
+                >
+                  <span>📷</span>
+                  <span>{uploadingPhoto ? "Mengunggah..." : "Pilih dari Galeri HP"}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={uploadingPhoto}
+                    onChange={handleGalleryUpload}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+
               <textarea
                 rows={2}
-                placeholder={"Tempel link Google Drive (bisa lebih dari 1, pisahkan Enter atau koma)"}
+                placeholder={"Pilih foto dari galeri HP atau tempel link Google Drive (bisa > 1 foto)"}
                 value={form.foto_url}
                 onChange={(e) => setForm({ ...form, foto_url: e.target.value })}
                 onBlur={() =>
@@ -371,8 +498,10 @@ export default function AdminKegiatanPage() {
                 }
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs focus:outline-none focus:border-emerald-600"
               />
+
               <p className="text-[11px] text-slate-400 mt-1">
-                Link Google Drive otomatis dikonversi ke format gambar langsung saat disimpan.
+                {uploadStatusText ||
+                  "Foto dari galeri HP otomatis dikompres, disimpan ke Google Drive, dan diubah menjadi link langsung (lh3)."}
               </p>
             </div>
           </div>
@@ -426,10 +555,16 @@ export default function AdminKegiatanPage() {
 
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || uploadingPhoto}
               className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-extrabold shadow-sm transition"
             >
-              {saving ? "Menyimpan..." : form.id ? "Simpan Perubahan" : "Publikasikan Kabar"}
+              {uploadingPhoto
+                ? "Menunggu Upload Foto..."
+                : saving
+                ? "Menyimpan..."
+                : form.id
+                ? "Simpan Perubahan"
+                : "Publikasikan Kabar"}
             </button>
           </div>
         </form>
