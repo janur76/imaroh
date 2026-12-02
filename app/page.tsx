@@ -754,4 +754,368 @@ export default function PublicPortal() {
                           <div className="font-semibold text-slate-900">
                             {item.keterangan || "-"}
                           </div>
-                          <span className="inline-block mt-0
+                          <span className="inline-block mt-0.5 text-[10px] font-medium text-slate-500">
+                            Pos: {resolvePosDana(item)} &bull; {resolveAkunKas(item)}
+                          </span>
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          <span
+                            className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${
+                              String(item.jenis).toLowerCase().includes("masuk")
+                                ? "bg-emerald-100 text-emerald-800"
+                                : "bg-rose-100 text-rose-800"
+                            }`}
+                          >
+                            {item.jenis || "Masuk"}
+                          </span>
+                        </td>
+                        <td className="p-3 text-right font-bold text-slate-900 whitespace-nowrap">
+                          Rp {getItemNominal(item).toLocaleString("id-ID")}
+                        </td>
+                      </tr>
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={5} className="p-8 text-center text-slate-400">
+                        Belum ada data kas yang sesuai dengan filter ini.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Sidebar Samping (Rekening Bank, QRIS & Kajian) */}
+          <div className="space-y-6">
+            <div
+              id="qris"
+              className="scroll-mt-24 bg-white p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3.5"
+            >
+              <h3 className="font-extrabold text-sm text-[#0b1c30]">💳 Transfer Bank &amp; QRIS</h3>
+
+              <div className="rounded-2xl bg-gradient-to-br from-[#059669] via-[#047857] to-[#065f46] border border-emerald-700/80 px-3.5 sm:px-4 py-4 text-white space-y-2.5 shadow-[0_10px_24px_-6px_rgba(6,78,59,0.32)]">
+                <div className="flex justify-center">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-emerald-50 bg-white/15 px-2.5 py-0.5 rounded-full border border-white/25">
+                    BSI (BANK SYARIAH INDONESIA)
+                  </span>
+                </div>
+
+                <div className="text-center space-y-1">
+                  <div className="font-mono text-xl sm:text-2xl font-black tracking-widest text-white tabular-nums drop-shadow-2xs">
+                    7309779368
+                  </div>
+                  <p className="text-[11px] font-bold tracking-wide text-emerald-100 uppercase">
+                    A.N. MASJID BAITUL MUMININ
+                  </p>
+                </div>
+
+                <div className="flex justify-center pt-0.5">
+                  <button
+                    type="button"
+                    onClick={handleSalinRekening}
+                    className="text-[11px] font-bold text-[#064e3b] hover:text-[#022c22] bg-emerald-50 hover:bg-white px-3.5 py-1 rounded-lg border border-white/80 transition shadow-2xs"
+                  >
+                    {copiedRek ? "✓ Tersalin" : "📋 Salin No. Rek"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 px-3.5 py-2.5 text-center space-y-0.5">
+                <p className="font-serif text-xs sm:text-sm font-bold tracking-wide text-slate-900 uppercase">
+                  MASJID BAITUL MUMININ
+                </p>
+                <div className="space-y-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+                  <p>NMID : ID1025406969317</p>
+                  <p>TID</p>
+                </div>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-slate-500">
+                Transfer ke rekening BSI atau scan QRIS di bawah ini untuk menyalurkan infak, donasi, maupun zakat.
+              </p>
+
+              <div className="w-48 h-48 mx-auto bg-slate-50 border-2 border-dashed border-slate-200 rounded-2xl flex items-center justify-center p-2 overflow-hidden shadow-inner">
+                {profil.qris_url ? (
+                  <img
+                    src={profil.qris_url}
+                    alt="QRIS Donasi Masjid Baitul Muminin"
+                    className="w-full h-full object-contain"
+                  />
+                ) : (
+                  <div className="text-xs text-slate-400 p-4">
+                    QRIS belum diatur oleh admin di menu Profil.
+                  </div>
+                )}
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-slate-500 bg-emerald-50/70 border border-emerald-100 rounded-xl p-2.5 text-left">
+                Cantumkan berita/keterangan (misalnya{" "}
+                <span className="font-mono font-semibold text-emerald-800">Infak</span>,{" "}
+                <span className="font-mono font-semibold text-emerald-800">[ZAKAT FITRAH]</span>, atau{" "}
+                <span className="font-mono font-semibold text-emerald-800">[ZAKAT MAAL]</span>) saat
+                transfer/QRIS agar mudah dicatat takmir dengan label{" "}
+                <span className="font-mono font-semibold text-emerald-800">[QRIS]</span> pada
+                rekap mutasi kas.
+              </p>
+            </div>
+
+            <div id="kajian" className="scroll-mt-24 bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="font-extrabold text-base text-[#0b1c30] flex items-center gap-2">
+                  <span>📅</span> Agenda &amp; Jadwal Kajian
+                </h3>
+                {kajianList.length > 0 && (
+                  <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
+                    {kajianList.length} Agenda
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-3">
+                {loading && kajianList.length === 0 ? (
+                  <p className="text-xs text-slate-400 text-center py-4">Memuat jadwal kajian...</p>
+                ) : kajianList.length > 0 ? (
+                  kajianList.slice(0, 4).map((kajian, idx) => {
+                    const fotoCount = splitRawFotoUrls(kajian).length;
+                    const tglStr = kajian.tanggal ? String(kajian.tanggal).split("T")[0] : "Segera";
+
+                    return (
+                      <div
+                        key={kajian.id_kajian || idx}
+                        className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-100 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span className="text-[10px] font-bold text-[#047857] uppercase bg-emerald-100/70 px-2.5 py-0.5 rounded-md">
+                            {tglStr} • {kajian.waktu || "Ba'da Isya"}
+                          </span>
+                          {fotoCount > 0 && (
+                            <span className="text-[10px] font-bold text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
+                              {fotoCount} Foto
+                            </span>
+                          )}
+                        </div>
+
+                        <h4 className="font-bold text-xs text-slate-900 leading-snug">
+                          {kajian.tema || "Kajian Rutin"}
+                        </h4>
+
+                        <p className="text-[11px] text-slate-600">
+                          Pemateri:{" "}
+                          <span className="font-semibold">{kajian.pemateri || "Ustadz"}</span>
+                        </p>
+
+                        {kajian.tempat && (
+                          <p className="text-[11px] text-slate-500">Tempat: {kajian.tempat}</p>
+                        )}
+
+                        <div className="pt-1 flex items-center justify-between border-t border-emerald-100/80">
+                          <span className="text-[10px] font-mono text-slate-400">
+                            {kajian.id_kajian || ""}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedKajian(kajian)}
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-[#047857] hover:bg-emerald-700 text-white text-[11px] font-semibold transition"
+                          >
+                            <span>Lihat Detail</span>
+                            <span aria-hidden="true">→</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <p className="text-xs text-slate-400 text-center py-4">Belum ada jadwal kajian.</p>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Section Kalkulator Zakat Maal & Zakat Fitrah */}
+        <ZakatCalculatorSection />
+
+        {/* Section Baitul Mu'minin News */}
+        <BaitulMumininNewsSection />
+
+        {/* Section PHBI Terdekat (Isra Mi'raj 1448 H) */}
+        <PhbiSection />
+
+        {/* Section Syiar & Informasi Masjid */}
+        <div id="syiar-masjid" className="scroll-mt-24">
+          <SyiarMasjidSection
+            items={syiarItemsWithPhotos}
+            namaMasjid={profil.nama_masjid || "Masjid Baitul Mu'minin"}
+          />
+        </div>
+      </div>
+
+      {/* Modal Detail Agenda & Dokumentasi Foto Kajian */}
+      {selectedKajian && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setSelectedKajian(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-100 space-y-5 my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+              <div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                    {selectedKajian.tanggal
+                      ? String(selectedKajian.tanggal).split("T")[0]
+                      : "Agenda Kajian"}
+                  </span>
+                  {selectedKajian.waktu && (
+                    <span className="inline-block text-[10px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
+                      {selectedKajian.waktu}
+                    </span>
+                  )}
+                  {selectedKajian.id_kajian && (
+                    <span className="font-mono text-[10px] font-bold text-slate-400">
+                      {selectedKajian.id_kajian}
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-lg font-extrabold text-[#0b1c30] mt-2">
+                  {selectedKajian.tema || "Kajian Rutin"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedKajian(null)}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"
+              >
+                ✕ Tutup
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-2xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                  Pemateri / Ustadz
+                </span>
+                <span className="font-bold text-slate-800">
+                  {selectedKajian.pemateri || "Ustadz"}
+                </span>
+              </div>
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                  Tempat Pelaksanaan
+                </span>
+                <span className="font-semibold text-slate-800">
+                  {selectedKajian.tempat || "Masjid Baitul Mu'minin"}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-emerald-50/60 border border-emerald-100 p-4 space-y-1.5">
+              <h4 className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-800">
+                Penjelasan Singkat Isi Kajian
+              </h4>
+              <p className="text-xs leading-relaxed text-slate-700 whitespace-pre-line">
+                {getDeskripsiKajian(selectedKajian, namaMasjidHeader)}
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                  Dokumentasi Kegiatan ({selectedKajianPhotos.length} Foto)
+                </h4>
+                {selectedKajianPhotos.length > 0 && (
+                  <span className="text-[11px] text-slate-400">
+                    Klik foto untuk memperbesar
+                  </span>
+                )}
+              </div>
+
+              {selectedKajianPhotos.length > 0 ? (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {selectedKajianPhotos.map((photo, idx) => (
+                    <button
+                      key={photo.key}
+                      type="button"
+                      onClick={() =>
+                        setZoomedPhoto({
+                          url: photo.url,
+                          judul: `${selectedKajian.tema || "Dokumentasi Kajian"} - Foto ${idx + 1}`,
+                        })
+                      }
+                      className="h-32 rounded-2xl bg-slate-100 border border-slate-200 overflow-hidden block text-left group/img"
+                    >
+                      <img
+                        src={photo.url}
+                        alt={`${selectedKajian.tema || "Kajian"} - dokumentasi ${idx + 1}`}
+                        className="w-full h-full object-cover group-hover/img:scale-[1.03] transition"
+                        onError={() => handleKajianPhotoError(photo.key, photo.totalCandidates)}
+                      />
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-slate-50 border border-slate-200/80 p-5 text-center text-xs text-slate-500">
+                  Belum ada foto dokumentasi kegiatan yang dilampirkan untuk agenda ini.
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setSelectedKajian(null)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition"
+              >
+                Selesai
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Lightbox Foto Dokumentasi */}
+      {zoomedPhoto && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setZoomedPhoto(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-2xl w-full p-5 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h4 className="text-sm font-extrabold text-slate-900 truncate">
+                {zoomedPhoto.judul}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setZoomedPhoto(null)}
+                className="px-3 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700"
+              >
+                ✕ Tutup
+              </button>
+            </div>
+            <div className="rounded-2xl bg-slate-100 overflow-hidden max-h-[70vh] flex items-center justify-center">
+              <img
+                src={zoomedPhoto.url}
+                alt={zoomedPhoto.judul}
+                className="max-w-full max-h-[70vh] object-contain"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Footer Publik */}
+      <footer className="mt-16 border-t border-slate-200 bg-white py-6 text-center text-xs text-slate-500">
+        <p>
+          © 2026 {profil.nama_masjid || "Masjid Baitul Mu'minin"} • Powered by Imaroh SaaS (Kalibu ID)
+        </p>
+      </footer>
+    </main>
+  );
+}
+
