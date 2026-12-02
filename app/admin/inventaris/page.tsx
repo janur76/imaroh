@@ -110,6 +110,9 @@ export default function AdminInventaris() {
   const [loading, setLoading] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Daftar chip lokasi aktif (bisa dihapus satu per satu lewat tombol ✕)
+  const [lokasiChips, setLokasiChips] = useState<string[]>(DEFAULT_LOKASI_SARAN);
+
   // Form input tambah barang baru
   const [jenisBarang, setJenisBarang] = useState<string>("Elektronik");
   const [namaBarang, setNamaBarang] = useState("");
@@ -176,9 +179,6 @@ export default function AdminInventaris() {
     return Array.from(mapLok.values()).sort((a, b) => a.localeCompare(b, "id"));
   }, [inventarisList]);
 
-  // Chip saran lokasi tetap stabil sesuai DEFAULT_LOKASI_SARAN agar salah ketik tidak jadi chip baru
-  const lokasiSaranInput = DEFAULT_LOKASI_SARAN;
-
   // Daftar opsi kondisi unik (gabungan bawaan + data yang ada)
   const kondisiOptions = useMemo(() => {
     const base = ["Baik", "Kurang Baik", "Perbaikan", "Rusak"];
@@ -231,6 +231,28 @@ export default function AdminInventaris() {
     setFilterPrefix("ALL");
     setFilterKondisi("ALL");
     setFilterLokasi("ALL");
+  };
+
+  const handleRemoveChip = (targetLok: string, mode: "tambah" | "edit") => {
+    const sisa = lokasiChips.filter((lok) => lok.toLowerCase() !== targetLok.toLowerCase());
+    setLokasiChips(sisa);
+
+    if (mode === "tambah" && lokasi.trim().toLowerCase() === targetLok.toLowerCase()) {
+      setLokasi(sisa[0] || "");
+    } else if (
+      mode === "edit" &&
+      editingItem &&
+      String(editingItem.lokasi || "").trim().toLowerCase() === targetLok.toLowerCase()
+    ) {
+      setEditingItem({ ...editingItem, lokasi: sisa[0] || "" });
+    }
+  };
+
+  const handleRestoreDefaultChips = () => {
+    setLokasiChips(DEFAULT_LOKASI_SARAN);
+    if (!lokasi.trim()) {
+      setLokasi(DEFAULT_LOKASI_SARAN[0]);
+    }
   };
 
   const handleLogout = async () => {
@@ -331,7 +353,7 @@ export default function AdminInventaris() {
   return (
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8">
       <datalist id="lokasi-inventaris-saran">
-        {lokasiSaranInput.map((lok) => (
+        {lokasiChips.map((lok) => (
           <option key={lok} value={lok} />
         ))}
       </datalist>
@@ -439,9 +461,20 @@ export default function AdminInventaris() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Lokasi Penyimpanan
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Lokasi Penyimpanan
+                  </label>
+                  {lokasiChips.length < DEFAULT_LOKASI_SARAN.length && (
+                    <button
+                      type="button"
+                      onClick={handleRestoreDefaultChips}
+                      className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                    >
+                      Pulihkan Chip Default
+                    </button>
+                  )}
+                </div>
                 <input
                   type="text"
                   list="lokasi-inventaris-saran"
@@ -452,26 +485,43 @@ export default function AdminInventaris() {
                   required
                 />
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {lokasiSaranInput.map((lok) => {
+                  {lokasiChips.map((lok) => {
                     const active = lokasi.trim().toLowerCase() === lok.toLowerCase();
                     return (
-                      <button
+                      <div
                         key={lok}
-                        type="button"
-                        onClick={() => setLokasi(lok)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition border ${
+                        className={`inline-flex items-center rounded-lg text-[11px] font-medium transition border overflow-hidden ${
                           active
                             ? "bg-emerald-600 text-white border-emerald-600"
-                            : "bg-slate-50 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300"
                         }`}
                       >
-                        {lok}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => setLokasi(lok)}
+                          className="px-2.5 py-1 text-left"
+                        >
+                          {lok}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveChip(lok, "tambah")}
+                          title={`Hapus chip "${lok}"`}
+                          aria-label={`Hapus chip ${lok}`}
+                          className={`px-1.5 py-1 border-l transition font-bold ${
+                            active
+                              ? "border-emerald-500/60 hover:bg-emerald-700 text-emerald-100"
+                              : "border-slate-200 hover:bg-rose-100 hover:text-rose-700 text-slate-400"
+                          }`}
+                        >
+                          ✕
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-400">
-                  Salah ketik atau salah ruangan? Perbaiki lewat tombol <strong>Edit</strong> pada baris barang di tabel bawah.
+                  Klik <strong>✕</strong> untuk menyembunyikan chip lokasi, atau klik <strong>Edit</strong> pada baris barang di tabel bawah jika salah ketik/salah ruangan.
                 </p>
               </div>
 
@@ -755,22 +805,39 @@ export default function AdminInventaris() {
                   required
                 />
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {lokasiSaranInput.map((lok) => {
+                  {lokasiChips.map((lok) => {
                     const active =
                       String(editingItem.lokasi || "").trim().toLowerCase() === lok.toLowerCase();
                     return (
-                      <button
+                      <div
                         key={lok}
-                        type="button"
-                        onClick={() => setEditingItem({ ...editingItem, lokasi: lok })}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition border ${
+                        className={`inline-flex items-center rounded-lg text-[11px] font-medium transition border overflow-hidden ${
                           active
                             ? "bg-emerald-600 text-white border-emerald-600"
-                            : "bg-slate-50 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200"
+                            : "bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300"
                         }`}
                       >
-                        {lok}
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingItem({ ...editingItem, lokasi: lok })}
+                          className="px-2.5 py-1 text-left"
+                        >
+                          {lok}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveChip(lok, "edit")}
+                          title={`Hapus chip "${lok}"`}
+                          aria-label={`Hapus chip ${lok}`}
+                          className={`px-1.5 py-1 border-l transition font-bold ${
+                            active
+                              ? "border-emerald-500/60 hover:bg-emerald-700 text-emerald-100"
+                              : "border-slate-200 hover:bg-rose-100 hover:text-rose-700 text-slate-400"
+                          }`}
+                        >
+                          ✕
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
