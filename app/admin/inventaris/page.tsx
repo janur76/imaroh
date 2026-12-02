@@ -176,22 +176,8 @@ export default function AdminInventaris() {
     return Array.from(mapLok.values()).sort((a, b) => a.localeCompare(b, "id"));
   }, [inventarisList]);
 
-  // Daftar saran lokasi untuk input tambah & edit (bebas duplikat case-insensitive)
-  const lokasiSaranInput = useMemo(() => {
-    const mapSaran = new Map<string, string>();
-    DEFAULT_LOKASI_SARAN.forEach((lok) => {
-      const clean = lok.trim();
-      if (clean) mapSaran.set(clean.toLowerCase(), clean);
-    });
-    lokasiOptions.forEach((lok) => {
-      const clean = lok.trim();
-      const key = clean.toLowerCase();
-      if (clean && !mapSaran.has(key)) {
-        mapSaran.set(key, clean);
-      }
-    });
-    return Array.from(mapSaran.values());
-  }, [lokasiOptions]);
+  // Chip saran lokasi tetap stabil sesuai DEFAULT_LOKASI_SARAN agar salah ketik tidak jadi chip baru
+  const lokasiSaranInput = DEFAULT_LOKASI_SARAN;
 
   // Daftar opsi kondisi unik (gabungan bawaan + data yang ada)
   const kondisiOptions = useMemo(() => {
@@ -461,7 +447,7 @@ export default function AdminInventaris() {
                   list="lokasi-inventaris-saran"
                   value={lokasi}
                   onChange={(e) => setLokasi(e.target.value)}
-                  placeholder="Ketik lokasi baru atau pilih saran di bawah"
+                  placeholder="Ketik lokasi atau klik pilihan cepat di bawah"
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
                   required
                 />
@@ -484,6 +470,9 @@ export default function AdminInventaris() {
                     );
                   })}
                 </div>
+                <p className="mt-1.5 text-[11px] text-slate-400">
+                  Salah ketik atau salah ruangan? Perbaiki lewat tombol <strong>Edit</strong> pada baris barang di tabel bawah.
+                </p>
               </div>
 
               <button
