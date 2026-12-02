@@ -478,19 +478,17 @@ export default function PublicPortal() {
         <div className="h-1 w-full bg-gradient-to-r from-amber-400/90 via-emerald-400 to-amber-300/90" />
         <div className="max-w-7xl mx-auto px-4 md:px-8 py-3 md:py-3.5 flex items-center justify-between gap-3.5">
           <div className="flex items-center gap-4 sm:gap-5 min-w-0">
-            <div className="relative shrink-0 flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12">
-              {profil.logo_url ? (
-           <img
-           src={profil.logo_url}
-           alt="Logo Masjid"
-          className="w-11 h-11 sm:w-12 sm:h-12 object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
-          />
-          ) : (
-             <span className="text-3xl sm:text-4xl leading-none drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]">
-          🕌
-          </span>
-          )}
-         </div>
+            <div className="relative shrink-0 flex items-center justify-center w-[47px] h-[47px] sm:w-[51px] sm:h-[51px]">
+  {profil.logo_url ? (
+    <img
+      src={profil.logo_url}
+      alt="Logo Masjid"
+      className="w-[47px] h-[47px] sm:w-[51px] sm:h-[51px] object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
+    />
+  ) : (
+    <span className="text-3xl sm:text-4xl leading-none drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]">🕌</span>
+  )}
+</div>>
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
