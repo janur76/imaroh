@@ -265,40 +265,62 @@ export default function PublicPortal() {
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; judul: string } | null>(null);
   const [photoFallbackIdx, setPhotoFallbackIdx] = useState<Record<string, number>>({});
 
-  const applyPayloadToState = useCallback((data?: ImarohApiResponse | null) => {
-    if (!data || data.status === "error") return;
-    if (Array.isArray(data.profil) && data.profil.length > 0) {
-      setProfil(data.profil[0]);
-    }
-    if (Array.isArray(data.kas)) {
-      setKasList([...data.kas].reverse());
-    }
-    if (Array.isArray(data.kajian)) {
-      setKajianList(data.kajian);
-    }
-  }, []);
+  const applyPayloadToState = useCallback(
+    (data?: ImarohApiResponse | null, preserveKasIfZero = false) => {
+      if (!data || data.status === "error") return;
+      if (Array.isArray(data.profil) && data.profil.length > 0) {
+        setProfil(data.profil[0]);
+      }
+      if (Array.isArray(data.kas)) {
+        const incomingKas = [...data.kas].reverse();
+        const hasAnyNominal = incomingKas.some((tx) => getItemNominal(tx) > 0);
+        if (!preserveKasIfZero || hasAnyNominal) {
+          setKasList((prev) => {
+            if (!preserveKasIfZero) return incomingKas;
+            const prevById = new Map(
+              prev.map((item) => [String(item?.id_transaksi || item?.id || ""), item])
+            );
+            return incomingKas.map((item) => {
+              const key = String(item?.id_transaksi || item?.id || "");
+              const prevItem = prevById.get(key);
+              if (getItemNominal(item) === 0 && prevItem && getItemNominal(prevItem) > 0) {
+                return { ...item, nominal: getItemNominal(prevItem) };
+              }
+              return item;
+            });
+          });
+        }
+      }
+      if (Array.isArray(data.kajian)) {
+        setKajianList(data.kajian);
+      }
+    },
+    []
+  );
 
   const loadPublicData = useCallback(async () => {
+    let kasLoadedFromApi = false;
     try {
-      const [data, kasRes]: [ImarohApiResponse | null, any] = await Promise.all([
-        fetchImarohData("all", {
-          allowStale: false,
-          onBackgroundUpdate: (fresh) => {
-            applyPayloadToState(fresh);
-          },
-        }).catch(() => null),
-        fetch("/api/kas", { cache: "no-store" })
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null),
-      ]);
-
-      applyPayloadToState(data);
+      const kasRes = await fetch("/api/kas", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
 
       if (kasRes?.ok && Array.isArray(kasRes.transactions)) {
         setKasList([...kasRes.transactions].reverse());
+        kasLoadedFromApi = true;
       } else if (Array.isArray(kasRes?.kas)) {
         setKasList([...kasRes.kas].reverse());
+        kasLoadedFromApi = true;
       }
+
+      const data = await fetchImarohData("all", {
+        allowStale: false,
+        onBackgroundUpdate: (fresh) => {
+          applyPayloadToState(fresh, kasLoadedFromApi);
+        },
+      }).catch(() => null);
+
+      applyPayloadToState(data, kasLoadedFromApi);
     } catch (error) {
       console.error("Gagal memuat data portal:", error);
     } finally {
