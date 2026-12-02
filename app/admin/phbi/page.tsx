@@ -1,15 +1,53 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { buildPhotoCandidates, normalizeDriveImageUrl, slugifySyiar } from "@/lib/syiar";
 import { PhbiAgendaRecord } from "@/lib/phbi";
 
+async function compressImageFile(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
+  if (!file.type.startsWith("image/")) return file;
+
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
+    const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
+    const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      return file;
+    }
+
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+    bitmap.close();
+
+    const blob: Blob | null = await new Promise((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/jpeg", quality)
+    );
+
+    if (!blob) return file;
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "poster-phbi";
+    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 export default function AdminPhbiPage() {
   const router = useRouter();
+  const posterInputRef = useRef<HTMLInputElement | null>(null);
+
   const [items, setItems] = useState<PhbiAgendaRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingPoster, setUploadingPoster] = useState(false);
+  const [uploadStatusText, setUploadStatusText] = useState("");
   const [prioritizingId, setPrioritizingId] = useState<string | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -73,6 +111,7 @@ export default function AdminPhbiPage() {
     setCatatanDana("");
     setUrutan(items.length + 1);
     setTampilPublik(true);
+    setUploadStatusText("");
   };
 
   const handleStartEdit = (item: PhbiAgendaRecord) => {
@@ -95,7 +134,51 @@ export default function AdminPhbiPage() {
     setCatatanDana(item.catatan_dana || "");
     setUrutan(item.urutan || 1);
     setTampilPublik(item.tampil_publik !== false);
+    setUploadStatusText("");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handlePosterGalleryUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadingPoster(true);
+    try {
+      setUploadStatusText("Mengompres & mengunggah poster PHBI...");
+      const compressedFile = await compressImageFile(file, 1280, 0.8);
+      const body = new FormData();
+      body.append("file", compressedFile);
+      body.append("judul", `phbi-${judul.trim() || slug.trim() || "poster"}`);
+
+      const res = await fetch("/api/upload-kegiatan", {
+        method: "POST",
+        body,
+      });
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || data?.message || "Gagal mengunggah poster ke Google Drive.");
+      }
+
+      const directUrl =
+        data.lh3Url ||
+        (data.fileId ? `https://lh3.googleusercontent.com/d/${data.fileId}` : "") ||
+        (data.url ? normalizeDriveImageUrl(String(data.url)) : "");
+
+      if (!directUrl) {
+        throw new Error("Respons upload tidak mengembalikan URL gambar / fileId.");
+      }
+
+      setPosterUrl(directUrl);
+      setPosterFallbackIdx(0);
+      setUploadStatusText("Poster PHBI berhasil dikompres & diunggah ke Google Drive.");
+    } catch (err) {
+      setUploadStatusText("");
+      alert(err instanceof Error ? err.message : "Gagal mengunggah poster dari galeri.");
+    } finally {
+      setUploadingPoster(false);
+      e.target.value = "";
+    }
   };
 
   const handleSetPriorityOne = async (item: PhbiAgendaRecord) => {
@@ -133,6 +216,11 @@ export default function AdminPhbiPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploadingPoster) {
+      alert("Tunggu proses upload poster selesai terlebih dahulu.");
+      return;
+    }
+
     if (!judul.trim()) {
       alert("Judul agenda PHBI wajib diisi.");
       return;
@@ -208,30 +296,31 @@ export default function AdminPhbiPage() {
   return (
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8">
       <div className="max-w-5xl mx-auto space-y-6">
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <span className="text-xs uppercase font-semibold text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+        {/* Top Bar Hijau Gradasi */}
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#022c22] via-[#064e3b] to-[#047857] text-white p-6 rounded-3xl border border-emerald-500/30 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="relative z-10">
+            <span className="text-[11px] uppercase font-bold tracking-wider text-emerald-300 bg-white/10 px-3 py-1 rounded-full border border-emerald-300/25 inline-block">
               Modul Kontainer PHBI Terdekat
             </span>
-            <h1 className="text-2xl font-extrabold text-[#0b1c30] mt-2">
+            <h1 className="text-2xl font-extrabold text-white mt-2">
               Kelola Agenda PHBI Masjid
             </h1>
-            <p className="text-xs text-slate-500 mt-1">
-              Atur poster PHBI (link Google Drive atau `/phbi_isra.jpg`), tanggal Hijriah/Masehi, waktu, lokasi, prioritas tayang, serta catatan transparansi kas PHBI.
+            <p className="text-xs text-emerald-100/85 mt-1">
+              Atur poster PHBI (galeri HP, link Google Drive, atau `/phbi_isra.jpg`), tanggal Hijriah/Masehi, waktu, lokasi, prioritas tayang, serta catatan transparansi kas PHBI.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative z-10 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => router.push("/admin")}
-              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold transition"
             >
               ← Kembali ke Dashboard Kas
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition"
+              className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 border border-rose-300/35 text-xs font-bold transition"
             >
               Keluar
             </button>
@@ -258,6 +347,12 @@ export default function AdminPhbiPage() {
               </button>
             )}
           </div>
+
+          {uploadStatusText && (
+            <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-900">
+              {uploadStatusText}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -387,22 +482,46 @@ export default function AdminPhbiPage() {
             </div>
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Poster PHBI (Link Google Drive atau path `/phbi_isra.jpg`)
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-xs font-semibold text-slate-700">
+                  Poster PHBI (Galeri HP, Link Google Drive, atau `/phbi_isra.jpg`)
                 </label>
+
+                <button
+                  type="button"
+                  disabled={uploadingPoster}
+                  onClick={() => posterInputRef.current?.click()}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition border ${
+                    uploadingPoster
+                      ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
+                      : "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs"
+                  }`}
+                >
+                  <span>📷</span>
+                  <span>{uploadingPoster ? "Mengunggah Poster..." : "Upload Poster dari HP"}</span>
+                </button>
+
                 <input
-                  type="text"
-                  value={posterUrl}
-                  onChange={(e) => {
-                    setPosterUrl(e.target.value);
-                    setPosterFallbackIdx(0);
-                  }}
-                  onBlur={() => setPosterUrl((prev) => normalizeDriveImageUrl(prev) || "/phbi_isra.jpg")}
-                  placeholder="/phbi_isra.jpg atau link berbagi Google Drive"
-                  className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-white font-mono"
+                  ref={posterInputRef}
+                  type="file"
+                  accept="image/*"
+                  disabled={uploadingPoster}
+                  onChange={handlePosterGalleryUpload}
+                  className="hidden"
                 />
               </div>
+
+              <input
+                type="text"
+                value={posterUrl}
+                onChange={(e) => {
+                  setPosterUrl(e.target.value);
+                  setPosterFallbackIdx(0);
+                }}
+                onBlur={() => setPosterUrl((prev) => normalizeDriveImageUrl(prev) || "/phbi_isra.jpg")}
+                placeholder="/phbi_isra.jpg atau link berbagi Google Drive"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-xs bg-white font-mono"
+              />
               {activePosterPreview && (
                 <div className="flex items-center gap-4">
                   <img
@@ -412,7 +531,7 @@ export default function AdminPhbiPage() {
                     className="w-24 h-32 object-cover rounded-xl border border-slate-300 bg-white"
                   />
                   <p className="text-[11px] text-slate-500">
-                    Pratinjau poster PHBI (link Google Drive otomatis dikonversi ke gambar langsung).
+                    Pratinjau poster PHBI (foto dari galeri HP otomatis dikompres &amp; diubah ke link langsung Google Drive).
                   </p>
                 </div>
               )}
@@ -479,10 +598,12 @@ export default function AdminPhbiPage() {
             <div className="flex justify-end pt-2">
               <button
                 type="submit"
-                disabled={saving}
+                disabled={saving || uploadingPoster}
                 className="py-3 px-6 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm transition shadow-md disabled:opacity-50"
               >
-                {saving
+                {uploadingPoster
+                  ? "Menunggu Upload Poster..."
+                  : saving
                   ? "Menyimpan..."
                   : editingId
                   ? "Simpan Perubahan PHBI"
