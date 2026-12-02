@@ -314,32 +314,32 @@ export default function AdminProfilPage() {
   return (
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8">
       <div className="max-w-4xl mx-auto space-y-6">
-        {/* Top Header */}
-        <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <span className="text-[10px] uppercase tracking-wider font-bold text-[#047857] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+        {/* Top Header Hijau Gradasi */}
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#022c22] via-[#064e3b] to-[#047857] text-white p-6 rounded-3xl border border-emerald-500/30 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="relative z-10">
+            <span className="text-[11px] uppercase tracking-wider font-bold text-emerald-300 bg-white/10 px-3 py-1 rounded-full border border-emerald-300/25 inline-block">
               Modul Konfigurasi DKM
             </span>
-            <h1 className="text-2xl font-extrabold text-[#0b1c30] mt-2">
-              Profil & Pengaturan Masjid
+            <h1 className="text-2xl font-extrabold text-white mt-2">
+              Profil &amp; Pengaturan Masjid
             </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-emerald-100/85 mt-1">
               Kelola identitas, pengurus penandatangan laporan, tempat/alamat masjid, logo, QRIS donasi, dan running text beranda.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative z-10 flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={() => router.push("/admin")}
-              className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition duration-200 shadow-sm"
+              className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold transition duration-200"
             >
               ← Kembali ke Dashboard
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="px-4 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition duration-200 shadow-sm"
+              className="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 border border-rose-300/35 text-xs font-bold transition duration-200"
             >
               Keluar
             </button>
