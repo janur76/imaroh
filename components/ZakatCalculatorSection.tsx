@@ -13,6 +13,8 @@ import {
 type KalkulatorTab = "penghasilan" | "simpanan" | "fitrah";
 
 const ZAKAT_BLOCK_URL = "https://imaroh.kalibu.id/#kalkulator-zakat";
+const POSTER_ZAKAT_PATH = "/poster-zakat.jpg";
+const POSTER_ZAKAT_URL = "https://imaroh.kalibu.id/poster-zakat.jpg";
 
 function formatRupiah(val: number): string {
   return `Rp ${Math.round(val || 0).toLocaleString("id-ID")}`;
@@ -217,6 +219,7 @@ export default function ZakatCalculatorSection() {
       `*Kalkulator & Layanan Zakat — Masjid Baitul Mu'minin*`,
       `Hitung mandiri Zakat Penghasilan, Tabungan/Emas, maupun Zakat Fitrah sesuai pedoman BAZNAS & MUI:`,
       ZAKAT_BLOCK_URL,
+      `Poster Zakat: ${POSTER_ZAKAT_URL}`,
       `Transfer Zakat: BSI 7309779368 (A.N. MASJID BAITUL MUMININ)`,
     ].join("\n");
 
@@ -229,6 +232,7 @@ export default function ZakatCalculatorSection() {
         `Status: ${hasilPenghasilan.wajibZakat ? "Wajib Zakat (2,5%)" : "Belum Mencapai Nishab"}`,
         `Kewajiban Zakat: ${formatRupiah(hasilPenghasilan.nominalZakat)}`,
         `Hitung mandiri di: ${ZAKAT_BLOCK_URL}`,
+        `Poster Zakat: ${POSTER_ZAKAT_URL}`,
       ].join("\n");
     }
     if (activeTab === "simpanan") {
@@ -239,6 +243,7 @@ export default function ZakatCalculatorSection() {
         `Status: ${hasilSimpanan.wajibZakat ? "Wajib Zakat (2,5%)" : "Belum Wajib Zakat"}`,
         `Kewajiban Zakat: ${formatRupiah(hasilSimpanan.nominalZakat)}`,
         `Hitung mandiri di: ${ZAKAT_BLOCK_URL}`,
+        `Poster Zakat: ${POSTER_ZAKAT_URL}`,
       ].join("\n");
     }
     return [
@@ -247,7 +252,54 @@ export default function ZakatCalculatorSection() {
       `Takaran Beras: ${hasilFitrah.totalBeras.toLocaleString("id-ID")} ${hasilFitrah.satuan}`,
       `Estimasi Nominal Uang: ${formatRupiah(hasilFitrah.nominalUang)}`,
       `Hitung mandiri di: ${ZAKAT_BLOCK_URL}`,
+      `Poster Zakat: ${POSTER_ZAKAT_URL}`,
     ].join("\n");
+  };
+
+  const triggerPosterDownload = () => {
+    const link = document.createElement("a");
+    link.href = POSTER_ZAKAT_PATH;
+    link.download = "poster-zakat.jpg";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const handleShareIgWithPoster = async (captionText: string) => {
+    try {
+      await navigator.clipboard.writeText(captionText);
+    } catch {
+      // Abaikan jika browser membatasi clipboard
+    }
+
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        const res = await fetch(POSTER_ZAKAT_PATH);
+        if (res.ok) {
+          const blob = await res.blob();
+          const file = new File([blob], "poster-zakat.jpg", {
+            type: blob.type || "image/jpeg",
+          });
+          const sharePayload: ShareData = {
+            title: "Saatnya Berzakat — Masjid Baitul Mu'minin",
+            text: captionText,
+            files: [file],
+          };
+          if (navigator.canShare?.(sharePayload)) {
+            await navigator.share(sharePayload);
+            setCopiedIg(true);
+            setTimeout(() => setCopiedIg(false), 2500);
+            return;
+          }
+        }
+      } catch {
+        // Fallback ke unduh poster bila share file dibatalkan atau tidak didukung
+      }
+    }
+
+    triggerPosterDownload();
+    setCopiedIg(true);
+    setTimeout(() => setCopiedIg(false), 2500);
   };
 
   const handleSalinRekening = async () => {
@@ -275,16 +327,6 @@ export default function ZakatCalculatorSection() {
       await navigator.clipboard.writeText(buildRingkasanText());
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Abaikan jika browser membatasi clipboard
-    }
-  };
-
-  const handleSalinUntukIg = async () => {
-    try {
-      await navigator.clipboard.writeText(buildRingkasanText());
-      setCopiedIg(true);
-      setTimeout(() => setCopiedIg(false), 2500);
     } catch {
       // Abaikan jika browser membatasi clipboard
     }
@@ -429,13 +471,13 @@ export default function ZakatCalculatorSection() {
               </a>
 
               {/* Bagikan Blok Zakat */}
-              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#022c22]/45 border border-white/20 px-2.5 py-1.5 self-start sm:self-auto">
+              <div className="inline-flex flex-wrap items-center gap-1.5 rounded-full bg-[#022c22]/45 border border-white/20 px-2.5 py-1.5 self-start sm:self-auto">
                 <span className="text-[10px] font-bold text-emerald-100 pl-1">Bagikan:</span>
                 <a
                   href={waBlockShareUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Bagikan Kalkulator Zakat ke WhatsApp"
+                  title="Bagikan Kalkulator & Poster Zakat ke WhatsApp"
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 hover:bg-white text-[#047857] text-[11px] font-extrabold transition"
                 >
                   <WhatsAppIcon className="w-3.5 h-3.5 text-[#16a34a]" />
@@ -445,12 +487,21 @@ export default function ZakatCalculatorSection() {
                   href={fbBlockShareUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Bagikan Kalkulator Zakat ke Facebook"
+                  title="Bagikan Kalkulator & Poster Zakat ke Facebook"
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 hover:bg-white text-[#0369a1] text-[11px] font-extrabold transition"
                 >
                   <FacebookIcon className="w-3.5 h-3.5 text-[#0284c7]" />
                   <span>FB</span>
                 </a>
+                <button
+                  type="button"
+                  onClick={() => handleShareIgWithPoster(buildBlockShareText())}
+                  title="Bagikan poster zakat & salin caption untuk Instagram"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 hover:bg-white text-[#be185d] text-[11px] font-extrabold transition"
+                >
+                  <InstagramIcon className="w-3.5 h-3.5 text-[#db2777]" />
+                  <span>{copiedIg ? "✓ IG" : "IG"}</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleSalinLinkBlok}
@@ -980,7 +1031,7 @@ export default function ZakatCalculatorSection() {
 
                 <button
                   type="button"
-                  onClick={handleSalinUntukIg}
+                  onClick={() => handleShareIgWithPoster(buildRingkasanText())}
                   className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white hover:bg-pink-50 border border-pink-200 text-[11px] font-bold text-[#be185d] transition shadow-2xs"
                 >
                   <InstagramIcon className="w-3.5 h-3.5 text-[#db2777] shrink-0" />
