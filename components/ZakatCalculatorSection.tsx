@@ -12,7 +12,7 @@ import {
 
 type KalkulatorTab = "penghasilan" | "simpanan" | "fitrah";
 
-const ZAKAT_BLOCK_URL = "https://imaroh.kalibu.id/#kalkulator-zakat";
+const ZAKAT_BLOCK_URL = "https://imaroh.kalibu.id/?zakat=1#kalkulator-zakat";
 const POSTER_ZAKAT_PATH = "/poster-zakat.jpg";
 const POSTER_ZAKAT_URL = "https://imaroh.kalibu.id/poster-zakat.jpg";
 
