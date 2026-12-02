@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { fetchImarohData, ImarohApiResponse } from "@/lib/api";
+import { parseNominal } from "@/lib/sheets";
 import ZakatCalculatorSection from "@/components/ZakatCalculatorSection";
 import SyiarMasjidSection, { SyiarItem } from "@/components/SyiarMasjidSection";
 import PhbiSection from "@/components/home/PhbiSection";
@@ -45,7 +46,11 @@ function resolvePosDana(item: any): string {
   }
 
   const combined = `${kat} ${String(item?.keterangan || "")}`.toLowerCase();
-  if (combined.includes("pembangunan") || combined.includes("renovasi") || combined.includes("[pembangunan]")) {
+  if (
+    combined.includes("pembangunan") ||
+    combined.includes("renovasi") ||
+    combined.includes("[pembangunan]")
+  ) {
     return "Pembangunan & Renovasi";
   }
   if (
@@ -253,6 +258,8 @@ export default function PublicPortal() {
 
       if (kasRes?.ok && Array.isArray(kasRes.transactions)) {
         setKasList([...kasRes.transactions].reverse());
+      } else if (Array.isArray(kasRes?.kas)) {
+        setKasList([...kasRes.kas].reverse());
       }
     } catch (error) {
       console.error("Gagal memuat data portal:", error);
@@ -293,10 +300,10 @@ export default function PublicPortal() {
       };
 
       activeKasList.forEach((item) => {
-        const nom = Number(item.nominal || 0);
+        const nom = Math.abs(parseNominal(item.nominal));
         const jns = String(item.jenis || "").toLowerCase();
-        const isMasuk = jns.includes("masuk");
-        const isKeluar = jns.includes("keluar");
+        const isMasuk = jns.includes("masuk") || jns === "in";
+        const isKeluar = jns.includes("keluar") || jns === "out";
         const signed = isMasuk ? nom : isKeluar ? -nom : 0;
 
         if (isMasuk) masuk += nom;
@@ -329,8 +336,8 @@ export default function PublicPortal() {
       const ket = String(item.keterangan || "").toLowerCase();
       const pos = resolvePosDana(item);
 
-      if (filterMutasi === "masuk" && !jns.includes("masuk")) return false;
-      if (filterMutasi === "keluar" && !jns.includes("keluar")) return false;
+      if (filterMutasi === "masuk" && !(jns.includes("masuk") || jns === "in")) return false;
+      if (filterMutasi === "keluar" && !(jns.includes("keluar") || jns === "out")) return false;
       if (filterMutasi === "qris" && !(ket.includes("[qris]") || ket.includes("qris"))) return false;
       if (filterMutasi === "phbi" && !(ket.includes("[phbi") || ket.includes("phbi"))) return false;
 
@@ -694,7 +701,7 @@ export default function PublicPortal() {
                           </span>
                         </td>
                         <td className="p-3 text-right font-bold text-slate-900 whitespace-nowrap">
-                          Rp {Number(item.nominal || 0).toLocaleString("id-ID")}
+                          Rp {Math.abs(parseNominal(item.nominal)).toLocaleString("id-ID")}
                         </td>
                       </tr>
                     ))
