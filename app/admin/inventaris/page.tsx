@@ -38,8 +38,6 @@ const DEFAULT_LOKASI_SARAN = [
   "Kantor Takmir",
 ];
 
-const HIDDEN_CHIPS_STORAGE_KEY = "imaroh_inventaris_hidden_chips_v1";
-
 function getKondisiBadgeClass(kondisi?: string): string {
   const val = String(kondisi || "Baik").trim().toLowerCase();
   if (val === "baik") {
@@ -85,20 +83,20 @@ function detectJenisFromIdOrName(idBarang?: string, namaBarang?: string): string
   return "Inventaris Lainnya";
 }
 
-function parseHiddenList(raw: unknown): string[] {
-  if (!raw) return [];
+function parseStringList(raw: unknown): string[] | null {
+  if (raw === null || raw === undefined) return null;
   if (Array.isArray(raw)) {
     return raw.map((x) => String(x || "").trim()).filter(Boolean);
   }
-  const str = String(raw || "").trim();
-  if (!str) return [];
+  const str = String(raw).trim();
+  if (!str) return null;
   try {
     const parsed = JSON.parse(str);
     if (Array.isArray(parsed)) {
       return parsed.map((x) => String(x || "").trim()).filter(Boolean);
     }
   } catch {
-    // fallback koma / pipe
+    // fallback delimiter
   }
   return str
     .split(/[|,]+/)
@@ -133,9 +131,16 @@ export default function AdminInventaris() {
   const [loading, setLoading] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Daftar chip lokasi yang disembunyikan (tersinkron via Sheets & localStorage)
-  const [hiddenChips, setHiddenChips] = useState<string[]>([]);
+  // Chip lokasi yang tersinkron langsung ke Google Sheets (Profil_Masjid)
+  const [lokasiChips, setLokasiChips] = useState<string[]>(DEFAULT_LOKASI_SARAN);
   const [syncingChips, setSyncingChips] = useState(false);
+
+  // Modal Kelola / Edit Salah Ketik Lokasi
+  const [showKelolaLokasi, setShowKelolaLokasi] = useState(false);
+  const [newLokasiChipInput, setNewLokasiChipInput] = useState("");
+  const [renamingOldLok, setRenamingOldLok] = useState<string | null>(null);
+  const [renamingNewLok, setRenamingNewLok] = useState("");
+  const [savingLokasiModal, setSavingLokasiModal] = useState(false);
 
   // Form input tambah barang baru
   const [jenisBarang, setJenisBarang] = useState<string>("Elektronik");
@@ -150,7 +155,7 @@ export default function AdminInventaris() {
   const [filterKondisi, setFilterKondisi] = useState("ALL");
   const [filterLokasi, setFilterLokasi] = useState("ALL");
 
-  // State Modal Edit
+  // State Modal Edit Barang
   const [editingItem, setEditingItem] = useState<InventarisItem | null>(null);
   const [editJenisBarang, setEditJenisBarang] = useState<string>("Elektronik");
 
@@ -182,22 +187,16 @@ export default function AdminInventaris() {
       }
 
       const rawProfil = Array.isArray(result?.profil) ? result.profil[0] : result?.profil;
-      const fromSheet = parseHiddenList(rawProfil?.lokasi_hidden);
+      const savedChips = parseStringList(rawProfil?.lokasi_chips);
+      const savedHidden = parseStringList(rawProfil?.lokasi_hidden) || [];
 
-      let fromLocal: string[] = [];
-      try {
-        const localRaw = window.localStorage.getItem(HIDDEN_CHIPS_STORAGE_KEY);
-        fromLocal = parseHiddenList(localRaw);
-      } catch {
-        // abaikan jika storage diblokir
-      }
-
-      const mergedHidden = fromSheet.length > 0 ? fromSheet : fromLocal;
-      setHiddenChips(mergedHidden);
-      try {
-        window.localStorage.setItem(HIDDEN_CHIPS_STORAGE_KEY, JSON.stringify(mergedHidden));
-      } catch {
-        // abaikan
+      if (savedChips !== null) {
+        setLokasiChips(savedChips);
+      } else {
+        const hiddenSet = new Set(savedHidden.map((h) => h.toLowerCase()));
+        setLokasiChips(
+          DEFAULT_LOKASI_SARAN.filter((lok) => !hiddenSet.has(lok.toLowerCase()))
+        );
       }
     } catch (err) {
       console.error("Gagal memuat inventaris:", err);
@@ -210,33 +209,40 @@ export default function AdminInventaris() {
     loadDataInventaris();
   }, [loadDataInventaris]);
 
-  const persistHiddenChips = async (nextHidden: string[]) => {
-    setHiddenChips(nextHidden);
-    try {
-      window.localStorage.setItem(HIDDEN_CHIPS_STORAGE_KEY, JSON.stringify(nextHidden));
-    } catch {
-      // abaikan
-    }
+  const persistLokasiChipsToSheet = async (nextChips: string[]) => {
+    const deduped = Array.from(
+      new Map(
+        nextChips
+          .map((c) => c.trim())
+          .filter(Boolean)
+          .map((c) => [c.toLowerCase(), c])
+      ).values()
+    );
+    setLokasiChips(deduped);
+
+    const hiddenDefaults = DEFAULT_LOKASI_SARAN.filter(
+      (def) => !deduped.some((c) => c.toLowerCase() === def.toLowerCase())
+    );
 
     setSyncingChips(true);
     try {
       await postImarohAction({
         action: "updateProfil",
-        lokasi_hidden: JSON.stringify(nextHidden),
+        lokasi_chips: JSON.stringify(deduped),
+        lokasi_hidden: JSON.stringify(hiddenDefaults),
       });
     } catch (err) {
-      console.warn("Sinkronisasi lokasi_hidden ke Sheets:", err);
+      alert(
+        err instanceof Error
+          ? `Gagal menyinkronkan chip lokasi ke Sheets: ${err.message}`
+          : "Gagal menyinkronkan chip lokasi ke Sheets."
+      );
     } finally {
       setSyncingChips(false);
     }
   };
 
-  const lokasiChips = useMemo(() => {
-    const hiddenSet = new Set(hiddenChips.map((h) => h.toLowerCase()));
-    return DEFAULT_LOKASI_SARAN.filter((lok) => !hiddenSet.has(lok.toLowerCase()));
-  }, [hiddenChips]);
-
-  // Daftar opsi lokasi unik dari data yang ada (untuk filter)
+  // Daftar opsi lokasi unik dari data barang + chip aktif (untuk filter)
   const lokasiOptions = useMemo(() => {
     const mapLok = new Map<string, string>();
     inventarisList.forEach((item) => {
@@ -248,7 +254,24 @@ export default function AdminInventaris() {
     return Array.from(mapLok.values()).sort((a, b) => a.localeCompare(b, "id"));
   }, [inventarisList]);
 
-  // Daftar opsi kondisi unik (gabungan bawaan + data yang ada)
+  // Daftar semua lokasi yang pernah dipakai pada barang di database (termasuk yang salah ketik)
+  const lokasiTerpakaiDiBarang = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    inventarisList.forEach((item) => {
+      const lok = String(item.lokasi || "").trim();
+      if (!lok) return;
+      const key = lok.toLowerCase();
+      const prev = counts.get(key);
+      if (prev) {
+        prev.count += 1;
+      } else {
+        counts.set(key, { label: lok, count: 1 });
+      }
+    });
+    return Array.from(counts.values()).sort((a, b) => a.label.localeCompare(b.label, "id"));
+  }, [inventarisList]);
+
+  // Daftar opsi kondisi unik
   const kondisiOptions = useMemo(() => {
     const base = ["Baik", "Kurang Baik", "Perbaikan", "Rusak"];
     const setKon = new Set<string>(base);
@@ -303,28 +326,75 @@ export default function AdminInventaris() {
   };
 
   const handleRemoveChip = async (targetLok: string, mode: "tambah" | "edit") => {
-    const nextHidden = Array.from(
-      new Set([...hiddenChips.filter((h) => h.toLowerCase() !== targetLok.toLowerCase()), targetLok])
-    );
-    const remainingVisible = DEFAULT_LOKASI_SARAN.filter(
-      (lok) => !nextHidden.some((h) => h.toLowerCase() === lok.toLowerCase())
+    const remaining = lokasiChips.filter(
+      (lok) => lok.toLowerCase() !== targetLok.toLowerCase()
     );
 
     if (mode === "tambah" && lokasi.trim().toLowerCase() === targetLok.toLowerCase()) {
-      setLokasi(remainingVisible[0] || "");
+      setLokasi(remaining[0] || "");
     } else if (
       mode === "edit" &&
       editingItem &&
       String(editingItem.lokasi || "").trim().toLowerCase() === targetLok.toLowerCase()
     ) {
-      setEditingItem({ ...editingItem, lokasi: remainingVisible[0] || "" });
+      setEditingItem({ ...editingItem, lokasi: remaining[0] || "" });
     }
 
-    await persistHiddenChips(nextHidden);
+    await persistLokasiChipsToSheet(remaining);
+  };
+
+  const handleAddLokasiChip = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newLokasiChipInput.trim();
+    if (!clean) return;
+    setNewLokasiChipInput("");
+    await persistLokasiChipsToSheet([...lokasiChips, clean]);
+  };
+
+  const handleConfirmRenameLokasi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!renamingOldLok) return;
+    const oldName = renamingOldLok.trim();
+    const newName = renamingNewLok.trim();
+    if (!newName || oldName === newName) {
+      setRenamingOldLok(null);
+      setRenamingNewLok("");
+      return;
+    }
+
+    setSavingLokasiModal(true);
+    try {
+      const res = await postImarohAction({
+        action: "renameLokasiInventaris",
+        lokasi_lama: oldName,
+        lokasi_baru: newName,
+      });
+
+      const replacedChips = lokasiChips.map((c) =>
+        c.toLowerCase() === oldName.toLowerCase() ? newName : c
+      );
+      if (!replacedChips.some((c) => c.toLowerCase() === newName.toLowerCase())) {
+        replacedChips.push(newName);
+      }
+      await persistLokasiChipsToSheet(replacedChips);
+
+      if (lokasi.trim().toLowerCase() === oldName.toLowerCase()) {
+        setLokasi(newName);
+      }
+
+      alert(res.message || `Lokasi "${oldName}" berhasil diubah menjadi "${newName}".`);
+      setRenamingOldLok(null);
+      setRenamingNewLok("");
+      await loadDataInventaris();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal mengubah nama lokasi.");
+    } finally {
+      setSavingLokasiModal(false);
+    }
   };
 
   const handleRestoreDefaultChips = async () => {
-    await persistHiddenChips([]);
+    await persistLokasiChipsToSheet(DEFAULT_LOKASI_SARAN);
     if (!lokasi.trim()) {
       setLokasi(DEFAULT_LOKASI_SARAN[0]);
     }
@@ -350,13 +420,14 @@ export default function AdminInventaris() {
 
     setLoading(true);
     try {
+      const cleanLokasi = lokasi.trim() || "Ruang Utama Masjid";
       const res = await postImarohAction({
         action: "tambahInventaris",
         jenis_barang: jenisBarang,
         nama_barang: namaBarang,
         jumlah: Number(jumlah),
         kondisi: kondisi,
-        lokasi: lokasi.trim() || "Ruang Utama Masjid",
+        lokasi: cleanLokasi,
       });
 
       alert(
@@ -536,25 +607,27 @@ export default function AdminInventaris() {
               </div>
 
               <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
                   <label className="block text-xs font-semibold text-slate-700">
                     Lokasi Penyimpanan
                   </label>
                   <div className="flex items-center gap-2">
                     {syncingChips && (
-                      <span className="text-[10px] text-emerald-700 font-medium">
-                        Menyinkronkan...
+                      <span className="text-[10px] text-emerald-700 font-semibold">
+                        Menyinkronkan ke Sheets...
                       </span>
                     )}
-                    {hiddenChips.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleRestoreDefaultChips}
-                        className="text-[11px] font-semibold text-emerald-700 hover:underline"
-                      >
-                        Pulihkan Chip Default
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenamingOldLok(null);
+                        setRenamingNewLok("");
+                        setShowKelolaLokasi(true);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold transition"
+                    >
+                      ✏️ Kelola / Edit Salah Ketik Lokasi
+                    </button>
                   </div>
                 </div>
                 <input
@@ -588,7 +661,7 @@ export default function AdminInventaris() {
                         <button
                           type="button"
                           onClick={() => handleRemoveChip(lok, "tambah")}
-                          title={`Hapus chip "${lok}"`}
+                          title={`Hapus chip "${lok}" dari HP & PC`}
                           aria-label={`Hapus chip ${lok}`}
                           className={`px-1.5 py-1 border-l transition font-bold ${
                             active
@@ -603,7 +676,8 @@ export default function AdminInventaris() {
                   })}
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-400">
-                  Klik <strong>✕</strong> untuk menyembunyikan chip (tersinkron ke Sheets &amp; perangkat), atau klik <strong>Edit</strong> pada baris barang di tabel bawah jika salah ketik/salah ruangan.
+                  Chip lokasi tersinkron ke Google Sheets (HP &amp; PC). Klik{" "}
+                  <strong>✏️ Kelola / Edit Salah Ketik Lokasi</strong> untuk mengubah nama ruangan di semua barang sekaligus.
                 </p>
               </div>
 
@@ -801,6 +875,179 @@ export default function AdminInventaris() {
         </div>
       </div>
 
+      {/* MODAL KELOLA CHIP & RENAME SALAH KETIK LOKASI */}
+      {showKelolaLokasi && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 text-slate-800 space-y-5 my-auto">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-[#0b1c30]">
+                  Kelola Chip &amp; Perbaiki Salah Ketik Lokasi
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Perubahan otomatis tersimpan ke Google Sheets sehingga langsung sinkron antara HP dan PC.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowKelolaLokasi(false)}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Tambah chip baru */}
+            <form onSubmit={handleAddLokasiChip} className="flex gap-2">
+              <input
+                type="text"
+                value={newLokasiChipInput}
+                onChange={(e) => setNewLokasiChipInput(e.target.value)}
+                placeholder="Tambah chip ruangan baru (misal: Gudang Lantai 2)"
+                className="flex-1 px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600"
+              />
+              <button
+                type="submit"
+                disabled={syncingChips || !newLokasiChipInput.trim()}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+              >
+                + Tambah
+              </button>
+            </form>
+
+            {/* Daftar chip aktif */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-700">
+                  Chip Pilihan Cepat Aktif ({lokasiChips.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRestoreDefaultChips}
+                  disabled={syncingChips}
+                  className="text-[11px] font-semibold text-emerald-700 hover:underline disabled:opacity-50"
+                >
+                  Pulihkan Bawaan
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 max-h-40 overflow-y-auto">
+                {lokasiChips.length === 0 ? (
+                  <p className="text-xs text-slate-400">Tidak ada chip aktif.</p>
+                ) : (
+                  lokasiChips.map((lok) => (
+                    <div
+                      key={lok}
+                      className="inline-flex items-center rounded-lg bg-white border border-slate-200 text-[11px] font-medium text-slate-700 overflow-hidden"
+                    >
+                      <span className="px-2.5 py-1">{lok}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRenamingOldLok(lok);
+                          setRenamingNewLok(lok);
+                        }}
+                        title="Edit nama chip / lokasi"
+                        className="px-1.5 py-1 border-l border-slate-200 hover:bg-amber-50 text-amber-700 font-bold"
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveChip(lok, "tambah")}
+                        title="Hapus chip"
+                        className="px-1.5 py-1 border-l border-slate-200 hover:bg-rose-50 text-rose-600 font-bold"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Daftar lokasi yang sudah tercatat di data barang (untuk koreksi salah ketik massal) */}
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-slate-700 block">
+                Lokasi Tercatat di Data Barang ({lokasiTerpakaiDiBarang.length})
+              </span>
+              <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 max-h-48 overflow-y-auto">
+                {lokasiTerpakaiDiBarang.map((entry) => (
+                  <div
+                    key={entry.label}
+                    className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs bg-white"
+                  >
+                    <div>
+                      <span className="font-semibold text-slate-800">{entry.label}</span>
+                      <span className="ml-2 text-[11px] text-slate-400">
+                        ({entry.count} barang)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenamingOldLok(entry.label);
+                        setRenamingNewLok(entry.label);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold"
+                    >
+                      Perbaiki / Rename
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Form inline rename lokasi */}
+            {renamingOldLok && (
+              <form
+                onSubmit={handleConfirmRenameLokasi}
+                className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 space-y-2.5"
+              >
+                <p className="text-xs font-bold text-amber-950">
+                  Ubah nama lokasi &ldquo;{renamingOldLok}&rdquo; menjadi:
+                </p>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={renamingNewLok}
+                    onChange={(e) => setRenamingNewLok(e.target.value)}
+                    className="flex-1 px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    required
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingLokasiModal}
+                    className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    {savingLokasiModal ? "Menyimpan..." : "Terapkan"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRenamingOldLok(null);
+                      setRenamingNewLok("");
+                    }}
+                    className="px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-semibold text-slate-600"
+                  >
+                    Batal
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="flex justify-end pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowKelolaLokasi(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold"
+              >
+                Selesai
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* MODAL EDIT INVENTARIS */}
       {editingItem && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
@@ -909,7 +1156,7 @@ export default function AdminInventaris() {
                         <button
                           type="button"
                           onClick={() => handleRemoveChip(lok, "edit")}
-                          title={`Hapus chip "${lok}"`}
+                          title={`Hapus chip "${lok}" dari HP & PC`}
                           aria-label={`Hapus chip ${lok}`}
                           className={`px-1.5 py-1 border-l transition font-bold ${
                             active
