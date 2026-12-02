@@ -64,36 +64,38 @@ export default function ImarohMobileNav({
   const drawerOverlay =
     open && mounted
       ? createPortal(
-          <div className="fixed inset-0 z-[9999] flex justify-end">
+          <div className="fixed inset-0 z-[9999] flex justify-start">
             <div
               onClick={closeMenu}
-              className="fixed inset-0 bg-slate-950/50 backdrop-blur-[1px]"
+              className="fixed inset-0 bg-slate-950/55 backdrop-blur-[2px]"
               aria-hidden="true"
             />
 
             <nav
               id="imaroh-public-drawer"
               aria-label="Navigasi Cepat Portal Imaroh MBM"
-              className="relative z-10 flex h-[100dvh] w-80 max-w-[85vw] flex-col justify-between bg-white p-5 shadow-2xl border-l border-emerald-100"
+              className="relative z-10 flex h-[100dvh] w-80 max-w-[85vw] flex-col justify-between bg-white p-5 shadow-2xl border-r border-emerald-200/80"
             >
               <div className="overflow-y-auto pr-0.5">
-                <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-4">
+                <div className="flex items-center justify-between gap-2 border-b border-emerald-100 pb-4">
                   <div className="flex items-center gap-2.5 min-w-0">
                     {validLogo ? (
                       <img
                         src={validLogo}
                         alt={namaMasjid}
-                        className="h-9 w-9 rounded-full object-contain shrink-0"
+                        className="h-10 w-10 rounded-2xl object-contain bg-emerald-50/70 p-1 border border-emerald-200/80 shrink-0"
                       />
                     ) : (
-                      <span className="text-xl shrink-0">🕌</span>
+                      <div className="h-10 w-10 rounded-2xl bg-gradient-to-br from-[#064e3b] to-[#047857] text-white flex items-center justify-center text-lg shadow-sm shrink-0">
+                        🕌
+                      </div>
                     )}
                     <div className="min-w-0">
-                      <p className="text-sm font-extrabold text-[#0b1c30] truncate">
+                      <p className="text-sm font-extrabold text-[#064e3b] truncate">
                         {namaMasjid}
                       </p>
                       {lokasiSingkat && (
-                        <p className="text-[11px] text-slate-500 truncate">
+                        <p className="text-[11px] font-medium text-slate-500 truncate">
                           {lokasiSingkat}
                         </p>
                       )}
@@ -103,13 +105,13 @@ export default function ImarohMobileNav({
                     type="button"
                     onClick={closeMenu}
                     aria-label="Tutup menu"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 text-xs font-bold shrink-0"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-slate-500 hover:bg-emerald-50 hover:text-[#064e3b] text-xs font-bold shrink-0 transition"
                   >
                     ✕
                   </button>
                 </div>
 
-                <p className="mt-4 mb-2 px-2 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                <p className="mt-4 mb-2 px-2 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800/70">
                   Lompat ke Bagian Halaman
                 </p>
 
@@ -137,7 +139,7 @@ export default function ImarohMobileNav({
                 <a
                   href={adminHref}
                   onClick={closeMenu}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-4 py-2.5 text-xs font-bold text-[#047857] transition"
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#064e3b] to-[#047857] hover:brightness-110 text-white px-4 py-2.5 text-xs font-bold shadow-sm transition"
                 >
                   <span>🔐</span>
                   <span>Login Takmir / Admin</span>
@@ -157,15 +159,15 @@ export default function ImarohMobileNav({
         aria-expanded={open}
         aria-controls="imaroh-public-drawer"
         aria-label={open ? "Tutup menu navigasi" : "Buka menu navigasi"}
-        className="inline-flex h-9 w-9 sm:h-10 sm:w-10 items-center justify-center rounded-xl border border-emerald-200 bg-emerald-50 text-[#047857] hover:bg-emerald-100 transition shrink-0"
+        className="inline-flex h-10 w-10 sm:h-11 sm:w-11 items-center justify-center rounded-2xl border border-emerald-700/20 bg-gradient-to-b from-emerald-50 to-emerald-100/80 text-[#064e3b] hover:from-emerald-100 hover:to-emerald-200/70 shadow-[0_4px_12px_-4px_rgba(6,78,59,0.25)] active:scale-95 transition shrink-0"
       >
         {open ? (
-          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
         ) : (
-          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 12h16M4 18h16" />
+          <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M4 6.5h16M4 12h16M4 17.5h16" />
           </svg>
         )}
       </button>
