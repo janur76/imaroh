@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { fetchImarohData } from "@/lib/api";
 
@@ -37,6 +37,8 @@ const DEFAULT_LOKASI_SARAN = [
   "Gudang",
   "Kantor Takmir",
 ];
+
+const HIDDEN_CHIPS_STORAGE_KEY = "imaroh_inventaris_hidden_chips_v1";
 
 function getKondisiBadgeClass(kondisi?: string): string {
   const val = String(kondisi || "Baik").trim().toLowerCase();
@@ -83,6 +85,27 @@ function detectJenisFromIdOrName(idBarang?: string, namaBarang?: string): string
   return "Inventaris Lainnya";
 }
 
+function parseHiddenList(raw: unknown): string[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map((x) => String(x || "").trim()).filter(Boolean);
+  }
+  const str = String(raw || "").trim();
+  if (!str) return [];
+  try {
+    const parsed = JSON.parse(str);
+    if (Array.isArray(parsed)) {
+      return parsed.map((x) => String(x || "").trim()).filter(Boolean);
+    }
+  } catch {
+    // fallback koma / pipe
+  }
+  return str
+    .split(/[|,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
 async function postImarohAction(payload: Record<string, unknown>) {
   const res = await fetch("/api/imaroh", {
     method: "POST",
@@ -110,8 +133,9 @@ export default function AdminInventaris() {
   const [loading, setLoading] = useState(false);
   const [savingEdit, setSavingEdit] = useState(false);
 
-  // Daftar chip lokasi aktif (bisa dihapus satu per satu lewat tombol ✕)
-  const [lokasiChips, setLokasiChips] = useState<string[]>(DEFAULT_LOKASI_SARAN);
+  // Daftar chip lokasi yang disembunyikan (tersinkron via Sheets & localStorage)
+  const [hiddenChips, setHiddenChips] = useState<string[]>([]);
+  const [syncingChips, setSyncingChips] = useState(false);
 
   // Form input tambah barang baru
   const [jenisBarang, setJenisBarang] = useState<string>("Elektronik");
@@ -149,23 +173,68 @@ export default function AdminInventaris() {
     setEditJenisBarang(detectJenisFromIdOrName(item.id_barang, item.nama_barang));
   };
 
-  const loadDataInventaris = async () => {
+  const loadDataInventaris = useCallback(async () => {
     try {
       setLoading(true);
-      const result = await fetchImarohData("inventaris");
+      const result = await fetchImarohData("all");
       if (result && result.inventaris) {
         setInventarisList(result.inventaris);
+      }
+
+      const rawProfil = Array.isArray(result?.profil) ? result.profil[0] : result?.profil;
+      const fromSheet = parseHiddenList(rawProfil?.lokasi_hidden);
+
+      let fromLocal: string[] = [];
+      try {
+        const localRaw = window.localStorage.getItem(HIDDEN_CHIPS_STORAGE_KEY);
+        fromLocal = parseHiddenList(localRaw);
+      } catch {
+        // abaikan jika storage diblokir
+      }
+
+      const mergedHidden = fromSheet.length > 0 ? fromSheet : fromLocal;
+      setHiddenChips(mergedHidden);
+      try {
+        window.localStorage.setItem(HIDDEN_CHIPS_STORAGE_KEY, JSON.stringify(mergedHidden));
+      } catch {
+        // abaikan
       }
     } catch (err) {
       console.error("Gagal memuat inventaris:", err);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     loadDataInventaris();
-  }, []);
+  }, [loadDataInventaris]);
+
+  const persistHiddenChips = async (nextHidden: string[]) => {
+    setHiddenChips(nextHidden);
+    try {
+      window.localStorage.setItem(HIDDEN_CHIPS_STORAGE_KEY, JSON.stringify(nextHidden));
+    } catch {
+      // abaikan
+    }
+
+    setSyncingChips(true);
+    try {
+      await postImarohAction({
+        action: "updateProfil",
+        lokasi_hidden: JSON.stringify(nextHidden),
+      });
+    } catch (err) {
+      console.warn("Sinkronisasi lokasi_hidden ke Sheets:", err);
+    } finally {
+      setSyncingChips(false);
+    }
+  };
+
+  const lokasiChips = useMemo(() => {
+    const hiddenSet = new Set(hiddenChips.map((h) => h.toLowerCase()));
+    return DEFAULT_LOKASI_SARAN.filter((lok) => !hiddenSet.has(lok.toLowerCase()));
+  }, [hiddenChips]);
 
   // Daftar opsi lokasi unik dari data yang ada (untuk filter)
   const lokasiOptions = useMemo(() => {
@@ -233,23 +302,29 @@ export default function AdminInventaris() {
     setFilterLokasi("ALL");
   };
 
-  const handleRemoveChip = (targetLok: string, mode: "tambah" | "edit") => {
-    const sisa = lokasiChips.filter((lok) => lok.toLowerCase() !== targetLok.toLowerCase());
-    setLokasiChips(sisa);
+  const handleRemoveChip = async (targetLok: string, mode: "tambah" | "edit") => {
+    const nextHidden = Array.from(
+      new Set([...hiddenChips.filter((h) => h.toLowerCase() !== targetLok.toLowerCase()), targetLok])
+    );
+    const remainingVisible = DEFAULT_LOKASI_SARAN.filter(
+      (lok) => !nextHidden.some((h) => h.toLowerCase() === lok.toLowerCase())
+    );
 
     if (mode === "tambah" && lokasi.trim().toLowerCase() === targetLok.toLowerCase()) {
-      setLokasi(sisa[0] || "");
+      setLokasi(remainingVisible[0] || "");
     } else if (
       mode === "edit" &&
       editingItem &&
       String(editingItem.lokasi || "").trim().toLowerCase() === targetLok.toLowerCase()
     ) {
-      setEditingItem({ ...editingItem, lokasi: sisa[0] || "" });
+      setEditingItem({ ...editingItem, lokasi: remainingVisible[0] || "" });
     }
+
+    await persistHiddenChips(nextHidden);
   };
 
-  const handleRestoreDefaultChips = () => {
-    setLokasiChips(DEFAULT_LOKASI_SARAN);
+  const handleRestoreDefaultChips = async () => {
+    await persistHiddenChips([]);
     if (!lokasi.trim()) {
       setLokasi(DEFAULT_LOKASI_SARAN[0]);
     }
@@ -465,15 +540,22 @@ export default function AdminInventaris() {
                   <label className="block text-xs font-semibold text-slate-700">
                     Lokasi Penyimpanan
                   </label>
-                  {lokasiChips.length < DEFAULT_LOKASI_SARAN.length && (
-                    <button
-                      type="button"
-                      onClick={handleRestoreDefaultChips}
-                      className="text-[11px] font-semibold text-emerald-700 hover:underline"
-                    >
-                      Pulihkan Chip Default
-                    </button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {syncingChips && (
+                      <span className="text-[10px] text-emerald-700 font-medium">
+                        Menyinkronkan...
+                      </span>
+                    )}
+                    {hiddenChips.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleRestoreDefaultChips}
+                        className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                      >
+                        Pulihkan Chip Default
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <input
                   type="text"
@@ -521,7 +603,7 @@ export default function AdminInventaris() {
                   })}
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-400">
-                  Klik <strong>✕</strong> untuk menyembunyikan chip lokasi, atau klik <strong>Edit</strong> pada baris barang di tabel bawah jika salah ketik/salah ruangan.
+                  Klik <strong>✕</strong> untuk menyembunyikan chip (tersinkron ke Sheets &amp; perangkat), atau klik <strong>Edit</strong> pada baris barang di tabel bawah jika salah ketik/salah ruangan.
                 </p>
               </div>
 
