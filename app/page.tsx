@@ -488,7 +488,7 @@ export default function PublicPortal() {
   ) : (
     <span className="text-3xl sm:text-4xl leading-none drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]">🕌</span>
   )}
-</div>>
+</div>
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
