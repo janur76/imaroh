@@ -19,115 +19,12 @@ function formatRupiah(val: number): string {
 const INPUT_CLASS =
   "w-full px-3.5 py-2.5 rounded-xl bg-white border border-emerald-200/90 text-sm font-semibold text-slate-900 shadow-[inset_0_1px_2px_rgba(6,78,59,0.08),0_3px_8px_-2px_rgba(6,78,59,0.08)] focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-emerald-600 transition";
 
-function ZakatVisualEmblem() {
-  return (
-    <div className="relative flex items-center justify-center shrink-0">
-      <div className="w-24 h-20 sm:w-28 sm:h-24 rounded-2xl bg-gradient-to-br from-amber-300/25 via-emerald-400/15 to-amber-500/20 border border-amber-300/40 backdrop-blur-xs p-2 shadow-[0_10px_24px_-6px_rgba(0,0,0,0.35)] flex items-center justify-center">
-        <svg
-          viewBox="0 0 120 96"
-          className="w-full h-full overflow-visible"
-          role="img"
-          aria-label="Ilustrasi emas, dana zakat, dan tangan menyalurkan"
-        >
-          <defs>
-            <linearGradient id="goldBarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#fde68a" />
-              <stop offset="50%" stopColor="#f59e0b" />
-              <stop offset="100%" stopColor="#b45309" />
-            </linearGradient>
-            <linearGradient id="cashGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#a7f3d0" />
-              <stop offset="100%" stopColor="#10b981" />
-            </linearGradient>
-            <linearGradient id="handGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#fcd34d" />
-              <stop offset="100%" stopColor="#f59e0b" />
-            </linearGradient>
-          </defs>
-
-          {/* Lembaran Uang / Zakat */}
-          <g transform="translate(10, 12) rotate(-10)">
-            <rect
-              x="0"
-              y="0"
-              width="38"
-              height="22"
-              rx="4"
-              fill="url(#cashGrad)"
-              stroke="#ecfdf5"
-              strokeWidth="1.5"
-            />
-            <circle cx="19" cy="11" r="5" fill="#065f46" opacity="0.45" />
-            <text
-              x="19"
-              y="13.5"
-              textAnchor="middle"
-              fontSize="7"
-              fontWeight="800"
-              fill="#ffffff"
-            >
-              Rp
-            </text>
-          </g>
-
-          {/* Emas Batangan & Koin Emas */}
-          <g transform="translate(56, 10)">
-            <polygon
-              points="6,20 34,20 40,34 0,34"
-              fill="url(#goldBarGrad)"
-              stroke="#fef3c7"
-              strokeWidth="1.5"
-            />
-            <text
-              x="20"
-              y="30"
-              textAnchor="middle"
-              fontSize="6.5"
-              fontWeight="900"
-              fill="#451a03"
-            >
-              85g AU
-            </text>
-            <circle
-              cx="44"
-              cy="14"
-              r="9"
-              fill="url(#goldBarGrad)"
-              stroke="#fef3c7"
-              strokeWidth="1.5"
-            />
-            <text
-              x="44"
-              y="16.5"
-              textAnchor="middle"
-              fontSize="7"
-              fontWeight="900"
-              fill="#451a03"
-            >
-              ★
-            </text>
-          </g>
-
-          {/* Tangan Menyalurkan / Memberi */}
-          <g transform="translate(14, 52)">
-            <path
-              d="M4 22 C14 22, 22 18, 34 18 L66 18 C72 18, 76 22, 76 26 C76 30, 71 32, 65 32 L38 32 L24 38 L4 36 Z"
-              fill="url(#handGrad)"
-              stroke="#fef3c7"
-              strokeWidth="1.5"
-              strokeLinejoin="round"
-            />
-            <circle cx="52" cy="10" r="6.5" fill="url(#goldBarGrad)" stroke="#fef3c7" strokeWidth="1.2" />
-          </g>
-        </svg>
-      </div>
-    </div>
-  );
-}
-
 export default function ZakatCalculatorSection() {
   const [activeTab, setActiveTab] = useState<KalkulatorTab>("penghasilan");
   const [copied, setCopied] = useState<boolean>(false);
+  const [copiedRek, setCopiedRek] = useState<boolean>(false);
+  const [modelImgError, setModelImgError] = useState<boolean>(false);
+  const [emasImgError, setEmasImgError] = useState<boolean>(false);
 
   const [hargaEmas, setHargaEmas] = useState<number>(
     ZAKAT_DEFAULTS.DEFAULT_HARGA_EMAS_PER_GRAM
@@ -186,6 +83,16 @@ export default function ZakatCalculatorSection() {
     [jumlahJiwa, satuanFitrah, hargaBerasKg, hargaBerasLiter]
   );
 
+  const handleSalinRekening = async () => {
+    try {
+      await navigator.clipboard.writeText("7309779368");
+      setCopiedRek(true);
+      setTimeout(() => setCopiedRek(false), 2000);
+    } catch {
+      // Abaikan jika browser membatasi clipboard
+    }
+  };
+
   const handleSalinRingkasan = async () => {
     let text = "";
     if (activeTab === "penghasilan") {
@@ -232,54 +139,188 @@ export default function ZakatCalculatorSection() {
   return (
     <section
       id="kalkulator-zakat"
-      className="relative overflow-hidden bg-gradient-to-br from-[#ecfdf5] via-[#d1fae5]/85 to-[#fef3c7]/55 p-5 sm:p-6 md:p-8 rounded-3xl shadow-[0_22px_50px_-14px_rgba(6,78,59,0.28),0_6px_16px_-4px_rgba(180,83,9,0.12)] border-2 border-emerald-300/90 space-y-6"
+      className="relative overflow-hidden bg-gradient-to-b from-[#ecfdf5] via-white to-[#f0fdf4] rounded-3xl shadow-[0_24px_55px_-14px_rgba(6,78,59,0.26),0_6px_16px_-4px_rgba(180,83,9,0.12)] border-2 border-emerald-300/90"
     >
-      {/* Aksen Cahaya Emas & Zamrud */}
-      <div className="pointer-events-none absolute -right-16 -top-16 w-64 h-64 rounded-full bg-amber-300/25 blur-3xl" />
-      <div className="pointer-events-none absolute -left-14 -bottom-16 w-60 h-60 rounded-full bg-emerald-400/25 blur-3xl" />
+      {/* HERO BANNER: SAATNYA BERZAKAT (Responsif Mobile, Tablet & Desktop) */}
+      <div className="relative overflow-hidden bg-gradient-to-br from-[#16a34a] via-[#047857] to-[#064e3b] text-white px-5 pt-6 pb-8 sm:px-8 sm:pt-8 sm:pb-10 lg:px-10 lg:pt-9 lg:pb-11">
+        {/* Dekorasi Pita Emas & Confetti Halus */}
+        <svg
+          className="pointer-events-none absolute -top-4 -left-4 w-36 h-36 sm:w-48 sm:h-48 opacity-80"
+          viewBox="0 0 200 200"
+          fill="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="ribbonGoldL" x1="0" y1="0" x2="200" y2="200">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="50%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#b45309" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M-10 35 C35 10, 45 75, 18 115 C-5 148, 35 175, 58 145"
+            stroke="url(#ribbonGoldL)"
+            strokeWidth="12"
+            strokeLinecap="round"
+          />
+          <circle cx="95" cy="28" r="3" fill="#fde047" />
+          <circle cx="130" cy="48" r="2.5" fill="#a7f3d0" />
+        </svg>
 
-      {/* Banner Header Khusus Kalkulator Zakat */}
-      <div className="relative z-10 rounded-2xl bg-gradient-to-r from-[#064e3b] via-[#047857] to-[#065f46] text-white p-5 md:p-6 shadow-[0_14px_30px_-8px_rgba(6,78,59,0.42)] border border-amber-300/35 overflow-hidden">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-10"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 20% 20%, #fbbf24 1.5px, transparent 1.5px), radial-gradient(circle at 80% 70%, #fde68a 1.5px, transparent 1.5px)",
-            backgroundSize: "24px 24px",
-          }}
-        />
+        <svg
+          className="pointer-events-none absolute -top-3 -right-3 w-36 h-36 sm:w-52 sm:h-52 opacity-80"
+          viewBox="0 0 200 200"
+          fill="none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="ribbonGoldR" x1="200" y1="0" x2="0" y2="200">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="55%" stopColor="#eab308" />
+              <stop offset="100%" stopColor="#92400e" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M210 25 C160 15, 155 70, 185 95 C210 115, 165 150, 145 125"
+            stroke="url(#ribbonGoldR)"
+            strokeWidth="13"
+            strokeLinecap="round"
+          />
+          <circle cx="110" cy="34" r="3" fill="#fde047" />
+        </svg>
 
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4">
-            <ZakatVisualEmblem />
+        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          {/* Kolom Kiri Banner: Tipografi & CTA */}
+          <div className="lg:col-span-7 space-y-4">
+            <div className="inline-flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-amber-950 bg-gradient-to-r from-amber-200 via-amber-300 to-yellow-200 px-3 py-1 rounded-full shadow-sm">
+                Pedoman BAZNAS &amp; MUI • Nishab 85gr Emas
+              </span>
+              <span className="text-[10px] sm:text-[11px] font-bold text-emerald-50 bg-white/15 px-3 py-1 rounded-full border border-white/20">
+                Masjid Baitul Mu&apos;minin
+              </span>
+            </div>
 
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-amber-950 bg-gradient-to-r from-amber-200 via-amber-300 to-yellow-200 px-2.5 py-0.5 rounded-full shadow-xs">
-                  🧮 Kalkulator Interaktif • 2,5% / Nishab 85gr Emas
+            <div className="leading-none">
+              <h2 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-amber-300 drop-shadow-[0_3px_0_rgba(6,78,59,0.85)]">
+                Saatnya
+              </h2>
+              <p className="text-3xl sm:text-4xl md:text-5xl font-black italic tracking-tight text-white -mt-1 drop-shadow-[0_3px_10px_rgba(2,44,34,0.45)]">
+                Berzakat
+              </p>
+            </div>
+
+            <p className="text-xs sm:text-sm leading-relaxed text-emerald-50/95 max-w-xl">
+              Jangan tunda lagi! Saatnya kita berzakat untuk menebar manfaat dan keberkahan bagi
+              semua. Setiap rupiah zakat Anda sangat berarti bagi mustahik yang membutuhkan.
+            </p>
+
+            {/* Info Rekening BSI + Tombol Salin */}
+            <div className="inline-flex flex-wrap items-center gap-2.5 rounded-2xl bg-[#022c22]/45 backdrop-blur-xs border border-emerald-200/25 px-3.5 py-2.5">
+              <div className="text-left">
+                <span className="block text-[10px] font-semibold text-emerald-200">
+                  Bisa via transfer ke (A.N. MASJID BAITUL MUMININ):
                 </span>
-                <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-emerald-100 bg-white/10 px-2.5 py-0.5 rounded-full border border-white/15">
-                  Pedoman BAZNAS &amp; MUI
+                <span className="font-mono text-sm sm:text-base font-black tracking-wider text-amber-300 tabular-nums">
+                  7309779368 (BSI)
                 </span>
               </div>
+              <button
+                type="button"
+                onClick={handleSalinRekening}
+                className="px-3 py-1.5 rounded-xl bg-white hover:bg-amber-50 text-[#064e3b] text-[11px] font-extrabold transition shadow-xs"
+              >
+                {copiedRek ? "✓ Tersalin" : "📋 Salin Rek"}
+              </button>
+            </div>
 
-              <h3 className="text-lg sm:text-xl md:text-2xl font-black tracking-tight text-white">
-                Kalkulator Zakat Maal &amp; Zakat Fitrah
-              </h3>
-
-              <p className="text-xs text-emerald-100/90 max-w-xl">
-                Hitung estimasi zakat penghasilan, tabungan/emas, maupun zakat fitrah secara
-                langsung di perangkat Anda—aman, cepat, dan tanpa simpan data ke server.
-              </p>
+            {/* Tombol Konsultasi & Layanan Jemput Zakat */}
+            <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-1">
+              <a
+                href="https://wa.me/6285645618290?text=Assalamu%27alaikum%2C%20saya%20ingin%20konsultasi%20zakat%20Masjid%20Baitul%20Mu%27minin."
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-white hover:bg-emerald-50 text-[#047857] text-xs font-extrabold shadow-[0_8px_20px_-4px_rgba(2,44,34,0.4)] transition"
+              >
+                <span>💬</span>
+                <span>Konsultasi Zakat: 0856-4561-8290</span>
+              </a>
+              <a
+                href="https://wa.me/6285645618290?text=Assalamu%27alaikum%2C%20saya%20ingin%20layanan%20jemput%20zakat%20Masjid%20Baitul%20Mu%27minin."
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-gradient-to-r from-amber-300 via-amber-400 to-yellow-300 hover:brightness-105 text-[#022c22] text-xs font-extrabold shadow-[0_8px_20px_-4px_rgba(245,158,11,0.45)] transition"
+              >
+                <span>🤝</span>
+                <span>Layanan Jemput Zakat!</span>
+              </a>
             </div>
           </div>
 
-          {/* Segmented Tabs dengan Karakter Kontras */}
-          <div className="inline-flex flex-wrap gap-1.5 bg-[#022c22]/55 backdrop-blur-md p-1.5 rounded-2xl border border-amber-200/25 shadow-inner self-start lg:self-center">
+          {/* Kolom Kanan Banner: Foto Model (/zakat-model.png) */}
+          <div className="lg:col-span-5 flex justify-center lg:justify-end self-end">
+            {!modelImgError ? (
+              <img
+                src="/zakat-model.png"
+                alt="Ilustrasi Ajakan Berzakat Masjid Baitul Mu'minin"
+                onError={() => setModelImgError(true)}
+                className="w-52 sm:w-64 lg:w-72 xl:w-80 h-auto object-contain drop-shadow-[0_16px_28px_rgba(2,44,34,0.45)] select-none -mb-8 sm:-mb-10 lg:-mb-11"
+              />
+            ) : (
+              <div className="w-full max-w-xs rounded-3xl bg-white/10 backdrop-blur-md border border-amber-200/30 p-5 text-center space-y-2">
+                <div className="text-4xl">🤲✨</div>
+                <p className="text-xs font-extrabold text-amber-200 uppercase tracking-wider">
+                  Zakat Membersihkan Harta &amp; Jiwa
+                </p>
+                <p className="text-[11px] text-emerald-100/90">
+                  Kadar Zakat Maal 2,5% • Zakat Fitrah 2,5 kg / 3,5 liter beras per jiwa
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* STRIP TRANSISI PUTIH + EMAS BATANGAN + PILL AJAKAN HITUNG */}
+      <div className="relative z-20 bg-white border-b border-emerald-200/80 px-5 sm:px-8 lg:px-10 py-4 flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="flex items-center gap-3 text-xs text-slate-600">
+          {!emasImgError ? (
+            <img
+              src="/zakat-emas.png"
+              alt="Acuan Nishab Emas 85 Gram"
+              onError={() => setEmasImgError(true)}
+              className="w-16 sm:w-20 h-auto object-contain -mt-6 sm:-mt-8 drop-shadow-md shrink-0"
+            />
+          ) : (
+            <span className="text-2xl shrink-0">🪙</span>
+          )}
+          <div>
+            <span className="font-extrabold text-[#064e3b] block">
+              Simulasi Mandiri &amp; 100% Privasi Terjaga
+            </span>
+            <span className="text-[11px] text-slate-500">
+              Perhitungan berlangsung langsung di perangkat Anda tanpa menyimpan data pribadi ke server.
+            </span>
+          </div>
+        </div>
+
+        <div className="w-full md:w-auto text-center px-5 py-2.5 rounded-2xl bg-gradient-to-r from-[#16a34a] to-[#047857] text-white text-xs sm:text-sm font-extrabold shadow-[0_8px_18px_-4px_rgba(4,120,87,0.4)]">
+          Silakan Hitung Zakat Bapak/Ibu dengan Aplikasi di Bawah Ini:
+        </div>
+      </div>
+
+      {/* AREA KALKULATOR INTERAKTIF */}
+      <div className="p-5 sm:p-6 md:p-8 space-y-6 bg-gradient-to-br from-[#ecfdf5]/85 via-[#d1fae5]/55 to-[#fef3c7]/35">
+        {/* Tab Switcher Jenis Zakat */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-[#064e3b]">
+            Pilih Jenis Perhitungan Zakat:
+          </span>
+          <div className="grid grid-cols-3 sm:inline-flex gap-1.5 bg-white p-1.5 rounded-2xl border border-emerald-200/90 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.16)]">
             {(
               [
-                { id: "penghasilan", label: "💼 Zakat Penghasilan" },
-                { id: "simpanan", label: "🪙 Tabungan & Emas" },
+                { id: "penghasilan", label: "💼 Penghasilan" },
+                { id: "simpanan", label: "🪙 Tabungan/Emas" },
                 { id: "fitrah", label: "🌾 Zakat Fitrah" },
               ] as { id: KalkulatorTab; label: string }[]
             ).map((tab) => {
@@ -289,10 +330,10 @@ export default function ZakatCalculatorSection() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all ${
+                  className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-extrabold transition-all text-center ${
                     active
-                      ? "bg-gradient-to-r from-amber-300 to-amber-400 text-[#022c22] shadow-[0_6px_16px_-3px_rgba(251,191,36,0.55)]"
-                      : "text-emerald-100/90 hover:text-white hover:bg-white/10"
+                      ? "bg-[#047857] text-white shadow-[0_6px_14px_-3px_rgba(4,120,87,0.45)]"
+                      : "text-[#064e3b]/80 hover:text-[#022c22] hover:bg-emerald-50"
                   }`}
                 >
                   {tab.label}
@@ -301,411 +342,409 @@ export default function ZakatCalculatorSection() {
             })}
           </div>
         </div>
-      </div>
 
-      {/* Body Grid: Form Kiri & Panel Hasil Kanan */}
-      <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Kolom Input (7 Kolom) */}
-        <div className="lg:col-span-7 space-y-4">
-          {activeTab === "penghasilan" && (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-white/95 p-3.5 rounded-2xl border border-emerald-200/90 shadow-[0_10px_22px_-6px_rgba(6,78,59,0.16),0_2px_6px_-1px_rgba(6,78,59,0.08)]">
-                <span className="text-xs font-extrabold text-[#064e3b]">
-                  Periode Perhitungan:
-                </span>
-                <div className="inline-flex gap-1 bg-emerald-50 p-1 rounded-xl border border-emerald-200/80 shadow-inner">
-                  {(["bulanan", "tahunan"] as PeriodePenghasilan[]).map((p) => (
+        {/* Grid Form Kiri & Hasil Kanan */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Kolom Input (7 Kolom) */}
+          <div className="lg:col-span-7 space-y-4">
+            {activeTab === "penghasilan" && (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-white p-3.5 rounded-2xl border border-emerald-200/90 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.14)]">
+                  <span className="text-xs font-extrabold text-[#064e3b]">
+                    Periode Perhitungan:
+                  </span>
+                  <div className="inline-flex gap-1 bg-emerald-50 p-1 rounded-xl border border-emerald-200/80 shadow-inner">
+                    {(["bulanan", "tahunan"] as PeriodePenghasilan[]).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setPeriode(p)}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold capitalize transition-all ${
+                          periode === p
+                            ? "bg-[#047857] text-white shadow-xs"
+                            : "text-[#064e3b]/80 hover:bg-white"
+                        }`}
+                      >
+                        {p}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[#064e3b]">
+                      Gaji / Penghasilan Utama ({periode === "bulanan" ? "per Bulan" : "per Tahun"})
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={penghasilanUtama || ""}
+                      onChange={(e) => setPenghasilanUtama(Number(e.target.value) || 0)}
+                      placeholder="Contoh: 10000000"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[#064e3b]">
+                      Bonus / Pendapatan Lainnya (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={pendapatanLain || ""}
+                      onChange={(e) => setPendapatanLain(Number(e.target.value) || 0)}
+                      placeholder="Opsional, misal: 2000000"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[#064e3b]">
+                      Kebutuhan Pokok / Utang Jatuh Tempo (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={pengurangKewajiban || ""}
+                      onChange={(e) => setPengurangKewajiban(Number(e.target.value) || 0)}
+                      placeholder="Opsional (0 jika hitung bruto)"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[#064e3b]">
+                      Acuan Harga Emas Murni / gram (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={hargaEmas || ""}
+                      onChange={(e) => setHargaEmas(Number(e.target.value) || 0)}
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+
+            {activeTab === "simpanan" && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[#064e3b]">
+                      Saldo Tabungan / Giro / Deposito (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={saldoTabungan || ""}
+                      onChange={(e) => setSaldoTabungan(Number(e.target.value) || 0)}
+                      placeholder="Contoh: 100000000"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[#064e3b]">
+                      Nilai Emas / Perak / Aset Simpanan (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={nilaiEmasDanAset || ""}
+                      onChange={(e) => setNilaiEmasDanAset(Number(e.target.value) || 0)}
+                      placeholder="Di luar perhiasan wajar"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[#064e3b]">
+                      Utang Jatuh Tempo Mendesak (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={utangJatuhTempo || ""}
+                      onChange={(e) => setUtangJatuhTempo(Number(e.target.value) || 0)}
+                      placeholder="Opsional"
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-xs font-bold text-[#064e3b]">
+                      Acuan Harga Emas Murni / gram (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={hargaEmas || ""}
+                      onChange={(e) => setHargaEmas(Number(e.target.value) || 0)}
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+                </div>
+
+                <label className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-white border border-emerald-200/90 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.14)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={memenuhiHaul}
+                    onChange={(e) => setMemenuhiHaul(e.target.checked)}
+                    className="w-4 h-4 accent-[#047857] rounded"
+                  />
+                  <span className="text-xs font-semibold text-[#064e3b]">
+                    Harta simpanan ini sudah tersimpan genap 1 tahun Hijriah/Masehi (memenuhi syarat{" "}
+                    <strong>Haul</strong>)
+                  </span>
+                </label>
+              </>
+            )}
+
+            {activeTab === "fitrah" && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-[#064e3b]">
+                    Jumlah Jiwa (Tanggungan)
+                  </label>
+                  <div className="flex items-center gap-1.5">
                     <button
-                      key={p}
                       type="button"
-                      onClick={() => setPeriode(p)}
-                      className={`px-3 py-1 rounded-lg text-xs font-bold capitalize transition-all ${
-                        periode === p
-                          ? "bg-[#047857] text-white shadow-[0_4px_10px_-2px_rgba(4,120,87,0.45)]"
-                          : "text-[#064e3b]/80 hover:bg-white"
-                      }`}
+                      aria-label="Kurangi jumlah jiwa"
+                      onClick={() => setJumlahJiwa((prev) => Math.max(1, prev - 1))}
+                      className="w-10 h-10 shrink-0 rounded-xl bg-white hover:bg-emerald-50 active:scale-95 text-[#047857] border border-emerald-200/90 font-black text-base flex items-center justify-center shadow-2xs transition"
                     >
-                      {p}
+                      −
                     </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-[#064e3b]">
-                    Gaji / Penghasilan Utama ({periode === "bulanan" ? "per Bulan" : "per Tahun"})
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={penghasilanUtama || ""}
-                    onChange={(e) => setPenghasilanUtama(Number(e.target.value) || 0)}
-                    placeholder="Contoh: 10000000"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-[#064e3b]">
-                    Bonus / Pendapatan Lainnya (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={pendapatanLain || ""}
-                    onChange={(e) => setPendapatanLain(Number(e.target.value) || 0)}
-                    placeholder="Opsional, misal: 2000000"
-                    className={INPUT_CLASS}
-                  />
+                    <input
+                      type="number"
+                      min={1}
+                      step={1}
+                      inputMode="numeric"
+                      value={jumlahJiwa}
+                      onChange={(e) =>
+                        setJumlahJiwa(Math.max(1, Math.floor(Number(e.target.value) || 1)))
+                      }
+                      className={`${INPUT_CLASS} text-center px-2`}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Tambah jumlah jiwa"
+                      onClick={() => setJumlahJiwa((prev) => prev + 1)}
+                      className="w-10 h-10 shrink-0 rounded-xl bg-[#047857] hover:bg-emerald-800 active:scale-95 text-white border border-emerald-700 font-black text-base flex items-center justify-center shadow-xs transition"
+                    >
+                      +
+                    </button>
+                  </div>
                 </div>
 
                 <div className="space-y-1">
                   <label className="block text-xs font-bold text-[#064e3b]">
-                    Kebutuhan Pokok / Utang Jatuh Tempo (Rp)
+                    Satuan Takaran Beras
                   </label>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={pengurangKewajiban || ""}
-                    onChange={(e) => setPengurangKewajiban(Number(e.target.value) || 0)}
-                    placeholder="Opsional (0 jika hitung bruto)"
+                  <select
+                    value={satuanFitrah}
+                    onChange={(e) => setSatuanFitrah(e.target.value as SatuanFitrah)}
                     className={INPUT_CLASS}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-[#064e3b]">
-                    Acuan Harga Emas Murni / gram (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={hargaEmas || ""}
-                    onChange={(e) => setHargaEmas(Number(e.target.value) || 0)}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-              </div>
-            </>
-          )}
-
-          {activeTab === "simpanan" && (
-            <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-[#064e3b]">
-                    Saldo Tabungan / Giro / Deposito (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={saldoTabungan || ""}
-                    onChange={(e) => setSaldoTabungan(Number(e.target.value) || 0)}
-                    placeholder="Contoh: 100000000"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-[#064e3b]">
-                    Nilai Emas / Perak / Aset Simpanan (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={nilaiEmasDanAset || ""}
-                    onChange={(e) => setNilaiEmasDanAset(Number(e.target.value) || 0)}
-                    placeholder="Di luar perhiasan wajar"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-[#064e3b]">
-                    Utang Jatuh Tempo Mendesak (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={utangJatuhTempo || ""}
-                    onChange={(e) => setUtangJatuhTempo(Number(e.target.value) || 0)}
-                    placeholder="Opsional"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="block text-xs font-bold text-[#064e3b]">
-                    Acuan Harga Emas Murni / gram (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={hargaEmas || ""}
-                    onChange={(e) => setHargaEmas(Number(e.target.value) || 0)}
-                    className={INPUT_CLASS}
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-center gap-2.5 p-3.5 rounded-2xl bg-white/95 border border-emerald-200/90 shadow-[0_10px_22px_-6px_rgba(6,78,59,0.16),0_2px_6px_-1px_rgba(6,78,59,0.08)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={memenuhiHaul}
-                  onChange={(e) => setMemenuhiHaul(e.target.checked)}
-                  className="w-4 h-4 accent-[#047857] rounded"
-                />
-                <span className="text-xs font-semibold text-[#064e3b]">
-                  Harta simpanan ini sudah tersimpan genap 1 tahun Hijriah/Masehi (memenuhi syarat{" "}
-                  <strong>Haul</strong>)
-                </span>
-              </label>
-            </>
-          )}
-
-          {activeTab === "fitrah" && (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-[#064e3b]">
-                  Jumlah Jiwa (Tanggungan)
-                </label>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    aria-label="Kurangi jumlah jiwa"
-                    onClick={() => setJumlahJiwa((prev) => Math.max(1, prev - 1))}
-                    className="w-10 h-10 shrink-0 rounded-xl bg-white hover:bg-emerald-50 active:scale-95 text-[#047857] border border-emerald-200/90 font-black text-base flex items-center justify-center shadow-[0_2px_6px_-1px_rgba(6,78,59,0.08)] transition"
                   >
-                    −
-                  </button>
+                    <option value="kg">Kilogram (2,5 kg / jiwa)</option>
+                    <option value="liter">Liter (3,5 liter / jiwa)</option>
+                  </select>
+                </div>
+
+                <div className="space-y-1">
+                  <label className="block text-xs font-bold text-[#064e3b]">
+                    Harga Beras per {satuanFitrah === "kg" ? "Kg" : "Liter"} (Rp)
+                  </label>
                   <input
                     type="number"
-                    min={1}
-                    step={1}
+                    min={0}
                     inputMode="numeric"
-                    value={jumlahJiwa}
-                    onChange={(e) =>
-                      setJumlahJiwa(Math.max(1, Math.floor(Number(e.target.value) || 1)))
-                    }
-                    className={`${INPUT_CLASS} text-center px-2`}
+                    value={satuanFitrah === "kg" ? hargaBerasKg || "" : hargaBerasLiter || ""}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) || 0;
+                      if (satuanFitrah === "kg") setHargaBerasKg(val);
+                      else setHargaBerasLiter(val);
+                    }}
+                    className={INPUT_CLASS}
                   />
-                  <button
-                    type="button"
-                    aria-label="Tambah jumlah jiwa"
-                    onClick={() => setJumlahJiwa((prev) => prev + 1)}
-                    className="w-10 h-10 shrink-0 rounded-xl bg-[#047857] hover:bg-emerald-800 active:scale-95 text-white border border-emerald-700 font-black text-base flex items-center justify-center shadow-[0_4px_10px_-2px_rgba(4,120,87,0.35)] transition"
-                  >
-                    +
-                  </button>
                 </div>
               </div>
+            )}
 
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-[#064e3b]">
-                  Satuan Takaran Beras
-                </label>
-                <select
-                  value={satuanFitrah}
-                  onChange={(e) => setSatuanFitrah(e.target.value as SatuanFitrah)}
-                  className={INPUT_CLASS}
-                >
-                  <option value="kg">Kilogram (2,5 kg / jiwa)</option>
-                  <option value="liter">Liter (3,5 liter / jiwa)</option>
-                </select>
-              </div>
-
-              <div className="space-y-1">
-                <label className="block text-xs font-bold text-[#064e3b]">
-                  Harga Beras per {satuanFitrah === "kg" ? "Kg" : "Liter"} (Rp)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  inputMode="numeric"
-                  value={satuanFitrah === "kg" ? hargaBerasKg || "" : hargaBerasLiter || ""}
-                  onChange={(e) => {
-                    const val = Number(e.target.value) || 0;
-                    if (satuanFitrah === "kg") setHargaBerasKg(val);
-                    else setHargaBerasLiter(val);
-                  }}
-                  className={INPUT_CLASS}
-                />
-              </div>
+            {/* Catatan Dasar Ketentuan */}
+            <div className="rounded-2xl bg-white border border-amber-200/80 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.12)] p-3.5 text-[11px] leading-relaxed text-[#064e3b]/90">
+              <strong className="text-[#022c22]">Dasar Perhitungan:</strong> Mengacu ketentuan umum{" "}
+              <strong>BAZNAS &amp; MUI</strong> (kadar zakat maal/penghasilan <strong>2,5%</strong>{" "}
+              dengan nishab setara <strong>85 gram emas murni</strong>; zakat fitrah{" "}
+              <strong>2,5 kg</strong> atau <strong>3,5 liter</strong> beras per jiwa). Sesuaikan
+              nilai harga emas/beras di atas mengikuti harga pasar atau ketetapan SK setempat.
             </div>
-          )}
-
-          {/* Catatan Dasar Ketentuan */}
-          <div className="rounded-2xl bg-white/95 border border-amber-200/80 shadow-[0_10px_22px_-6px_rgba(6,78,59,0.14),0_2px_6px_-1px_rgba(180,83,9,0.08)] p-3.5 text-[11px] leading-relaxed text-[#064e3b]/90">
-            <strong className="text-[#022c22]">Dasar Perhitungan:</strong> Mengacu ketentuan umum{" "}
-            <strong>BAZNAS &amp; MUI</strong> (kadar zakat maal/penghasilan <strong>2,5%</strong>{" "}
-            dengan nishab setara <strong>85 gram emas murni</strong>; zakat fitrah{" "}
-            <strong>2,5 kg</strong> atau <strong>3,5 liter</strong> beras per jiwa). Sesuaikan nilai
-            harga emas/beras di atas mengikuti harga pasar atau ketetapan SK setempat.
           </div>
-        </div>
 
-        {/* Kolom Hasil (5 Kolom) - Kartu Highlight Emas & Zamrud */}
-        <div className="lg:col-span-5 rounded-3xl bg-gradient-to-b from-white via-white to-amber-50/45 border-2 border-amber-300/75 shadow-[0_20px_42px_-10px_rgba(6,78,59,0.28),0_8px_18px_-4px_rgba(217,119,6,0.16)] p-5 md:p-6 space-y-4">
-          {activeTab === "penghasilan" && (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#065f46]">
-                  Hasil Zakat Penghasilan
-                </span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow-2xs ${
-                    hasilPenghasilan.wajibZakat
-                      ? "bg-[#047857] text-white"
-                      : "bg-amber-50 text-amber-900 border border-amber-300/80"
-                  }`}
-                >
-                  {hasilPenghasilan.wajibZakat ? "Wajib Zakat" : "Belum Mencapai Nishab"}
-                </span>
-              </div>
-
-              <div className="rounded-2xl bg-gradient-to-r from-emerald-50/90 to-amber-50/80 border border-emerald-200/80 p-3.5">
-                <span className="text-xs font-semibold text-[#065f46]">
-                  Kewajiban Zakat (2,5%)
-                </span>
-                <div className="text-2xl md:text-3xl font-black text-[#022c22] tabular-nums mt-0.5">
-                  {formatRupiah(hasilPenghasilan.nominalZakat)}
-                </div>
-              </div>
-
-              <div className="space-y-1.5 pt-2 border-t border-emerald-200/80 text-xs">
-                <div className="flex justify-between text-slate-700">
-                  <span>Penghasilan Terhitung:</span>
-                  <strong className="tabular-nums">
-                    {formatRupiah(hasilPenghasilan.penghasilanBersih)}
-                  </strong>
-                </div>
-                <div className="flex justify-between text-slate-700">
-                  <span>
-                    Nishab ({periode === "bulanan" ? "85 gr emas / 12" : "85 gr emas"}):
+          {/* Kolom Hasil (5 Kolom) */}
+          <div className="lg:col-span-5 rounded-3xl bg-gradient-to-b from-white via-white to-amber-50/50 border-2 border-amber-300/80 shadow-[0_20px_42px_-10px_rgba(6,78,59,0.26),0_8px_18px_-4px_rgba(217,119,6,0.16)] p-5 md:p-6 space-y-4">
+            {activeTab === "penghasilan" && (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#065f46]">
+                    Hasil Zakat Penghasilan
                   </span>
-                  <strong className="tabular-nums">
-                    {formatRupiah(hasilPenghasilan.nishabBerlaku)}
-                  </strong>
-                </div>
-              </div>
-            </>
-          )}
-
-          {activeTab === "simpanan" && (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#065f46]">
-                  Hasil Zakat Tabungan / Emas
-                </span>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow-2xs ${
-                    hasilSimpanan.wajibZakat
-                      ? "bg-[#047857] text-white"
-                      : "bg-amber-50 text-amber-900 border border-amber-300/80"
-                  }`}
-                >
-                  {hasilSimpanan.wajibZakat ? "Wajib Zakat" : "Belum Wajib Zakat"}
-                </span>
-              </div>
-
-              <div className="rounded-2xl bg-gradient-to-r from-emerald-50/90 to-amber-50/80 border border-emerald-200/80 p-3.5">
-                <span className="text-xs font-semibold text-[#065f46]">
-                  Kewajiban Zakat Maal (2,5%)
-                </span>
-                <div className="text-2xl md:text-3xl font-black text-[#022c22] tabular-nums mt-0.5">
-                  {formatRupiah(hasilSimpanan.nominalZakat)}
-                </div>
-              </div>
-
-              <div className="space-y-1.5 pt-2 border-t border-emerald-200/80 text-xs">
-                <div className="flex justify-between text-slate-700">
-                  <span>Harta Bersih Wajib Zakat:</span>
-                  <strong className="tabular-nums">
-                    {formatRupiah(hasilSimpanan.hartaBersih)}
-                  </strong>
-                </div>
-                <div className="flex justify-between text-slate-700">
-                  <span>Nishab Tahunan (85 gr emas):</span>
-                  <strong className="tabular-nums">
-                    {formatRupiah(hasilSimpanan.nishabTahunan)}
-                  </strong>
-                </div>
-                {hasilSimpanan.alasanBelumWajib && (
-                  <p className="text-[11px] text-amber-950 bg-amber-100/80 border border-amber-300/80 rounded-xl p-2 mt-2">
-                    {hasilSimpanan.alasanBelumWajib}
-                  </p>
-                )}
-              </div>
-            </>
-          )}
-
-          {activeTab === "fitrah" && (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#065f46]">
-                  Hasil Zakat Fitrah
-                </span>
-                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#047857] text-white shadow-2xs">
-                  {hasilFitrah.jumlahJiwa} Jiwa
-                </span>
-              </div>
-
-              <div className="rounded-2xl bg-gradient-to-r from-emerald-50/90 to-amber-50/80 border border-emerald-200/80 p-3.5">
-                <span className="text-xs font-semibold text-[#065f46]">
-                  Estimasi Nominal Uang
-                </span>
-                <div className="text-2xl md:text-3xl font-black text-[#022c22] tabular-nums mt-0.5">
-                  {formatRupiah(hasilFitrah.nominalUang)}
-                </div>
-              </div>
-
-              <div className="space-y-1.5 pt-2 border-t border-emerald-200/80 text-xs">
-                <div className="flex justify-between text-slate-700">
-                  <span>
-                    Takaran Beras ({hasilFitrah.takaranPerJiwa} {hasilFitrah.satuan}/jiwa):
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow-2xs ${
+                      hasilPenghasilan.wajibZakat
+                        ? "bg-[#047857] text-white"
+                        : "bg-amber-50 text-amber-900 border border-amber-300/80"
+                    }`}
+                  >
+                    {hasilPenghasilan.wajibZakat ? "Wajib Zakat" : "Belum Mencapai Nishab"}
                   </span>
-                  <strong className="tabular-nums">
-                    {hasilFitrah.totalBeras.toLocaleString("id-ID")} {hasilFitrah.satuan}
-                  </strong>
                 </div>
-                <div className="flex justify-between text-slate-700">
-                  <span>Harga Acuan Beras:</span>
-                  <strong className="tabular-nums">
-                    {formatRupiah(
-                      satuanFitrah === "kg" ? hargaBerasKg : hargaBerasLiter
-                    )}{" "}
-                    / {satuanFitrah}
-                  </strong>
-                </div>
-              </div>
-            </>
-          )}
 
-          {/* Tombol Aksi */}
-          <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
-            <button
-              type="button"
-              onClick={handleSalinRingkasan}
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-white hover:bg-amber-50/70 text-[#047857] border border-emerald-200 text-xs font-bold transition shadow-[0_4px_10px_-2px_rgba(6,78,59,0.12)]"
-            >
-              {copied ? "✓ Hasil Tersalin" : "📋 Salin Rincian"}
-            </button>
-            <button
-              type="button"
-              onClick={scrollToQris}
-              className="flex-1 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#047857] to-[#065f46] hover:from-emerald-800 hover:to-[#064e3b] text-white text-xs font-bold transition shadow-[0_8px_18px_-4px_rgba(4,120,87,0.45)]"
-            >
-              💳 Tunaikan via QRIS
-            </button>
+                <div className="rounded-2xl bg-gradient-to-r from-emerald-50/90 to-amber-50/80 border border-emerald-200/80 p-3.5">
+                  <span className="text-xs font-semibold text-[#065f46]">
+                    Kewajiban Zakat (2,5%)
+                  </span>
+                  <div className="text-2xl md:text-3xl font-black text-[#022c22] tabular-nums mt-0.5">
+                    {formatRupiah(hasilPenghasilan.nominalZakat)}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-emerald-200/80 text-xs">
+                  <div className="flex justify-between text-slate-700">
+                    <span>Penghasilan Terhitung:</span>
+                    <strong className="tabular-nums">
+                      {formatRupiah(hasilPenghasilan.penghasilanBersih)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between text-slate-700">
+                    <span>
+                      Nishab ({periode === "bulanan" ? "85 gr emas / 12" : "85 gr emas"}):
+                    </span>
+                    <strong className="tabular-nums">
+                      {formatRupiah(hasilPenghasilan.nishabBerlaku)}
+                    </strong>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {activeTab === "simpanan" && (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#065f46]">
+                    Hasil Zakat Tabungan / Emas
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold shadow-2xs ${
+                      hasilSimpanan.wajibZakat
+                        ? "bg-[#047857] text-white"
+                        : "bg-amber-50 text-amber-900 border border-amber-300/80"
+                    }`}
+                  >
+                    {hasilSimpanan.wajibZakat ? "Wajib Zakat" : "Belum Wajib Zakat"}
+                  </span>
+                </div>
+
+                <div className="rounded-2xl bg-gradient-to-r from-emerald-50/90 to-amber-50/80 border border-emerald-200/80 p-3.5">
+                  <span className="text-xs font-semibold text-[#065f46]">
+                    Kewajiban Zakat Maal (2,5%)
+                  </span>
+                  <div className="text-2xl md:text-3xl font-black text-[#022c22] tabular-nums mt-0.5">
+                    {formatRupiah(hasilSimpanan.nominalZakat)}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-emerald-200/80 text-xs">
+                  <div className="flex justify-between text-slate-700">
+                    <span>Harta Bersih Wajib Zakat:</span>
+                    <strong className="tabular-nums">
+                      {formatRupiah(hasilSimpanan.hartaBersih)}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between text-slate-700">
+                    <span>Nishab Tahunan (85 gr emas):</span>
+                    <strong className="tabular-nums">
+                      {formatRupiah(hasilSimpanan.nishabTahunan)}
+                    </strong>
+                  </div>
+                  {hasilSimpanan.alasanBelumWajib && (
+                    <p className="text-[11px] text-amber-950 bg-amber-100/80 border border-amber-300/80 rounded-xl p-2 mt-2">
+                      {hasilSimpanan.alasanBelumWajib}
+                    </p>
+                  )}
+                </div>
+              </>
+            )}
+
+            {activeTab === "fitrah" && (
+              <>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#065f46]">
+                    Hasil Zakat Fitrah
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#047857] text-white shadow-2xs">
+                    {hasilFitrah.jumlahJiwa} Jiwa
+                  </span>
+                </div>
+
+                <div className="rounded-2xl bg-gradient-to-r from-emerald-50/90 to-amber-50/80 border border-emerald-200/80 p-3.5">
+                  <span className="text-xs font-semibold text-[#065f46]">
+                    Estimasi Nominal Uang
+                  </span>
+                  <div className="text-2xl md:text-3xl font-black text-[#022c22] tabular-nums mt-0.5">
+                    {formatRupiah(hasilFitrah.nominalUang)}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5 pt-2 border-t border-emerald-200/80 text-xs">
+                  <div className="flex justify-between text-slate-700">
+                    <span>
+                      Takaran Beras ({hasilFitrah.takaranPerJiwa} {hasilFitrah.satuan}/jiwa):
+                    </span>
+                    <strong className="tabular-nums">
+                      {hasilFitrah.totalBeras.toLocaleString("id-ID")} {hasilFitrah.satuan}
+                    </strong>
+                  </div>
+                  <div className="flex justify-between text-slate-700">
+                    <span>Harga Acuan Beras:</span>
+                    <strong className="tabular-nums">
+                      {formatRupiah(satuanFitrah === "kg" ? hargaBerasKg : hargaBerasLiter)} /{" "}
+                      {satuanFitrah}
+                    </strong>
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* Tombol Aksi */}
+            <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={handleSalinRingkasan}
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-white hover:bg-amber-50/70 text-[#047857] border border-emerald-200 text-xs font-bold transition shadow-[0_4px_10px_-2px_rgba(6,78,59,0.12)]"
+              >
+                {copied ? "✓ Hasil Tersalin" : "📋 Salin Rincian"}
+              </button>
+              <button
+                type="button"
+                onClick={scrollToQris}
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#047857] to-[#065f46] hover:from-emerald-800 hover:to-[#064e3b] text-white text-xs font-bold transition shadow-[0_8px_18px_-4px_rgba(4,120,87,0.45)]"
+              >
+                💳 Tunaikan via BSI / QRIS
+              </button>
+            </div>
           </div>
         </div>
       </div>
