@@ -476,21 +476,19 @@ export default function PublicPortal() {
       {/* Top Navbar Publik — Dark Emerald & Gold Accent untuk Logo Putih */}
       <header className="sticky top-0 z-50 bg-gradient-to-r from-[#022c22]/95 via-[#064e3b]/95 to-[#047857]/95 backdrop-blur-md border-b border-emerald-700/60 shadow-[0_10px_28px_-10px_rgba(2,44,34,0.55)]">
         <div className="h-1 w-full bg-gradient-to-r from-amber-400/90 via-emerald-400 to-amber-300/90" />
-        <div className="max-w-7xl mx-auto px-4 md:px-8 py-3 md:py-3.5 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-            <div className="relative shrink-0">
+        <div className="max-w-7xl mx-auto px-4 md:px-8 py-3 md:py-3.5 flex items-center justify-between gap-3.5">
+          <div className="flex items-center gap-4 sm:gap-5 min-w-0">
+            <div className="relative shrink-0 flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16">
               {profil.logo_url ? (
-                <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-white/10 border border-white/20 p-1.5 flex items-center justify-center shadow-[0_6px_16px_-6px_rgba(0,0,0,0.4)]">
-                  <img
-                    src={profil.logo_url}
-                    alt="Logo Masjid"
-                    className="w-full h-full object-contain"
-                  />
-                </div>
+                <img
+                  src={profil.logo_url}
+                  alt="Logo Masjid"
+                  className="w-12 h-12 sm:w-14 sm:h-14 scale-[1.3] object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
+                />
               ) : (
-                <div className="w-12 h-12 sm:w-13 sm:h-13 rounded-2xl bg-white/10 border border-white/20 text-white flex items-center justify-center text-2xl shadow-md">
+                <span className="text-4xl sm:text-5xl leading-none drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]">
                   🕌
-                </div>
+                </span>
               )}
             </div>
 
