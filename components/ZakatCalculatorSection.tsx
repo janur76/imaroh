@@ -12,6 +12,8 @@ import {
 
 type KalkulatorTab = "penghasilan" | "simpanan" | "fitrah";
 
+const ZAKAT_BLOCK_URL = "https://imaroh.kalibu.id/#kalkulator-zakat";
+
 function formatRupiah(val: number): string {
   return `Rp ${Math.round(val || 0).toLocaleString("id-ID")}`;
 }
@@ -19,10 +21,54 @@ function formatRupiah(val: number): string {
 const INPUT_CLASS =
   "w-full px-3.5 py-2.5 rounded-xl bg-white border border-emerald-200/90 text-sm font-semibold text-slate-900 shadow-[inset_0_1px_2px_rgba(6,78,59,0.08),0_3px_8px_-2px_rgba(6,78,59,0.08)] focus:outline-none focus:ring-2 focus:ring-amber-400/50 focus:border-emerald-600 transition";
 
+function WhatsAppIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91 0-2.65-1.03-5.14-2.9-7.01A9.816 9.816 0 0 0 12.04 2zm5.82 14.01c-.24.68-1.41 1.3-1.96 1.38-.51.08-1.16.11-1.87-.12-.43-.14-.99-.32-1.7-.63-2.99-1.29-4.94-4.31-5.09-4.51-.15-.2-1.22-1.62-1.22-3.09 0-1.47.77-2.19 1.04-2.49.27-.3.6-.37.8-.37.2 0 .4 0 .57.01.18.01.43-.07.67.51.24.58.83 2.02.9 2.17.07.15.12.32.02.52-.1.2-.15.32-.3.5-.15.17-.31.39-.45.52-.15.15-.3.31-.13.61.17.3.77 1.27 1.65 2.06 1.14 1.01 2.09 1.33 2.39 1.48.3.15.47.12.65-.07.17-.2.75-.87.95-1.17.2-.3.4-.25.67-.15.27.1 1.74.82 2.04.97.3.15.5.22.57.35.08.12.08.72-.16 1.4z" />
+    </svg>
+  );
+}
+
+function FacebookIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M13.5 22v-8.2h2.76l.41-3.2H13.5V8.55c0-.93.26-1.56 1.59-1.56h1.7V4.13c-.29-.04-1.3-.13-2.48-.13-2.45 0-4.13 1.5-4.13 4.25v2.35H7.4v3.2h2.78V22h3.32z" />
+    </svg>
+  );
+}
+
+function InstagramIcon({ className = "w-4 h-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+      <circle cx="12" cy="12" r="4.2" />
+      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 function IslamicSparkleOverlay() {
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-      {/* Ornamen Bintang Islami (Rub el Hizb) & Bulan Sabit Halus */}
       <svg
         className="w-full h-full opacity-85"
         viewBox="0 0 1200 520"
@@ -41,72 +87,48 @@ function IslamicSparkleOverlay() {
           </linearGradient>
         </defs>
 
-        {/* Bintang 8-Sudut Islami Halus di Kiri Atas & Tengah */}
         <g transform="translate(265, 68)" opacity="0.28" stroke="#fde68a" strokeWidth="1.5">
           <rect x="-14" y="-14" width="28" height="28" rx="3" />
-          <rect
-            x="-14"
-            y="-14"
-            width="28"
-            height="28"
-            rx="3"
-            transform="rotate(45)"
-          />
+          <rect x="-14" y="-14" width="28" height="28" rx="3" transform="rotate(45)" />
           <circle cx="0" cy="0" r="5" fill="#fde68a" stroke="none" />
         </g>
 
         <g transform="translate(645, 92)" opacity="0.22" stroke="#a7f3d0" strokeWidth="1.5">
           <rect x="-16" y="-16" width="32" height="32" rx="3" />
-          <rect
-            x="-16"
-            y="-16"
-            width="32"
-            height="32"
-            rx="3"
-            transform="rotate(45)"
-          />
+          <rect x="-16" y="-16" width="32" height="32" rx="3" transform="rotate(45)" />
         </g>
 
-        {/* Bulan Sabit Emas Halus di Area Tengah-Atas */}
         <path
           d="M520 56 A16 16 0 1 0 538 78 A12.5 12.5 0 1 1 520 56 Z"
           fill="url(#sparkleGold)"
           opacity="0.55"
         />
 
-        {/* Kilau Bintang 4-Sudut (Bling-Bling Sparkles) */}
-        {/* Sparkle 1: Dekat Judul Saatnya Berzakat */}
         <path
           d="M355 128 C357 136, 361 140, 369 142 C361 144, 357 148, 355 156 C353 148, 349 144, 341 142 C349 140, 353 136, 355 128 Z"
           fill="url(#sparkleGold)"
         />
-        {/* Sparkle 2: Bagian Atas Tengah */}
         <path
           d="M445 38 C446.5 44, 449.5 47, 455.5 48.5 C449.5 50, 446.5 53, 445 59 C443.5 53, 440.5 50, 434.5 48.5 C440.5 47, 443.5 44, 445 38 Z"
           fill="#fef08a"
         />
-        {/* Sparkle 3: Tengah Kanan */}
         <path
           d="M742 152 C744 160, 748 164, 756 166 C748 168, 744 172, 742 180 C740 172, 736 168, 728 166 C736 164, 740 160, 742 152 Z"
           fill="url(#sparkleGold)"
         />
-        {/* Sparkle 4: Kiri Bawah Banner */}
         <path
           d="M92 385 C93.5 391, 96.5 394, 102.5 395.5 C96.5 397, 93.5 400, 92 406 C90.5 400, 87.5 397, 81.5 395.5 C87.5 394, 90.5 391, 92 385 Z"
           fill="url(#sparkleMint)"
         />
-        {/* Sparkle 5: Tengah Bawah */}
         <path
           d="M585 352 C586.5 357, 589 359.5, 594 361 C589 362.5, 586.5 365, 585 370 C583.5 365, 581 362.5, 576 361 C581 359.5, 583.5 357, 585 352 Z"
           fill="#fde047"
         />
-        {/* Sparkle 6: Kanan Atas */}
         <path
           d="M845 54 C846.5 60, 849.5 63, 855.5 64.5 C849.5 66, 846.5 69, 845 75 C843.5 69, 840.5 66, 834.5 64.5 C840.5 63, 843.5 60, 845 54 Z"
           fill="url(#sparkleMint)"
         />
 
-        {/* Titik-Titik Kilau Emas & Mint */}
         <circle cx="195" cy="52" r="4" fill="#fde047" opacity="0.85" />
         <circle cx="310" cy="42" r="3" fill="#a7f3d0" opacity="0.75" />
         <circle cx="395" cy="96" r="3.5" fill="#fbbf24" opacity="0.85" />
@@ -128,6 +150,8 @@ export default function ZakatCalculatorSection() {
   const [activeTab, setActiveTab] = useState<KalkulatorTab>("penghasilan");
   const [copied, setCopied] = useState<boolean>(false);
   const [copiedRek, setCopiedRek] = useState<boolean>(false);
+  const [copiedBlockLink, setCopiedBlockLink] = useState<boolean>(false);
+  const [copiedIg, setCopiedIg] = useState<boolean>(false);
   const [modelImgError, setModelImgError] = useState<boolean>(false);
   const [emasImgError, setEmasImgError] = useState<boolean>(false);
 
@@ -188,6 +212,44 @@ export default function ZakatCalculatorSection() {
     [jumlahJiwa, satuanFitrah, hargaBerasKg, hargaBerasLiter]
   );
 
+  const buildBlockShareText = () =>
+    [
+      `*Kalkulator & Layanan Zakat — Masjid Baitul Mu'minin*`,
+      `Hitung mandiri Zakat Penghasilan, Tabungan/Emas, maupun Zakat Fitrah sesuai pedoman BAZNAS & MUI:`,
+      ZAKAT_BLOCK_URL,
+      `Transfer Zakat: BSI 7309779368 (A.N. MASJID BAITUL MUMININ)`,
+    ].join("\n");
+
+  const buildRingkasanText = () => {
+    if (activeTab === "penghasilan") {
+      return [
+        `*Simulasi Zakat Penghasilan (${periode === "bulanan" ? "Bulanan" : "Tahunan"})*`,
+        `Penghasilan Bersih: ${formatRupiah(hasilPenghasilan.penghasilanBersih)}`,
+        `Nishab (${periode === "bulanan" ? "85 gr emas / 12" : "85 gr emas"}): ${formatRupiah(hasilPenghasilan.nishabBerlaku)}`,
+        `Status: ${hasilPenghasilan.wajibZakat ? "Wajib Zakat (2,5%)" : "Belum Mencapai Nishab"}`,
+        `Kewajiban Zakat: ${formatRupiah(hasilPenghasilan.nominalZakat)}`,
+        `Hitung mandiri di: ${ZAKAT_BLOCK_URL}`,
+      ].join("\n");
+    }
+    if (activeTab === "simpanan") {
+      return [
+        `*Simulasi Zakat Maal (Tabungan / Emas)*`,
+        `Harta Bersih: ${formatRupiah(hasilSimpanan.hartaBersih)}`,
+        `Nishab (85 gr emas): ${formatRupiah(hasilSimpanan.nishabTahunan)}`,
+        `Status: ${hasilSimpanan.wajibZakat ? "Wajib Zakat (2,5%)" : "Belum Wajib Zakat"}`,
+        `Kewajiban Zakat: ${formatRupiah(hasilSimpanan.nominalZakat)}`,
+        `Hitung mandiri di: ${ZAKAT_BLOCK_URL}`,
+      ].join("\n");
+    }
+    return [
+      `*Simulasi Zakat Fitrah*`,
+      `Jumlah Jiwa: ${hasilFitrah.jumlahJiwa} jiwa`,
+      `Takaran Beras: ${hasilFitrah.totalBeras.toLocaleString("id-ID")} ${hasilFitrah.satuan}`,
+      `Estimasi Nominal Uang: ${formatRupiah(hasilFitrah.nominalUang)}`,
+      `Hitung mandiri di: ${ZAKAT_BLOCK_URL}`,
+    ].join("\n");
+  };
+
   const handleSalinRekening = async () => {
     try {
       await navigator.clipboard.writeText("7309779368");
@@ -198,37 +260,31 @@ export default function ZakatCalculatorSection() {
     }
   };
 
-  const handleSalinRingkasan = async () => {
-    let text = "";
-    if (activeTab === "penghasilan") {
-      text = [
-        `*Simulasi Zakat Penghasilan (${periode === "bulanan" ? "Bulanan" : "Tahunan"})*`,
-        `Penghasilan Bersih: ${formatRupiah(hasilPenghasilan.penghasilanBersih)}`,
-        `Nishab (${periode === "bulanan" ? "85 gr emas / 12" : "85 gr emas"}): ${formatRupiah(hasilPenghasilan.nishabBerlaku)}`,
-        `Status: ${hasilPenghasilan.wajibZakat ? "Wajib Zakat (2,5%)" : "Belum Mencapai Nishab"}`,
-        `Kewajiban Zakat: ${formatRupiah(hasilPenghasilan.nominalZakat)}`,
-      ].join("\n");
-    } else if (activeTab === "simpanan") {
-      text = [
-        `*Simulasi Zakat Maal (Tabungan / Emas)*`,
-        `Harta Bersih: ${formatRupiah(hasilSimpanan.hartaBersih)}`,
-        `Nishab (85 gr emas): ${formatRupiah(hasilSimpanan.nishabTahunan)}`,
-        `Status: ${hasilSimpanan.wajibZakat ? "Wajib Zakat (2,5%)" : "Belum Wajib Zakat"}`,
-        `Kewajiban Zakat: ${formatRupiah(hasilSimpanan.nominalZakat)}`,
-      ].join("\n");
-    } else {
-      text = [
-        `*Simulasi Zakat Fitrah*`,
-        `Jumlah Jiwa: ${hasilFitrah.jumlahJiwa} jiwa`,
-        `Takaran Beras: ${hasilFitrah.totalBeras.toLocaleString("id-ID")} ${hasilFitrah.satuan}`,
-        `Estimasi Nominal Uang: ${formatRupiah(hasilFitrah.nominalUang)}`,
-      ].join("\n");
-    }
-
+  const handleSalinLinkBlok = async () => {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(ZAKAT_BLOCK_URL);
+      setCopiedBlockLink(true);
+      setTimeout(() => setCopiedBlockLink(false), 2000);
+    } catch {
+      // Abaikan jika browser membatasi clipboard
+    }
+  };
+
+  const handleSalinRingkasan = async () => {
+    try {
+      await navigator.clipboard.writeText(buildRingkasanText());
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Abaikan jika browser membatasi clipboard
+    }
+  };
+
+  const handleSalinUntukIg = async () => {
+    try {
+      await navigator.clipboard.writeText(buildRingkasanText());
+      setCopiedIg(true);
+      setTimeout(() => setCopiedIg(false), 2500);
     } catch {
       // Abaikan jika browser membatasi clipboard
     }
@@ -241,17 +297,26 @@ export default function ZakatCalculatorSection() {
     }
   };
 
+  const waBlockShareUrl = `https://wa.me/?text=${encodeURIComponent(buildBlockShareText())}`;
+  const fbBlockShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+    ZAKAT_BLOCK_URL
+  )}`;
+
+  const waResultShareUrl = `https://wa.me/?text=${encodeURIComponent(buildRingkasanText())}`;
+  const fbResultShareUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+    ZAKAT_BLOCK_URL
+  )}`;
+
   return (
     <section
       id="kalkulator-zakat"
       className="relative bg-gradient-to-b from-[#ecfdf5] via-white to-[#f0fdf4] rounded-3xl shadow-[0_24px_55px_-14px_rgba(6,78,59,0.26),0_6px_16px_-4px_rgba(180,83,9,0.12)] border-2 border-emerald-300/90"
     >
-      {/* HERO BANNER: SAATNYA BERZAKAT (Responsif Mobile, Tablet & Desktop) */}
+      {/* HERO BANNER: SAATNYA BERZAKAT */}
       <div className="relative overflow-hidden rounded-t-[22px] bg-gradient-to-br from-[#16a34a] via-[#047857] to-[#064e3b] text-white px-5 pt-6 pb-10 sm:px-8 sm:pt-8 sm:pb-12 lg:px-10 lg:pt-9 lg:pb-14">
-        {/* Bling-Bling Islami, Kilau Bintang & Titik Cahaya */}
         <IslamicSparkleOverlay />
 
-        {/* Dekorasi Pita Emas & Confetti Halus */}
+        {/* Dekorasi Pita Emas */}
         <svg
           className="pointer-events-none absolute -top-4 -left-4 w-36 h-36 sm:w-48 sm:h-48 opacity-80"
           viewBox="0 0 200 200"
@@ -298,7 +363,7 @@ export default function ZakatCalculatorSection() {
         </svg>
 
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-          {/* Kolom Kiri Banner: Tipografi & CTA */}
+          {/* Kolom Kiri Banner */}
           <div className="lg:col-span-7 space-y-4">
             <div className="inline-flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-amber-950 bg-gradient-to-r from-amber-200 via-amber-300 to-yellow-200 px-3 py-1 rounded-full shadow-sm">
@@ -342,15 +407,15 @@ export default function ZakatCalculatorSection() {
               </button>
             </div>
 
-            {/* Tombol Konsultasi & Layanan Jemput Zakat */}
-            <div className="flex flex-col sm:flex-row flex-wrap gap-2.5 pt-1">
+            {/* Tombol Konsultasi WA, Jemput Zakat & Bagikan Blok Zakat */}
+            <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 pt-1">
               <a
                 href="https://wa.me/6285645618290?text=Assalamu%27alaikum%2C%20saya%20ingin%20konsultasi%20zakat%20Masjid%20Baitul%20Mu%27minin."
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-white hover:bg-emerald-50 text-[#047857] text-xs font-extrabold shadow-[0_8px_20px_-4px_rgba(2,44,34,0.4)] transition"
               >
-                <span>💬</span>
+                <WhatsAppIcon className="w-4 h-4 text-[#16a34a] shrink-0" />
                 <span>Konsultasi Zakat: 0856-4561-8290</span>
               </a>
               <a
@@ -362,10 +427,43 @@ export default function ZakatCalculatorSection() {
                 <span>🤝</span>
                 <span>Layanan Jemput Zakat!</span>
               </a>
+
+              {/* Bagikan Blok Zakat */}
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#022c22]/45 border border-white/20 px-2.5 py-1.5 self-start sm:self-auto">
+                <span className="text-[10px] font-bold text-emerald-100 pl-1">Bagikan:</span>
+                <a
+                  href={waBlockShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Bagikan Kalkulator Zakat ke WhatsApp"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 hover:bg-white text-[#047857] text-[11px] font-extrabold transition"
+                >
+                  <WhatsAppIcon className="w-3.5 h-3.5 text-[#16a34a]" />
+                  <span>WA</span>
+                </a>
+                <a
+                  href={fbBlockShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Bagikan Kalkulator Zakat ke Facebook"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/95 hover:bg-white text-[#0369a1] text-[11px] font-extrabold transition"
+                >
+                  <FacebookIcon className="w-3.5 h-3.5 text-[#0284c7]" />
+                  <span>FB</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={handleSalinLinkBlok}
+                  title="Salin tautan langsung blok zakat"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-300/95 hover:bg-amber-300 text-[#022c22] text-[11px] font-extrabold transition"
+                >
+                  <span>{copiedBlockLink ? "✓ Link" : "🔗 Link"}</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Kolom Kanan Banner: Foto Model (/zakat-model.png) */}
+          {/* Kolom Kanan Banner: Foto Model */}
           <div className="lg:col-span-5 flex justify-center lg:justify-end self-end">
             {!modelImgError ? (
               <img
@@ -389,7 +487,7 @@ export default function ZakatCalculatorSection() {
         </div>
       </div>
 
-      {/* STRIP TRANSISI PUTIH + EMAS BATANGAN (+160% NAIK KE AREA HIJAU DI ATAS) + PILL AJAKAN HITUNG */}
+      {/* STRIP TRANSISI PUTIH + EMAS BATANGAN + PILL AJAKAN HITUNG */}
       <div className="relative z-20 bg-white border-b border-emerald-200/80 px-5 sm:px-8 lg:px-10 py-4 sm:py-5 flex flex-col md:flex-row items-center justify-between gap-4 sm:gap-5">
         <div className="flex items-center gap-4 sm:gap-5 text-xs text-slate-600">
           {!emasImgError ? (
@@ -836,7 +934,7 @@ export default function ZakatCalculatorSection() {
               </>
             )}
 
-            {/* Tombol Aksi */}
+            {/* Tombol Aksi Utama */}
             <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
               <button
                 type="button"
@@ -852,6 +950,43 @@ export default function ZakatCalculatorSection() {
               >
                 💳 Tunaikan via BSI / QRIS
               </button>
+            </div>
+
+            {/* Tombol Share Hasil Simulasi */}
+            <div className="pt-2 border-t border-emerald-200/70 space-y-1.5">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 text-center">
+                Bagikan Hasil Simulasi:
+              </span>
+              <div className="grid grid-cols-3 gap-2">
+                <a
+                  href={waResultShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white hover:bg-emerald-50 border border-emerald-200 text-[11px] font-bold text-[#065f46] transition shadow-2xs"
+                >
+                  <WhatsAppIcon className="w-3.5 h-3.5 text-[#16a34a] shrink-0" />
+                  <span>WA</span>
+                </a>
+
+                <a
+                  href={fbResultShareUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 text-[11px] font-bold text-[#0369a1] transition shadow-2xs"
+                >
+                  <FacebookIcon className="w-3.5 h-3.5 text-[#0284c7] shrink-0" />
+                  <span>FB</span>
+                </a>
+
+                <button
+                  type="button"
+                  onClick={handleSalinUntukIg}
+                  className="inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl bg-white hover:bg-pink-50 border border-pink-200 text-[11px] font-bold text-[#be185d] transition shadow-2xs"
+                >
+                  <InstagramIcon className="w-3.5 h-3.5 text-[#db2777] shrink-0" />
+                  <span>{copiedIg ? "✓ Tersalin" : "IG"}</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
