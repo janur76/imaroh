@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, FormEvent, ChangeEvent } from "react";
+import { useEffect, useState, useCallback, useRef, FormEvent, ChangeEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
 
@@ -82,31 +82,35 @@ function normalizeMultiFotoInput(rawInput: string): string {
 async function compressImageFile(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
   if (!file.type.startsWith("image/")) return file;
 
-  const bitmap = await createImageBitmap(file);
-  const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
-  const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
-  const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
+    const targetWidth = Math.max(1, Math.round(bitmap.width * scale));
+    const targetHeight = Math.max(1, Math.round(bitmap.height * scale));
 
-  const canvas = document.createElement("canvas");
-  canvas.width = targetWidth;
-  canvas.height = targetHeight;
+    const canvas = document.createElement("canvas");
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
 
-  const ctx = canvas.getContext("2d");
-  if (!ctx) {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      bitmap.close();
+      return file;
+    }
+
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
     bitmap.close();
+
+    const blob: Blob | null = await new Promise((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/jpeg", quality)
+    );
+
+    if (!blob) return file;
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "foto-kegiatan";
+    return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+  } catch {
     return file;
   }
-
-  ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
-  bitmap.close();
-
-  const blob: Blob | null = await new Promise((resolve) =>
-    canvas.toBlob((b) => resolve(b), "image/jpeg", quality)
-  );
-
-  if (!blob) return file;
-  const baseName = file.name.replace(/\.[^.]+$/, "") || "foto-kegiatan";
-  return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
 }
 
 function getErrorMessage(err: unknown): string {
@@ -118,6 +122,8 @@ function getErrorMessage(err: unknown): string {
 }
 
 export default function AdminKegiatanPage() {
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+
   const [list, setList] = useState<BeritaItem[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
@@ -179,6 +185,19 @@ export default function AdminKegiatanPage() {
     });
   }
 
+  function hapusSatuFotoPreview(targetUrl: string) {
+    setForm((prev) => {
+      const sisa = prev.foto_url
+        .split(/[\n,]+/)
+        .map((u) => normalizeDriveImageUrl(u))
+        .filter((u) => u && u !== targetUrl);
+      return {
+        ...prev,
+        foto_url: sisa.join("\n"),
+      };
+    });
+  }
+
   async function handleGalleryUpload(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
@@ -207,7 +226,9 @@ export default function AdminKegiatanPage() {
 
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.ok) {
-          throw new Error(data?.error || data?.message || "Gagal mengunggah foto ke Google Drive");
+          throw new Error(
+            data?.error || data?.message || "Gagal mengunggah foto ke Google Drive"
+          );
         }
 
         const directUrl =
@@ -225,12 +246,16 @@ export default function AdminKegiatanPage() {
       if (uploadedUrls.length > 0) {
         setForm((prev) => ({
           ...prev,
-          foto_url: normalizeMultiFotoInput([prev.foto_url, ...uploadedUrls].filter(Boolean).join("\n")),
+          foto_url: normalizeMultiFotoInput(
+            [prev.foto_url, ...uploadedUrls].filter(Boolean).join("\n")
+          ),
         }));
-        setUploadStatusText(`${uploadedUrls.length} foto berhasil dikompres & masuk ke daftar.`);
+        setUploadStatusText(
+          `${uploadedUrls.length} foto berhasil dikompres & masuk ke daftar.`
+        );
         setPesan({
           tipe: "ok",
-          teks: `${uploadedUrls.length} foto dari galeri berhasil dikompres, disimpan ke Google Drive, dan siap dipublikasikan.`,
+          teks: `${uploadedUrls.length} foto dari galeri berhasil dikompres, disimpan ke Google Drive, dan siap disimpan.`,
         });
       }
     } catch (err) {
@@ -465,8 +490,11 @@ export default function AdminKegiatanPage() {
                   Foto Kegiatan (Galeri HP atau Link Google Drive)
                 </label>
 
-                <label
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer transition border ${
+                <button
+                  type="button"
+                  disabled={uploadingPhoto}
+                  onClick={() => galleryInputRef.current?.click()}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition border ${
                     uploadingPhoto
                       ? "bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed"
                       : "bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700 shadow-2xs"
@@ -474,15 +502,17 @@ export default function AdminKegiatanPage() {
                 >
                   <span>📷</span>
                   <span>{uploadingPhoto ? "Mengunggah..." : "Pilih dari Galeri HP"}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    disabled={uploadingPhoto}
-                    onChange={handleGalleryUpload}
-                    className="sr-only"
-                  />
-                </label>
+                </button>
+
+                <input
+                  ref={galleryInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={uploadingPhoto}
+                  onChange={handleGalleryUpload}
+                  className="hidden"
+                />
               </div>
 
               <textarea
@@ -515,13 +545,21 @@ export default function AdminKegiatanPage() {
                 {previewPhotos.map((url, idx) => (
                   <div
                     key={`${url}-${idx}`}
-                    className="h-24 rounded-xl bg-white border border-slate-200 overflow-hidden"
+                    className="relative h-24 rounded-xl bg-white border border-slate-200 overflow-hidden group"
                   >
                     <img
                       src={url}
                       alt={`Pratinjau ${idx + 1}`}
                       className="w-full h-full object-cover"
                     />
+                    <button
+                      type="button"
+                      onClick={() => hapusSatuFotoPreview(url)}
+                      title="Hapus foto ini dari daftar"
+                      className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-slate-900/75 hover:bg-rose-600 text-white text-[10px] font-bold transition"
+                    >
+                      ✕
+                    </button>
                   </div>
                 ))}
               </div>
