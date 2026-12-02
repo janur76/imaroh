@@ -217,7 +217,7 @@ export default function ZakatCalculatorSection() {
   const buildBlockShareText = () =>
     [
       `*Kalkulator & Layanan Zakat — Masjid Baitul Mu'minin*`,
-      `Hitung mandiri Zakat Penghasilan, Tabungan/Emas, maupun Zakat Fitrah sesuai pedoman BAZNAS & MUI:`,
+      `Hitung mandiri Zakat Penghasilan, Tabungan / Emas, maupun Zakat Fitrah sesuai pedoman BAZNAS & MUI:`,
       ZAKAT_BLOCK_URL,
       `Poster Zakat: ${POSTER_ZAKAT_URL}`,
       `Transfer Zakat: BSI 7309779368 (A.N. MASJID BAITUL MUMININ)`,
@@ -573,11 +573,11 @@ export default function ZakatCalculatorSection() {
           <span className="text-xs font-extrabold uppercase tracking-wider text-[#064e3b]">
             Pilih Jenis Perhitungan Zakat:
           </span>
-          <div className="grid grid-cols-3 sm:inline-flex gap-1.5 bg-white p-1.5 rounded-2xl border border-emerald-200/90 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.16)]">
+          <div className="flex flex-wrap items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-emerald-200/90 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.16)] max-w-full">
             {(
               [
                 { id: "penghasilan", label: "💼 Penghasilan" },
-                { id: "simpanan", label: "🪙 Tabungan/Emas" },
+                { id: "simpanan", label: "🪙 Tabungan / Emas" },
                 { id: "fitrah", label: "🌾 Zakat Fitrah" },
               ] as { id: KalkulatorTab; label: string }[]
             ).map((tab) => {
@@ -587,7 +587,7 @@ export default function ZakatCalculatorSection() {
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-extrabold transition-all text-center ${
+                  className={`min-w-0 whitespace-nowrap leading-none px-3 sm:px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition-all text-center ${
                     active
                       ? "bg-[#047857] text-white shadow-[0_6px_14px_-3px_rgba(4,120,87,0.45)]"
                       : "text-[#064e3b]/80 hover:text-[#022c22] hover:bg-emerald-50"
