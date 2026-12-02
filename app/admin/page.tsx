@@ -1212,79 +1212,82 @@ export default function AdminDashboard() {
       `}</style>
 
       <div className="max-w-7xl mx-auto space-y-6 print:max-w-full print:space-y-4">
-        {/* Top Bar Admin */}
-        <div className="print:hidden bg-white p-5 md:p-6 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
+        {/* Top Bar Admin Hijau Gradasi */}
+        <div className="print:hidden relative overflow-hidden bg-gradient-to-br from-[#022c22] via-[#064e3b] to-[#047857] text-white p-5 md:p-6 rounded-3xl border border-emerald-500/30 shadow-lg flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+          <div className="relative z-10">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs uppercase tracking-wider font-semibold text-[#047857] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+              <span className="text-[11px] uppercase tracking-wider font-bold text-emerald-300 bg-white/10 px-3 py-1 rounded-full border border-emerald-300/25">
                 Panel Superadmin DKM • ISAK 35
               </span>
               {activePeriode && (
-                <span className="text-xs font-semibold px-3 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                <span className="text-[11px] font-bold px-3 py-1 rounded-full bg-amber-300/20 text-amber-200 border border-amber-300/35">
                   Periode Aktif: {activePeriode.periode} ({activePeriode.status})
                 </span>
               )}
             </div>
-            <h1 className="text-2xl font-extrabold text-[#0b1c30] mt-2">
+            <h1 className="text-2xl font-extrabold text-white mt-2">
               Dashboard Keuangan &amp; Masjid Digital
             </h1>
+            <p className="text-xs text-emerald-100/85 mt-1">
+              Kelola mutasi kas ISAK 35, saldo pos dana, tutup buku periode, serta modul layanan masjid.
+            </p>
           </div>
 
-          <div className="w-full md:w-auto flex flex-nowrap md:flex-wrap items-center gap-2 overflow-x-auto md:overflow-visible pb-1 md:pb-0">
+          <div className="relative z-10 w-full md:w-auto flex flex-nowrap md:flex-wrap items-center gap-2 overflow-x-auto md:overflow-visible pb-1 md:pb-0">
             <a
               href={GOOGLE_SHEETS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-3 py-2 rounded-xl bg-green-600 hover:bg-green-700 text-white text-xs font-semibold shadow-sm whitespace-nowrap shrink-0"
+              className="px-3 py-2 rounded-xl bg-emerald-300 hover:bg-emerald-200 text-[#022c22] border border-emerald-200 text-xs font-extrabold shadow-sm whitespace-nowrap shrink-0 transition"
             >
               📊 Buka Sheets
             </a>
             <button
               type="button"
               onClick={() => router.push("/admin/kegiatan")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold whitespace-nowrap shrink-0 transition"
             >
               📰 Berita Kegiatan
             </button>
             <button
               type="button"
               onClick={() => router.push("/admin/inventaris")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold whitespace-nowrap shrink-0 transition"
             >
               📦 Inventaris
             </button>
             <button
               type="button"
               onClick={() => router.push("/admin/kajian")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold whitespace-nowrap shrink-0 transition"
             >
               📅 Kajian
             </button>
             <button
               type="button"
               onClick={() => router.push("/admin/syiar")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold whitespace-nowrap shrink-0 transition"
             >
               🕌 Syiar &amp; Qurban
             </button>
             <button
               type="button"
               onClick={() => router.push("/admin/phbi")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold whitespace-nowrap shrink-0 transition"
             >
               🕌 Agenda PHBI
             </button>
             <button
               type="button"
               onClick={() => router.push("/admin/profil")}
-              className="px-3 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold whitespace-nowrap shrink-0"
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold whitespace-nowrap shrink-0 transition"
             >
               ⚙️ Profil
             </button>
             <button
               type="button"
               onClick={handleLogout}
-              className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold whitespace-nowrap shrink-0"
+              className="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 border border-rose-300/35 text-xs font-bold whitespace-nowrap shrink-0 transition"
             >
               Keluar
             </button>
