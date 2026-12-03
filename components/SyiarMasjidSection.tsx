@@ -211,7 +211,7 @@ export default function SyiarMasjidSection({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+      <div className="flex flex-row md:grid md:grid-cols-2 overflow-x-auto md:overflow-visible snap-x snap-mandatory gap-4 md:gap-6 pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0 items-stretch">
         {items.map((item) => {
           const fotoCount = normalizeGaleriList(item.galeriFoto).length;
           const posterKey = `poster-${item.id}`;
@@ -224,67 +224,67 @@ export default function SyiarMasjidSection({
           return (
             <article
               key={item.id}
-              className="group rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-emerald-300 hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col"
+              className="w-[82vw] max-w-[330px] md:w-auto md:max-w-none shrink-0 md:shrink snap-start h-auto group rounded-2xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-emerald-300 hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col justify-between"
             >
-              <button
-                type="button"
-                onClick={() => setSelectedItem(item)}
-                className="block relative aspect-[3/4] w-full bg-slate-100 overflow-hidden border-b border-slate-200/80 text-left"
-              >
-                <img
-                  src={activePosterSrc}
-                  alt={item.judul}
-                  loading="lazy"
-                  decoding="async"
-                  onError={() => handleImageError(posterKey, posterCandidates.length)}
-                  className="w-full h-full object-cover object-top group-hover:scale-[1.015] transition-transform duration-300"
-                />
-                <span className="absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold bg-[#0b1c30]/85 text-white backdrop-blur-xs">
-                  {item.badge}
-                </span>
-                {fotoCount > 0 && (
-                  <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-600/95 text-white shadow-xs">
-                    📷 {fotoCount} Foto Kegiatan
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedItem(item)}
+                  className="block relative aspect-[3/4] w-full bg-slate-100 overflow-hidden border-b border-slate-200/80 text-left"
+                >
+                  <img
+                    src={activePosterSrc}
+                    alt={item.judul}
+                    loading="lazy"
+                    decoding="async"
+                    onError={() => handleImageError(posterKey, posterCandidates.length)}
+                    className="w-full h-full object-cover object-top group-hover:scale-[1.015] transition-transform duration-300"
+                  />
+                  <span className="absolute top-3 left-3 px-3 py-1 rounded-full text-[11px] font-bold bg-[#0b1c30]/85 text-white backdrop-blur-xs">
+                    {item.badge}
                   </span>
-                )}
-              </button>
+                  {fotoCount > 0 && (
+                    <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-600/95 text-white shadow-xs">
+                      📷 {fotoCount} Foto Kegiatan
+                    </span>
+                  )}
+                </button>
 
-              <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                <div className="space-y-2">
+                <div className="p-5 space-y-2">
                   <h3 className="text-base md:text-lg font-bold text-[#0b1c30] leading-snug">
                     {item.judul}
                   </h3>
-                  <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
+                  <p className="text-xs md:text-sm text-slate-600 leading-relaxed line-clamp-4 md:line-clamp-none">
                     {item.ringkasan}
                   </p>
                 </div>
+              </div>
 
-                <div className="pt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedItem(item)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-xs"
-                  >
-                    <span>Lihat Detail &amp; Foto</span>
-                    <span aria-hidden="true">→</span>
-                  </button>
+              <div className="px-5 pb-5 pt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70">
+                <button
+                  type="button"
+                  onClick={() => setSelectedItem(item)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition shadow-xs"
+                >
+                  <span>Lihat Detail &amp; Foto</span>
+                  <span aria-hidden="true">→</span>
+                </button>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <ShareActionButtons
-                      item={item}
-                      namaMasjid={namaMasjid}
-                      origin={origin}
-                      compact
-                    />
-                    {item.href && (
-                      <Link
-                        href={item.href}
-                        className="text-[11px] font-semibold text-emerald-700 hover:underline"
-                      >
-                        Halaman Info
-                      </Link>
-                    )}
-                  </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <ShareActionButtons
+                    item={item}
+                    namaMasjid={namaMasjid}
+                    origin={origin}
+                    compact
+                  />
+                  {item.href && (
+                    <Link
+                      href={item.href}
+                      className="text-[11px] font-semibold text-emerald-700 hover:underline"
+                    >
+                      Halaman Info
+                    </Link>
+                  )}
                 </div>
               </div>
             </article>
