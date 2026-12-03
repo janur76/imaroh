@@ -31,29 +31,32 @@ interface ImsakiyahSidoarjoModalProps {
   namaMasjid?: string;
 }
 
-const DEFAULT_JADWAL_SIDOARJO: JadwalImsakiyahHari[] = Array.from({ length: 30 }, (_, idx) => {
-  const hari = idx + 1;
-  const imsakMenit = Math.max(0, 12 - Math.floor(idx / 3));
-  const subuhMenit = imsakMenit + 10;
-  const maghribMenit = Math.min(59, 54 - Math.floor(idx / 4));
-  const pad = (n: number) => String(n).padStart(2, "0");
+const DEFAULT_JADWAL_SIDOARJO: JadwalImsakiyahHari[] = Array.from(
+  { length: 30 },
+  (_, idx) => {
+    const hari = idx + 1;
+    const imsakMenit = Math.max(0, 12 - Math.floor(idx / 3));
+    const subuhMenit = imsakMenit + 10;
+    const maghribMenit = Math.min(59, 54 - Math.floor(idx / 4));
+    const pad = (n: number) => String(n).padStart(2, "0");
 
-  return {
-    hari,
-    tanggalMasehi: `Hari ke-${hari} Ramadhan`,
-    tanggalHijriah: `${hari} Ramadhan`,
-    imsak: `04:${pad(imsakMenit)}`,
-    subuh: `04:${pad(subuhMenit)}`,
-    dzuhur: "11:44",
-    ashar: "15:05",
-    maghrib: `17:${pad(maghribMenit)}`,
-    isya: "19:08",
-    catatanProgram:
-      hari % 7 === 0
-        ? "Santunan / Buka Puasa Bersama Jamaah & Warga Sekitar"
-        : "Shalat Tarawih berjamaah, tadarus Al-Qur'an, dan kultum ba'da Isya",
-  };
-});
+    return {
+      hari,
+      tanggalMasehi: `Hari ke-${hari} Ramadhan`,
+      tanggalHijriah: `${hari} Ramadhan`,
+      imsak: `04:${pad(imsakMenit)}`,
+      subuh: `04:${pad(subuhMenit)}`,
+      dzuhur: "11:44",
+      ashar: "15:05",
+      maghrib: `17:${pad(maghribMenit)}`,
+      isya: "19:08",
+      catatanProgram:
+        hari % 7 === 0
+          ? "Santunan & Buka Puasa Bersama Jamaah & Warga Sekitar"
+          : "Shalat Tarawih berjamaah, tadarus Al-Qur'an, dan kultum ba'da Isya",
+    };
+  }
+);
 
 const DEFAULT_PROGRAM_RAMADHAN: ProgramRamadhanLink[] = [
   {
@@ -105,58 +108,60 @@ export default function ImsakiyahSidoarjoModal({
   if (!open || !activeJadwal) return null;
 
   const waktuUtama = [
-    { label: "Imsak", jam: activeJadwal.imsak, highlight: true },
-    { label: "Subuh", jam: activeJadwal.subuh, highlight: false },
-    { label: "Dzuhur", jam: activeJadwal.dzuhur, highlight: false },
-    { label: "Ashar", jam: activeJadwal.ashar, highlight: false },
-    { label: "Maghrib (Buka)", jam: activeJadwal.maghrib, highlight: true },
-    { label: "Isya / Tarawih", jam: activeJadwal.isya, highlight: false },
+    { label: "Imsak", jam: activeJadwal.imsak, tone: "imsak" as const },
+    { label: "Subuh", jam: activeJadwal.subuh, tone: "normal" as const },
+    { label: "Dzuhur", jam: activeJadwal.dzuhur, tone: "normal" as const },
+    { label: "Ashar", jam: activeJadwal.ashar, tone: "normal" as const },
+    { label: "Maghrib (Buka)", jam: activeJadwal.maghrib, tone: "maghrib" as const },
+    { label: "Isya / Tarawih", jam: activeJadwal.isya, tone: "normal" as const },
   ];
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-labelledby="imsakiyah-sidoarjo-title"
     >
       <div
-        className="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border border-slate-100 space-y-5 my-auto text-[#0b1c30]"
+        className="bg-white rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-2xl border-2 border-emerald-900/15 space-y-5 my-auto text-[#0b1c30]"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header Modal */}
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+        {/* Header Modal dengan Aksen Emerald Gelap & Emas */}
+        <div className="flex items-start justify-between gap-3 rounded-2xl bg-gradient-to-r from-[#022c22] via-[#064e3b] to-[#047857] text-white p-4 sm:p-5 shadow-md">
           <div>
-            <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+            <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-amber-300 bg-white/10 border border-amber-300/35 px-2.5 py-0.5 rounded-full">
               Kab. Sidoarjo &bull; WIB
             </span>
             <h3
               id="imsakiyah-sidoarjo-title"
-              className="text-lg sm:text-xl font-extrabold text-[#0b1c30] mt-1.5"
+              className="text-lg sm:text-xl font-black text-white mt-1.5"
             >
               Jadwal Imsakiyah Sidoarjo
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-emerald-100/90 mt-0.5">
               Panduan waktu sahur, imsak, berbuka puasa, dan agenda Ramadhan di {namaMasjid}.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 shrink-0"
+            className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white border border-white/25 text-xs font-bold shrink-0 transition"
           >
             ✕ Tutup
           </button>
         </div>
 
-        {/* Pemilih Hari Ramadhan (Scroll Menyamping di HP) */}
-        <div className="space-y-1.5">
+        {/* Pemilih Hari Ramadhan */}
+        <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-bold text-slate-700">
+            <span className="font-extrabold text-emerald-950">
               Pilih Hari: {activeJadwal.tanggalHijriah}
             </span>
-            <span className="text-[11px] text-slate-400">{activeJadwal.tanggalMasehi}</span>
+            <span className="text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+              {activeJadwal.tanggalMasehi}
+            </span>
           </div>
           <div className="flex flex-row overflow-x-auto gap-1.5 pb-1.5">
             {list.map((item) => {
@@ -166,10 +171,10 @@ export default function ImsakiyahSidoarjoModal({
                   key={item.hari}
                   type="button"
                   onClick={() => setSelectedHari(item.hari)}
-                  className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border transition ${
+                  className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition ${
                     active
-                      ? "bg-[#047857] text-white border-[#047857] shadow-xs"
-                      : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-emerald-50 hover:border-emerald-200"
+                      ? "bg-[#064e3b] text-amber-300 border-[#064e3b] shadow-sm"
+                      : "bg-slate-100 text-slate-700 border-slate-300 hover:bg-emerald-100 hover:text-emerald-950 hover:border-emerald-400"
                   }`}
                 >
                   H-{item.hari}
@@ -181,71 +186,100 @@ export default function ImsakiyahSidoarjoModal({
 
         {/* Grid 6 Waktu Shalat & Imsakiyah */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-          {waktuUtama.map((w) => (
-            <div
-              key={w.label}
-              className={`rounded-2xl p-3.5 border ${
-                w.highlight
-                  ? "bg-emerald-50/90 border-emerald-200"
-                  : "bg-slate-50/80 border-slate-200/80"
-              }`}
-            >
-              <span
-                className={`block text-[11px] font-bold ${
-                  w.highlight ? "text-emerald-800" : "text-slate-500"
+          {waktuUtama.map((w) => {
+            const isImsak = w.tone === "imsak";
+            const isMaghrib = w.tone === "maghrib";
+            return (
+              <div
+                key={w.label}
+                className={`rounded-2xl p-3.5 border-2 transition ${
+                  isImsak
+                    ? "bg-gradient-to-br from-emerald-700 to-emerald-900 border-emerald-800 text-white shadow-sm"
+                    : isMaghrib
+                    ? "bg-gradient-to-br from-amber-400 to-amber-500 border-amber-500 text-slate-950 shadow-sm"
+                    : "bg-slate-50 border-slate-200/90 text-slate-900"
                 }`}
               >
-                {w.label}
-              </span>
-              <strong
-                className={`block text-xl font-black tracking-tight mt-0.5 tabular-nums ${
-                  w.highlight ? "text-[#022c22]" : "text-slate-900"
-                }`}
-              >
-                {w.jam} <span className="text-xs font-semibold text-slate-500">WIB</span>
-              </strong>
-            </div>
-          ))}
+                <span
+                  className={`block text-[11px] font-extrabold uppercase tracking-wide ${
+                    isImsak
+                      ? "text-emerald-200"
+                      : isMaghrib
+                      ? "text-amber-950"
+                      : "text-slate-600"
+                  }`}
+                >
+                  {w.label}
+                </span>
+                <strong
+                  className={`block text-xl font-black tracking-tight mt-0.5 tabular-nums ${
+                    isImsak ? "text-white" : isMaghrib ? "text-slate-950" : "text-slate-900"
+                  }`}
+                >
+                  {w.jam}{" "}
+                  <span
+                    className={`text-xs font-bold ${
+                      isImsak
+                        ? "text-emerald-200"
+                        : isMaghrib
+                        ? "text-amber-950/80"
+                        : "text-slate-500"
+                    }`}
+                  >
+                    WIB
+                  </span>
+                </strong>
+              </div>
+            );
+          })}
         </div>
 
         {activeJadwal.catatanProgram && (
-          <div className="rounded-2xl bg-amber-50/80 border border-amber-200/80 px-4 py-3 text-xs text-amber-950">
-            <span className="font-bold">Agenda Hari Ini: </span>
-            {activeJadwal.catatanProgram}
+          <div className="rounded-2xl bg-amber-100/85 border border-amber-300 border-l-4 border-l-amber-600 px-4 py-3 text-xs text-amber-950 shadow-2xs">
+            <span className="font-extrabold uppercase tracking-wide text-amber-900">
+              Agenda Hari Ini:{" "}
+            </span>
+            <span className="font-medium">{activeJadwal.catatanProgram}</span>
           </div>
         )}
 
         {/* Koneksi Langsung ke Program Ramadhan */}
         <div className="space-y-2.5 pt-1">
           <div className="flex items-center justify-between">
-            <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+            <h4 className="text-xs font-black uppercase tracking-wider text-emerald-950">
               Terhubung ke Program Ramadhan
             </h4>
-            <span className="text-[11px] text-slate-400">Klik untuk menuju bagian</span>
+            <span className="text-[11px] font-semibold text-emerald-700">Klik untuk menuju bagian</span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {programRamadhan.map((prog) => (
+            {programRamadhan.map((prog, idx) => (
               <a
                 key={prog.id}
                 href={prog.targetHref}
                 onClick={onClose}
-                className="group rounded-2xl border border-slate-200 hover:border-emerald-400 bg-white hover:bg-emerald-50/40 p-3.5 transition flex flex-col justify-between gap-2"
+                className="group rounded-2xl border-2 border-emerald-200/90 hover:border-emerald-600 bg-gradient-to-b from-emerald-50/70 to-white hover:from-emerald-100/70 hover:to-emerald-50/50 p-3.5 transition flex flex-col justify-between gap-2.5 shadow-2xs"
               >
                 <div>
                   {prog.badge && (
-                    <span className="inline-block text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full mb-1">
+                    <span
+                      className={`inline-block text-[10px] font-extrabold px-2.5 py-0.5 rounded-full mb-1.5 ${
+                        idx === 1
+                          ? "bg-amber-400 text-slate-950"
+                          : "bg-emerald-700 text-white"
+                      }`}
+                    >
                       {prog.badge}
                     </span>
                   )}
-                  <p className="text-xs font-extrabold text-slate-900 leading-snug group-hover:text-emerald-800">
+                  <p className="text-xs font-extrabold text-slate-950 leading-snug group-hover:text-emerald-800">
                     {prog.judul}
                   </p>
-                  <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+                  <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
                     {prog.ringkasan}
                   </p>
                 </div>
-                <span className="text-[11px] font-bold text-emerald-700">
+                <span className="text-[11px] font-extrabold text-emerald-800 group-hover:translate-x-0.5 transition inline-block">
                   Buka bagian →
                 </span>
               </a>
