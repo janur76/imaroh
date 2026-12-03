@@ -7,7 +7,14 @@ import SyiarMasjidSection, { SyiarItem } from "@/components/SyiarMasjidSection";
 import PhbiSection from "@/components/home/PhbiSection";
 import BaitulMumininNewsSection from "@/components/BaitulMumininNewsSection";
 import ImarohMobileNav from "@/components/home/ImarohMobileNav";
+import ImsakiyahSidoarjoModal from "@/components/ImsakiyahSidoarjoModal";
 import { DEFAULT_SYIAR_PROGRAMS, SyiarProgramRecord } from "@/lib/syiar";
+import {
+  DEFAULT_JADWAL_IMSAKIYAH_SIDOARJO,
+  isImsakiyahAktif,
+  JadwalImsakiyahHari,
+  normalizeImsakiyahRows,
+} from "@/lib/imsakiyah-sidoarjo";
 
 type FilterMutasi = "semua" | "masuk" | "keluar" | "qris" | "phbi";
 
@@ -254,6 +261,11 @@ export default function PublicPortal() {
   const [kajianList, setKajianList] = useState<KajianRecord[]>(() =>
     Array.isArray(initialCached?.kajian) ? initialCached.kajian : []
   );
+  const [imsakiyahList, setImsakiyahList] = useState<JadwalImsakiyahHari[]>(() =>
+    normalizeImsakiyahRows((initialCached as any)?.imsakiyah)
+  );
+  const [showImsakiyahModal, setShowImsakiyahModal] = useState(false);
+
   const [syiarRecords, setSyiarRecords] = useState<SyiarProgramRecord[]>([]);
   const [loading, setLoading] = useState<boolean>(() => !initialCached);
   const [filterMutasi, setFilterMutasi] = useState<FilterMutasi>("semua");
@@ -292,6 +304,9 @@ export default function PublicPortal() {
       }
       if (Array.isArray(data.kajian)) {
         setKajianList(data.kajian);
+      }
+      if (Array.isArray((data as any).imsakiyah)) {
+        setImsakiyahList(normalizeImsakiyahRows((data as any).imsakiyah));
       }
     },
     []
@@ -411,6 +426,8 @@ export default function PublicPortal() {
     lokasi: lokasiMasjidHeader,
     alamatLengkap: alamatMasjidLengkap,
   } = resolveHeaderDanAlamat(profil.nama_masjid, profil.alamat);
+
+  const imsakiyahAktif = isImsakiyahAktif(profil);
 
   const syiarItemsWithPhotos = useMemo<SyiarItem[]>(() => {
     const sourcePrograms =
@@ -580,6 +597,19 @@ export default function PublicPortal() {
                 Seluruh catatan infak, donasi jamaah, dan alokasi belanja operasional dikelola secara
                 transparan per pos dana dan dapat dipantau langsung oleh warga secara real-time.
               </p>
+
+              {imsakiyahAktif && (
+                <div className="pt-2 flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowImsakiyahModal(true)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs sm:text-sm font-extrabold shadow-md transition"
+                  >
+                    <span>🌙 Jadwal Imsakiyah Sidoarjo &amp; Program Ramadhan</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="bg-white/10 backdrop-blur-md p-6 rounded-2xl border border-white/20 text-center shadow-lg">
@@ -959,6 +989,18 @@ export default function PublicPortal() {
           />
         </div>
       </div>
+
+      {/* Modal Jadwal Imsakiyah Sidoarjo & Program Ramadhan (Aktif sesuai saklar Admin) */}
+      {imsakiyahAktif && (
+        <ImsakiyahSidoarjoModal
+          open={showImsakiyahModal}
+          onClose={() => setShowImsakiyahModal(false)}
+          jadwalBulanan={
+            imsakiyahList.length > 0 ? imsakiyahList : DEFAULT_JADWAL_IMSAKIYAH_SIDOARJO
+          }
+          namaMasjid={namaMasjidHeader}
+        />
+      )}
 
       {/* Modal Detail Agenda & Dokumentasi Foto Kajian */}
       {selectedKajian && (
