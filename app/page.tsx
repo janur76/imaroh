@@ -14,6 +14,9 @@ import {
   isImsakiyahAktif,
   JadwalImsakiyahHari,
   normalizeImsakiyahRows,
+  normalizeProgramRamadhanList,
+  readProfilFastCache,
+  saveProfilFastCache,
 } from "@/lib/imsakiyah-sidoarjo";
 
 type FilterMutasi = "semua" | "masuk" | "keluar" | "qris" | "phbi";
@@ -250,11 +253,12 @@ function readInitialCachedAllData(): ImarohApiResponse | null {
 export default function PublicPortal() {
   const initialCached = useMemo(() => readInitialCachedAllData(), []);
 
-  const [profil, setProfil] = useState<any>(() =>
-    Array.isArray(initialCached?.profil) && initialCached.profil.length > 0
-      ? initialCached.profil[0]
-      : {}
-  );
+  const [profil, setProfil] = useState<any>(() => {
+    if (Array.isArray(initialCached?.profil) && initialCached.profil.length > 0) {
+      return initialCached.profil[0];
+    }
+    return readProfilFastCache() || {};
+  });
   const [kasList, setKasList] = useState<any[]>(() =>
     Array.isArray(initialCached?.kas) ? [...initialCached.kas].reverse() : []
   );
@@ -281,6 +285,7 @@ export default function PublicPortal() {
       if (!data || data.status === "error") return;
       if (Array.isArray(data.profil) && data.profil.length > 0) {
         setProfil(data.profil[0]);
+        saveProfilFastCache(data.profil[0]);
       }
       if (Array.isArray(data.kas)) {
         const incomingKas = [...data.kas].reverse();
@@ -998,6 +1003,7 @@ export default function PublicPortal() {
           jadwalBulanan={
             imsakiyahList.length > 0 ? imsakiyahList : DEFAULT_JADWAL_IMSAKIYAH_SIDOARJO
           }
+          programRamadhan={normalizeProgramRamadhanList(profil?.program_ramadhan_json)}
           namaMasjid={namaMasjidHeader}
         />
       )}
