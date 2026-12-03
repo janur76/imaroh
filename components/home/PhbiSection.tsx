@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { buildPhotoCandidates } from "@/lib/syiar";
 import { DEFAULT_PHBI_AGENDAS, PhbiAgendaRecord } from "@/lib/phbi";
@@ -216,6 +216,7 @@ export default function PhbiSection() {
   const [origin, setOrigin] = useState("");
   const [agendas, setAgendas] = useState<PhbiAgendaRecord[]>(DEFAULT_PHBI_AGENDAS);
   const [activeIndex, setActiveIndex] = useState(0);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -236,6 +237,25 @@ export default function PhbiSection() {
   const safeIndex = activeIndex < agendas.length ? activeIndex : 0;
   const activeAgenda = agendas[safeIndex] || DEFAULT_PHBI_AGENDAS[0];
 
+  const handleMobileScroll = () => {
+    const el = scrollRef.current;
+    if (!el || agendas.length <= 1) return;
+    const firstCard = el.firstElementChild as HTMLElement | null;
+    const step = firstCard ? firstCard.offsetWidth + 16 : el.clientWidth * 0.88;
+    if (step <= 0) return;
+    const idx = Math.min(agendas.length - 1, Math.max(0, Math.round(el.scrollLeft / step)));
+    setActiveIndex(idx);
+  };
+
+  const selectAgendaIndex = (idx: number) => {
+    setActiveIndex(idx);
+    const el = scrollRef.current;
+    if (!el) return;
+    const firstCard = el.firstElementChild as HTMLElement | null;
+    const step = firstCard ? firstCard.offsetWidth + 16 : el.clientWidth * 0.88;
+    el.scrollTo({ left: idx * step, behavior: "smooth" });
+  };
+
   return (
     <section id="phbi" className="py-12 md:py-16 bg-slate-50/80">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -253,12 +273,19 @@ export default function PhbiSection() {
             </div>
           </div>
 
-          {activeAgenda.badge_tanggal && (
-            <span className="inline-flex items-center gap-2 self-start sm:self-auto rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              {activeAgenda.badge_tanggal}
-            </span>
-          )}
+          <div className="flex items-center gap-2 self-start sm:self-auto">
+            {agendas.length > 1 && (
+              <span className="lg:hidden inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                <span>← Geser →</span>
+              </span>
+            )}
+            {activeAgenda.badge_tanggal && (
+              <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 border border-emerald-200 px-3.5 py-1.5 text-xs font-semibold text-emerald-800">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                {activeAgenda.badge_tanggal}
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Navigasi Pill Ringkas jika terdapat lebih dari 1 Agenda PHBI yang Tayang */}
@@ -274,7 +301,7 @@ export default function PhbiSection() {
                 <button
                   key={item.id || item.slug || idx}
                   type="button"
-                  onClick={() => setActiveIndex(idx)}
+                  onClick={() => selectAgendaIndex(idx)}
                   className={`shrink-0 sm:shrink snap-start inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition border ${
                     isActive
                       ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
@@ -300,7 +327,11 @@ export default function PhbiSection() {
         {/* Konten Utama: Horizontal Scroll di HP bila Agenda > 1, Grid Normal di Desktop */}
         {agendas.length > 1 ? (
           <>
-            <div className="flex lg:hidden flex-row overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-1 px-1 items-start">
+            <div
+              ref={scrollRef}
+              onScroll={handleMobileScroll}
+              className="flex lg:hidden flex-row overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-1 px-1 items-start"
+            >
               {agendas.map((item, idx) => (
                 <div
                   key={item.id || item.slug || idx}
@@ -308,6 +339,19 @@ export default function PhbiSection() {
                 >
                   <PhbiAgendaCard item={item} origin={origin} />
                 </div>
+              ))}
+            </div>
+            <div className="flex lg:hidden items-center justify-center gap-1.5 pt-2">
+              {agendas.map((item, idx) => (
+                <button
+                  key={item.id || item.slug || idx}
+                  type="button"
+                  onClick={() => selectAgendaIndex(idx)}
+                  aria-label={`Geser ke agenda PHBI ${idx + 1}`}
+                  className={`h-1.5 rounded-full transition-all ${
+                    safeIndex === idx ? "w-5 bg-emerald-600" : "w-1.5 bg-slate-300"
+                  }`}
+                />
               ))}
             </div>
             <div className="hidden lg:block">
