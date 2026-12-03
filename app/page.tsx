@@ -479,16 +479,18 @@ export default function PublicPortal() {
         <div className="max-w-7xl mx-auto px-4 md:px-8 py-3 md:py-3.5 flex items-center justify-between gap-3.5">
           <div className="flex items-center gap-4 sm:gap-5 min-w-0">
             <div className="relative shrink-0 flex items-center justify-center w-[47px] h-[47px] sm:w-[51px] sm:h-[51px]">
-  {profil.logo_url ? (
-    <img
-      src={profil.logo_url}
-      alt="Logo Masjid"
-      className="w-[47px] h-[47px] sm:w-[51px] sm:h-[51px] object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
-    />
-  ) : (
-    <span className="text-3xl sm:text-4xl leading-none drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]">🕌</span>
-  )}
-</div>
+              {profil.logo_url ? (
+                <img
+                  src={profil.logo_url}
+                  alt="Logo Masjid"
+                  className="w-[47px] h-[47px] sm:w-[51px] sm:h-[51px] object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]"
+                />
+              ) : (
+                <span className="text-3xl sm:text-4xl leading-none drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)]">
+                  🕌
+                </span>
+              )}
+            </div>
 
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
@@ -858,7 +860,10 @@ export default function PublicPortal() {
               </p>
             </div>
 
-            <div id="kajian" className="scroll-mt-24 bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4">
+            <div
+              id="kajian"
+              className="scroll-mt-24 bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4"
+            >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-extrabold text-base text-[#0b1c30] flex items-center gap-2">
                   <span>📅</span> Agenda &amp; Jadwal Kajian
@@ -870,9 +875,11 @@ export default function PublicPortal() {
                 )}
               </div>
 
-              <div className="space-y-3">
+              <div className="flex flex-row md:flex-col overflow-x-auto md:overflow-visible snap-x snap-mandatory gap-3 pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0">
                 {loading && kajianList.length === 0 ? (
-                  <p className="text-xs text-slate-400 text-center py-4">Memuat jadwal kajian...</p>
+                  <p className="text-xs text-slate-400 text-center py-4 w-full">
+                    Memuat jadwal kajian...
+                  </p>
                 ) : kajianList.length > 0 ? (
                   kajianList.slice(0, 4).map((kajian, idx) => {
                     const fotoCount = splitRawFotoUrls(kajian).length;
@@ -881,31 +888,33 @@ export default function PublicPortal() {
                     return (
                       <div
                         key={kajian.id_kajian || idx}
-                        className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-100 space-y-2"
+                        className="w-[82vw] max-w-[300px] md:w-auto md:max-w-none shrink-0 md:shrink snap-start p-4 rounded-2xl bg-emerald-50/50 border border-emerald-100 flex flex-col justify-between space-y-2"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <span className="text-[10px] font-bold text-[#047857] uppercase bg-emerald-100/70 px-2.5 py-0.5 rounded-md">
-                            {tglStr} • {kajian.waktu || "Ba'da Isya"}
-                          </span>
-                          {fotoCount > 0 && (
-                            <span className="text-[10px] font-bold text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                              {fotoCount} Foto
+                        <div className="space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="text-[10px] font-bold text-[#047857] uppercase bg-emerald-100/70 px-2.5 py-0.5 rounded-md">
+                              {tglStr} • {kajian.waktu || "Ba'da Isya"}
                             </span>
+                            {fotoCount > 0 && (
+                              <span className="text-[10px] font-bold text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
+                                {fotoCount} Foto
+                              </span>
+                            )}
+                          </div>
+
+                          <h4 className="font-bold text-xs text-slate-900 leading-snug">
+                            {kajian.tema || "Kajian Rutin"}
+                          </h4>
+
+                          <p className="text-[11px] text-slate-600">
+                            Pemateri:{" "}
+                            <span className="font-semibold">{kajian.pemateri || "Ustadz"}</span>
+                          </p>
+
+                          {kajian.tempat && (
+                            <p className="text-[11px] text-slate-500">Tempat: {kajian.tempat}</p>
                           )}
                         </div>
-
-                        <h4 className="font-bold text-xs text-slate-900 leading-snug">
-                          {kajian.tema || "Kajian Rutin"}
-                        </h4>
-
-                        <p className="text-[11px] text-slate-600">
-                          Pemateri:{" "}
-                          <span className="font-semibold">{kajian.pemateri || "Ustadz"}</span>
-                        </p>
-
-                        {kajian.tempat && (
-                          <p className="text-[11px] text-slate-500">Tempat: {kajian.tempat}</p>
-                        )}
 
                         <div className="pt-1 flex items-center justify-between border-t border-emerald-100/80">
                           <span className="text-[10px] font-mono text-slate-400">
@@ -924,7 +933,9 @@ export default function PublicPortal() {
                     );
                   })
                 ) : (
-                  <p className="text-xs text-slate-400 text-center py-4">Belum ada jadwal kajian.</p>
+                  <p className="text-xs text-slate-400 text-center py-4 w-full">
+                    Belum ada jadwal kajian.
+                  </p>
                 )}
               </div>
             </div>
