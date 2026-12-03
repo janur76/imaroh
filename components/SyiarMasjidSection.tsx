@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { buildPhotoCandidates } from "@/lib/syiar";
 
@@ -158,6 +158,8 @@ export default function SyiarMasjidSection({
   const [selectedItem, setSelectedItem] = useState<SyiarItem | null>(null);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; judul: string } | null>(null);
   const [candidateIndexMap, setCandidateIndexMap] = useState<Record<string, number>>({});
+  const [activeSlide, setActiveSlide] = useState(0);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -166,6 +168,25 @@ export default function SyiarMasjidSection({
   }, []);
 
   if (!items || items.length === 0) return null;
+
+  const handleMobileScroll = () => {
+    const el = scrollRef.current;
+    if (!el || items.length <= 1) return;
+    const firstCard = el.firstElementChild as HTMLElement | null;
+    const step = firstCard ? firstCard.offsetWidth + 16 : el.clientWidth * 0.82;
+    if (step <= 0) return;
+    const idx = Math.min(items.length - 1, Math.max(0, Math.round(el.scrollLeft / step)));
+    setActiveSlide(idx);
+  };
+
+  const scrollToSlide = (idx: number) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const firstCard = el.firstElementChild as HTMLElement | null;
+    const step = firstCard ? firstCard.offsetWidth + 16 : el.clientWidth * 0.82;
+    el.scrollTo({ left: idx * step, behavior: "smooth" });
+    setActiveSlide(idx);
+  };
 
   const handleImageError = (key: string, totalCandidates: number) => {
     setCandidateIndexMap((prev) => {
@@ -209,9 +230,18 @@ export default function SyiarMasjidSection({
             Informasi kegiatan kajian, program syiar, dan pengumuman resmi untuk jamaah.
           </p>
         </div>
+        {items.length > 1 && (
+          <span className="md:hidden self-start sm:self-auto inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full shrink-0">
+            <span>← Geser →</span>
+          </span>
+        )}
       </div>
 
-      <div className="flex flex-row md:grid md:grid-cols-2 overflow-x-auto md:overflow-visible snap-x snap-mandatory gap-4 md:gap-6 pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0 items-stretch">
+      <div
+        ref={scrollRef}
+        onScroll={handleMobileScroll}
+        className="flex flex-row md:grid md:grid-cols-2 overflow-x-auto md:overflow-visible snap-x snap-mandatory gap-4 md:gap-6 pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0 items-stretch"
+      >
         {items.map((item) => {
           const fotoCount = normalizeGaleriList(item.galeriFoto).length;
           const posterKey = `poster-${item.id}`;
@@ -291,6 +321,22 @@ export default function SyiarMasjidSection({
           );
         })}
       </div>
+
+      {items.length > 1 && (
+        <div className="flex md:hidden items-center justify-center gap-1.5 pt-1">
+          {items.map((item, idx) => (
+            <button
+              key={item.id || idx}
+              type="button"
+              onClick={() => scrollToSlide(idx)}
+              aria-label={`Geser ke program ${idx + 1}`}
+              className={`h-1.5 rounded-full transition-all ${
+                activeSlide === idx ? "w-5 bg-emerald-600" : "w-1.5 bg-slate-300"
+              }`}
+            />
+          ))}
+        </div>
+      )}
 
       {/* Modal Detail & Dokumentasi Foto Kegiatan Kajian */}
       {selectedItem && (
