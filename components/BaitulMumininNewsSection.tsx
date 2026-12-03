@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 
 type BeritaItem = {
@@ -179,11 +179,21 @@ export default function BaitulMumininNewsSection() {
   const [candidateIndexMap, setCandidateIndexMap] = useState<Record<string, number>>({});
   const [lightbox, setLightbox] = useState<LightboxState>(null);
   const [loading, setLoading] = useState(true);
+  const [isPaused, setIsPaused] = useState(false);
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const pauseUntilRef = useRef<number>(0);
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setOrigin(window.location.origin);
-    }
+    if (typeof window === "undefined") return;
+    setOrigin(window.location.origin);
+
+    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setPrefersReducedMotion(mediaQuery.matches);
+    const onChange = () => setPrefersReducedMotion(mediaQuery.matches);
+    mediaQuery.addEventListener("change", onChange);
+    return () => mediaQuery.removeEventListener("change", onChange);
   }, []);
 
   useEffect(() => {
@@ -220,6 +230,57 @@ export default function BaitulMumininNewsSection() {
     };
   }, []);
 
+  const hasModalOpen = Boolean(selectedNews || lightbox);
+  const shouldAutoDrift =
+    !loading && items.length > 1 && !isPaused && !hasModalOpen && !prefersReducedMotion;
+
+  useEffect(() => {
+    if (!shouldAutoDrift) return;
+    const el = scrollRef.current;
+    if (!el) return;
+
+    let rafId = 0;
+    let lastTime = performance.now();
+    // Kecepatan pelan (~26 px/detik) agar nyaman dibaca dan mudah disentuh manual
+    const speedPxPerSec = 26;
+
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const container = scrollRef.current;
+      if (container && now >= pauseUntilRef.current) {
+        const halfWidth = container.scrollWidth / 2;
+        if (halfWidth > 0) {
+          container.scrollLeft += speedPxPerSec * dt;
+          if (container.scrollLeft >= halfWidth) {
+            container.scrollLeft -= halfWidth;
+          }
+        }
+      }
+
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [shouldAutoDrift, items.length]);
+
+  const handleManualWheelOrDrag = () => {
+    // Jeda otomatis 4 detik setelah user menggeser manual pakai jari/mouse
+    pauseUntilRef.current = performance.now() + 4000;
+    const el = scrollRef.current;
+    if (!el || items.length <= 1) return;
+    const halfWidth = el.scrollWidth / 2;
+    if (halfWidth > 0 && el.scrollLeft >= halfWidth) {
+      el.scrollLeft -= halfWidth;
+    } else if (halfWidth > 0 && el.scrollLeft < 0) {
+      el.scrollLeft += halfWidth;
+    }
+  };
+
+  const displayItems = items.length > 1 ? [...items, ...items] : items;
+
   const selectedNewsPhotos = selectedNews
     ? parsePhotoGroups(selectedNews.foto_url)
         .map((candidates, idx) => {
@@ -245,17 +306,30 @@ export default function BaitulMumininNewsSection() {
             </h2>
           </div>
         </div>
-        <span className="self-start sm:self-auto text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
-          Update Lapangan Takmir
-        </span>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          {items.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setIsPaused((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-full transition"
+              title="Jeda atau lanjutkan gerak otomatis kabar"
+            >
+              <span>{isPaused ? "▶ Jalan Otomatis" : "⏸ Jeda"}</span>
+              <span className="text-emerald-600 font-normal">• Geser manual bebas</span>
+            </button>
+          )}
+          <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+            Update Lapangan Takmir
+          </span>
+        </div>
       </div>
 
       {loading ? (
-        <div className="flex flex-row md:grid md:grid-cols-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory gap-4 pb-2 md:pb-0">
+        <div className="flex flex-row overflow-x-auto gap-4 pb-2">
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="w-[82vw] max-w-[330px] md:w-auto md:max-w-none shrink-0 md:shrink snap-start h-40 rounded-3xl bg-white border border-slate-200/80 animate-pulse p-5"
+              className="w-[82vw] max-w-[330px] md:w-[340px] shrink-0 h-40 rounded-3xl bg-white border border-slate-200/80 animate-pulse p-5"
             />
           ))}
         </div>
@@ -264,8 +338,23 @@ export default function BaitulMumininNewsSection() {
           Belum ada kabar kegiatan terbaru yang dipublikasikan takmir.
         </div>
       ) : (
-        <div className="flex flex-row md:grid md:grid-cols-2 lg:grid-cols-3 overflow-x-auto md:overflow-visible snap-x snap-mandatory gap-4 md:gap-5 pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0 items-stretch">
-          {items.map((item) => {
+        <div
+          ref={scrollRef}
+          onMouseEnter={() => setIsPaused(true)}
+          onMouseLeave={() => setIsPaused(false)}
+          onTouchStart={() => setIsPaused(true)}
+          onTouchEnd={() => {
+            pauseUntilRef.current = performance.now() + 3500;
+            setIsPaused(false);
+          }}
+          onPointerDown={handleManualWheelOrDrag}
+          onWheel={handleManualWheelOrDrag}
+          onScroll={handleManualWheelOrDrag}
+          className="flex flex-row overflow-x-auto gap-4 md:gap-5 pb-3 -mx-1 px-1 items-stretch cursor-grab active:cursor-grabbing"
+          aria-label="Daftar kabar kegiatan masjid berjalan otomatis dan dapat digeser manual"
+        >
+          {displayItems.map((item, loopIdx) => {
+            const cardKey = `${item.id}-${loopIdx}`;
             const groups = parsePhotoGroups(item.foto_url);
             const activePhotos = groups
               .map((candidates, idx) => {
@@ -286,8 +375,8 @@ export default function BaitulMumininNewsSection() {
 
             return (
               <article
-                key={item.id}
-                className="w-[82vw] max-w-[330px] md:w-auto md:max-w-none shrink-0 md:shrink snap-start h-auto rounded-3xl bg-white border border-slate-200/80 shadow-sm overflow-hidden flex flex-col justify-between"
+                key={cardKey}
+                className="w-[82vw] max-w-[330px] md:w-[350px] shrink-0 h-auto rounded-3xl bg-white border border-slate-200/80 shadow-sm overflow-hidden flex flex-col justify-between"
               >
                 <div>
                   {activePhotos.length === 1 && (
@@ -299,6 +388,7 @@ export default function BaitulMumininNewsSection() {
                       <img
                         src={activePhotos[0].url}
                         alt={item.judul}
+                        draggable={false}
                         className="w-full h-full object-cover hover:scale-[1.02] transition"
                         onError={() =>
                           handleImageError(activePhotos[0].key, activePhotos[0].totalCandidates)
@@ -314,7 +404,7 @@ export default function BaitulMumininNewsSection() {
 
                         return (
                           <button
-                            key={photo.key}
+                            key={`${photo.key}-${loopIdx}`}
                             type="button"
                             onClick={() => setLightbox({ url: photo.url, judul: item.judul })}
                             className="relative h-28 bg-white rounded-xl overflow-hidden block text-left"
@@ -322,6 +412,7 @@ export default function BaitulMumininNewsSection() {
                             <img
                               src={photo.url}
                               alt={`${item.judul} - foto ${idx + 1}`}
+                              draggable={false}
                               className="w-full h-full object-cover hover:scale-[1.03] transition"
                               onError={() =>
                                 handleImageError(photo.key, photo.totalCandidates)
@@ -356,7 +447,7 @@ export default function BaitulMumininNewsSection() {
                       {item.judul}
                     </h3>
 
-                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line line-clamp-4 md:line-clamp-none">
+                    <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line line-clamp-4">
                       {item.ringkasan}
                     </p>
                   </div>
