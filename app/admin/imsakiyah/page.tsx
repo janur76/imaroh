@@ -5,9 +5,14 @@ import { useRouter } from "next/navigation";
 import { fetchImarohData } from "@/lib/api";
 import {
   DEFAULT_JADWAL_IMSAKIYAH_SIDOARJO,
+  DEFAULT_PROGRAM_RAMADHAN,
   isImsakiyahAktif,
   JadwalImsakiyahHari,
   normalizeImsakiyahRows,
+  normalizeProgramRamadhanList,
+  PROGRAM_RAMADHAN_TARGET_OPTIONS,
+  ProgramRamadhanLink,
+  saveProfilFastCache,
 } from "@/lib/imsakiyah-sidoarjo";
 
 async function postImarohAction(payload: Record<string, unknown>) {
@@ -33,34 +38,66 @@ function createEmptyHariForm(hari = 1): JadwalImsakiyahHari {
   };
 }
 
+function isPresetTarget(href: string): boolean {
+  return PROGRAM_RAMADHAN_TARGET_OPTIONS.some(
+    (opt) => opt.value !== "__custom__" && opt.value === href
+  );
+}
+
 export default function AdminImsakiyahPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [profilData, setProfilData] = useState<Record<string, any>>({});
   const [imsakiyahAktif, setImsakiyahAktif] = useState(false);
   const [savingToggle, setSavingToggle] = useState(false);
   const [savingDay, setSavingDay] = useState(false);
   const [savingBulk, setSavingBulk] = useState(false);
+  const [savingPrograms, setSavingPrograms] = useState(false);
   const [deletingHari, setDeletingHari] = useState<number | null>(null);
 
   const [jadwalList, setJadwalList] = useState<JadwalImsakiyahHari[]>(
     DEFAULT_JADWAL_IMSAKIYAH_SIDOARJO
   );
+  const [programSlots, setProgramSlots] = useState<ProgramRamadhanLink[]>(
+    DEFAULT_PROGRAM_RAMADHAN
+  );
+  const [customTargetFlags, setCustomTargetFlags] = useState<[boolean, boolean, boolean]>([
+    false,
+    false,
+    false,
+  ]);
+
   const [formHari, setFormHari] = useState<JadwalImsakiyahHari | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+
+  const syncProgramsFromRaw = useCallback((rawJson: unknown) => {
+    const normalized = normalizeProgramRamadhanList(rawJson);
+    setProgramSlots(normalized);
+    setCustomTargetFlags([
+      !isPresetTarget(normalized[0]?.targetHref || ""),
+      !isPresetTarget(normalized[1]?.targetHref || ""),
+      !isPresetTarget(normalized[2]?.targetHref || ""),
+    ]);
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetchImarohData("all", { allowStale: false });
       const rawProfil = Array.isArray(res?.profil) ? res.profil[0] : res?.profil;
-      setImsakiyahAktif(isImsakiyahAktif(rawProfil));
+      if (rawProfil && typeof rawProfil === "object") {
+        setProfilData(rawProfil);
+        setImsakiyahAktif(isImsakiyahAktif(rawProfil));
+        syncProgramsFromRaw(rawProfil.program_ramadhan_json);
+        saveProfilFastCache(rawProfil);
+      }
       setJadwalList(normalizeImsakiyahRows((res as any)?.imsakiyah));
     } catch (err) {
       console.error("Gagal memuat data Imsakiyah:", err);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [syncProgramsFromRaw]);
 
   useEffect(() => {
     loadData();
@@ -70,6 +107,13 @@ export default function AdminImsakiyahPage() {
     const nextVal = !imsakiyahAktif;
     setSavingToggle(true);
     setImsakiyahAktif(nextVal);
+    const updatedProfil = {
+      ...profilData,
+      imsakiyah_aktif: nextVal ? "true" : "false",
+    };
+    setProfilData(updatedProfil);
+    saveProfilFastCache(updatedProfil);
+
     try {
       await postImarohAction({
         action: "updateProfil",
@@ -81,6 +125,35 @@ export default function AdminImsakiyahPage() {
     } finally {
       setSavingToggle(false);
     }
+  };
+
+  const handleSaveProgramSlots = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingPrograms(true);
+    const serialized = JSON.stringify(programSlots);
+    const updatedProfil = {
+      ...profilData,
+      program_ramadhan_json: serialized,
+    };
+    setProfilData(updatedProfil);
+    saveProfilFastCache(updatedProfil);
+
+    try {
+      const res = await postImarohAction({
+        action: "updateProfil",
+        program_ramadhan_json: serialized,
+      });
+      alert(res.message || "3 Kartu Program Ramadhan berhasil disimpan.");
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Gagal menyimpan 3 kartu Program Ramadhan.");
+    } finally {
+      setSavingPrograms(false);
+    }
+  };
+
+  const handleResetDefaultPrograms = () => {
+    setProgramSlots(DEFAULT_PROGRAM_RAMADHAN.map((p) => ({ ...p })));
+    setCustomTargetFlags([false, false, false]);
   };
 
   const openCreateModal = () => {
@@ -186,7 +259,7 @@ export default function AdminImsakiyahPage() {
               Kelola Jadwal Imsakiyah &amp; Program Ramadhan
             </h1>
             <p className="text-xs text-emerald-100/85 mt-1">
-              CRUD jadwal 30 hari Sidoarjo, catatan agenda harian, dan saklar aktif/nonaktif modal Ramadhan.
+              CRUD jadwal 30 hari Sidoarjo, 3 kartu Program Ramadhan di modal, dan saklar aktif/nonaktif.
             </p>
           </div>
 
@@ -218,22 +291,163 @@ export default function AdminImsakiyahPage() {
           </div>
         </div>
 
-        {/* Penjelasan Singkat Koneksi Program Ramadhan */}
-        <div className="bg-emerald-50/80 border border-emerald-200/90 rounded-2xl p-4 text-xs text-emerald-950 space-y-1">
-          <p className="font-extrabold">Alur Terhubung ke Program Ramadhan di Portal:</p>
-          <p>
-            • <span className="font-bold">Agenda Hari Ini</span> di modal mengikuti kolom{" "}
-            <span className="font-mono">catatan_program</span> per hari.
-          </p>
-          <p>
-            • Tautan program di bawah modal mengarah ke bagian <span className="font-bold">#kajian</span>{" "}
-            (Tarawih, Tadarus &amp; Kultum), <span className="font-bold">#syiar-masjid</span> (Takjil,
-            Buka Bersama &amp; Syiar), dan <span className="font-bold">#qris</span> (Infak, Zakat &amp;
-            Mutasi Kas).
-          </p>
-        </div>
+        {/* Panel CRUD 3 Kartu Program Ramadhan (Di Bawah Modal Imsakiyah) */}
+        <form
+          onSubmit={handleSaveProgramSlots}
+          className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200 space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+            <div>
+              <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-100 px-2.5 py-0.5 rounded-full">
+                3 Slot Papan Cepat Modal
+              </span>
+              <h2 className="text-base font-extrabold text-[#0b1c30] mt-1">
+                Kelola 3 Kartu &ldquo;Terhubung ke Program Ramadhan&rdquo;
+              </h2>
+              <p className="text-xs text-slate-500">
+                Atur judul, ringkasan, dan tujuan klik 3 kartu di bagian bawah modal Imsakiyah Sidoarjo.
+              </p>
+            </div>
 
-        {/* Bar Aksi CRUD & Status */}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleResetDefaultPrograms}
+                className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+              >
+                Reset Default 3 Kartu
+              </button>
+              <button
+                type="submit"
+                disabled={savingPrograms}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition disabled:opacity-50"
+              >
+                {savingPrograms ? "Menyimpan..." : "💾 Simpan 3 Kartu Program"}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {programSlots.slice(0, 3).map((slot, idx) => {
+              const isCustom = customTargetFlags[idx];
+              const selectValue = isCustom ? "__custom__" : slot.targetHref;
+
+              return (
+                <div
+                  key={slot.id || idx}
+                  className="rounded-2xl bg-slate-50/90 border border-slate-200 p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-black text-emerald-900">
+                      Kartu Program #{idx + 1}
+                    </span>
+                    <span className="font-mono text-[10px] text-slate-400">
+                      {slot.targetHref || "#kajian"}
+                    </span>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Badge / Label Singkat
+                    </label>
+                    <input
+                      type="text"
+                      value={slot.badge || ""}
+                      onChange={(e) => {
+                        const next = [...programSlots];
+                        next[idx] = { ...next[idx], badge: e.target.value };
+                        setProgramSlots(next);
+                      }}
+                      placeholder="Contoh: Ibadah & Kajian"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Judul Kartu
+                    </label>
+                    <input
+                      type="text"
+                      value={slot.judul}
+                      onChange={(e) => {
+                        const next = [...programSlots];
+                        next[idx] = { ...next[idx], judul: e.target.value };
+                        setProgramSlots(next);
+                      }}
+                      placeholder="Judul program Ramadhan"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-semibold"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Ringkasan Singkat
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={slot.ringkasan}
+                      onChange={(e) => {
+                        const next = [...programSlots];
+                        next[idx] = { ...next[idx], ringkasan: e.target.value };
+                        setProgramSlots(next);
+                      }}
+                      placeholder="Penjelasan singkat program untuk jamaah"
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
+                      Tujuan Saat Diklik
+                    </label>
+                    <select
+                      value={selectValue}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const nextFlags = [...customTargetFlags] as [boolean, boolean, boolean];
+                        if (val === "__custom__") {
+                          nextFlags[idx] = true;
+                          setCustomTargetFlags(nextFlags);
+                        } else {
+                          nextFlags[idx] = false;
+                          setCustomTargetFlags(nextFlags);
+                          const nextSlots = [...programSlots];
+                          nextSlots[idx] = { ...nextSlots[idx], targetHref: val };
+                          setProgramSlots(nextSlots);
+                        }
+                      }}
+                      className="w-full px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-semibold"
+                    >
+                      {PROGRAM_RAMADHAN_TARGET_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    {isCustom && (
+                      <input
+                        type="text"
+                        value={slot.targetHref}
+                        onChange={(e) => {
+                          const next = [...programSlots];
+                          next[idx] = { ...next[idx], targetHref: e.target.value };
+                          setProgramSlots(next);
+                        }}
+                        placeholder="Contoh: /syiar/takjil-ramadhan atau https://..."
+                        className="mt-2 w-full px-3 py-2 rounded-xl bg-white border border-amber-400 text-xs font-mono"
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </form>
+
+        {/* Bar Aksi CRUD Jadwal & Status */}
         <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-xs text-slate-600">
             Status di Portal Publik:{" "}
