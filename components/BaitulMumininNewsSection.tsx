@@ -180,20 +180,14 @@ export default function BaitulMumininNewsSection() {
   const [lightbox, setLightbox] = useState<LightboxState>(null);
   const [loading, setLoading] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const pauseUntilRef = useRef<number>(0);
+  const exactScrollRef = useRef<number>(0);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
     setOrigin(window.location.origin);
-
-    const mediaQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setPrefersReducedMotion(mediaQuery.matches);
-    const onChange = () => setPrefersReducedMotion(mediaQuery.matches);
-    mediaQuery.addEventListener("change", onChange);
-    return () => mediaQuery.removeEventListener("change", onChange);
   }, []);
 
   useEffect(() => {
@@ -231,18 +225,19 @@ export default function BaitulMumininNewsSection() {
   }, []);
 
   const hasModalOpen = Boolean(selectedNews || lightbox);
-  const shouldAutoDrift =
-    !loading && items.length > 1 && !isPaused && !hasModalOpen && !prefersReducedMotion;
+  const shouldAutoDrift = !loading && items.length > 1 && !isPaused && !hasModalOpen;
 
   useEffect(() => {
     if (!shouldAutoDrift) return;
     const el = scrollRef.current;
     if (!el) return;
 
+    exactScrollRef.current = el.scrollLeft;
+
     let rafId = 0;
     let lastTime = performance.now();
-    // Kecepatan pelan (~26 px/detik) agar nyaman dibaca dan mudah disentuh manual
-    const speedPxPerSec = 26;
+    // Kecepatan pelan (~32 px/detik) agar terlihat jelas bergerak ke kiri dan mudah disentuh
+    const speedPxPerSec = 32;
 
     const step = (now: number) => {
       const dt = Math.min(0.05, (now - lastTime) / 1000);
@@ -252,10 +247,11 @@ export default function BaitulMumininNewsSection() {
       if (container && now >= pauseUntilRef.current) {
         const halfWidth = container.scrollWidth / 2;
         if (halfWidth > 0) {
-          container.scrollLeft += speedPxPerSec * dt;
-          if (container.scrollLeft >= halfWidth) {
-            container.scrollLeft -= halfWidth;
+          exactScrollRef.current += speedPxPerSec * dt;
+          if (exactScrollRef.current >= halfWidth) {
+            exactScrollRef.current -= halfWidth;
           }
+          container.scrollLeft = exactScrollRef.current;
         }
       }
 
@@ -266,16 +262,20 @@ export default function BaitulMumininNewsSection() {
     return () => window.cancelAnimationFrame(rafId);
   }, [shouldAutoDrift, items.length]);
 
-  const handleManualWheelOrDrag = () => {
-    // Jeda otomatis 4 detik setelah user menggeser manual pakai jari/mouse
-    pauseUntilRef.current = performance.now() + 4000;
+  const pauseAutoDriftTemporarily = (durationMs = 3500) => {
+    pauseUntilRef.current = performance.now() + durationMs;
     const el = scrollRef.current;
-    if (!el || items.length <= 1) return;
-    const halfWidth = el.scrollWidth / 2;
-    if (halfWidth > 0 && el.scrollLeft >= halfWidth) {
-      el.scrollLeft -= halfWidth;
-    } else if (halfWidth > 0 && el.scrollLeft < 0) {
-      el.scrollLeft += halfWidth;
+    if (!el) return;
+    exactScrollRef.current = el.scrollLeft;
+    if (items.length > 1) {
+      const halfWidth = el.scrollWidth / 2;
+      if (halfWidth > 0 && exactScrollRef.current >= halfWidth) {
+        exactScrollRef.current -= halfWidth;
+        el.scrollLeft = exactScrollRef.current;
+      } else if (halfWidth > 0 && exactScrollRef.current < 0) {
+        exactScrollRef.current += halfWidth;
+        el.scrollLeft = exactScrollRef.current;
+      }
     }
   };
 
@@ -342,14 +342,10 @@ export default function BaitulMumininNewsSection() {
           ref={scrollRef}
           onMouseEnter={() => setIsPaused(true)}
           onMouseLeave={() => setIsPaused(false)}
-          onTouchStart={() => setIsPaused(true)}
-          onTouchEnd={() => {
-            pauseUntilRef.current = performance.now() + 3500;
-            setIsPaused(false);
-          }}
-          onPointerDown={handleManualWheelOrDrag}
-          onWheel={handleManualWheelOrDrag}
-          onScroll={handleManualWheelOrDrag}
+          onTouchStart={() => pauseAutoDriftTemporarily(4500)}
+          onTouchMove={() => pauseAutoDriftTemporarily(4500)}
+          onPointerDown={() => pauseAutoDriftTemporarily(4000)}
+          onWheel={() => pauseAutoDriftTemporarily(3500)}
           className="flex flex-row overflow-x-auto gap-4 md:gap-5 pb-3 -mx-1 px-1 items-stretch cursor-grab active:cursor-grabbing"
           aria-label="Daftar kabar kegiatan masjid berjalan otomatis dan dapat digeser manual"
         >
