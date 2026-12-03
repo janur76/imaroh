@@ -1279,6 +1279,13 @@ export default function AdminDashboard() {
             </button>
             <button
               type="button"
+              onClick={() => router.push("/admin/imsakiyah")}
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold transition"
+            >
+              🌙 Imsakiyah
+            </button>
+            <button
+              type="button"
               onClick={() => router.push("/admin/profil")}
               className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold whitespace-nowrap shrink-0 transition"
             >
