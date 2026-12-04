@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { fetchImarohData } from "@/lib/api";
+import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
 
 interface InventarisItem {
   id_barang?: string;
@@ -535,6 +536,9 @@ export default function AdminInventaris() {
             </button>
           </div>
         </div>
+
+        {/* Panduan Pengisian Collapsible */}
+        <AdminGuideBanner module="inventaris" />
 
         {/* Form Tambah & Ringkasan */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
