@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef, FormEvent, ChangeEvent } from "react";
 import Link from "next/link";
 import { createClient } from "@supabase/supabase-js";
+import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
 
 type BeritaItem = {
   id: string;
@@ -393,6 +394,9 @@ export default function AdminKegiatanPage() {
             </Link>
           </div>
         </div>
+
+        {/* Panduan Pengisian Collapsible */}
+        <AdminGuideBanner module="kegiatan" />
 
         {/* Notifikasi */}
         {pesan && (
