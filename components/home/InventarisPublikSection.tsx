@@ -11,6 +11,23 @@ export interface InventarisPublicRecord {
   [key: string]: any;
 }
 
+function getPublicKondisiBadgeClass(kondisi?: string): string {
+  const val = String(kondisi || "Baik").trim().toLowerCase();
+  if (val === "baik") {
+    return "bg-emerald-100 text-emerald-700 border border-emerald-200";
+  }
+  if (val === "kurang baik") {
+    return "bg-blue-100 text-blue-700 border border-blue-200";
+  }
+  if (val === "perbaikan" || val.includes("perbaikan")) {
+    return "bg-orange-100 text-orange-700 border border-orange-200";
+  }
+  if (val === "rusak" || val.includes("rusak")) {
+    return "bg-rose-100 text-rose-700 border border-rose-200";
+  }
+  return "bg-slate-100 text-slate-700 border border-slate-200";
+}
+
 export default function InventarisPublikSection({
   items,
   loading = false,
@@ -47,15 +64,21 @@ export default function InventarisPublikSection({
   const stats = useMemo(() => {
     let totalUnit = 0;
     let unitBaik = 0;
-    let unitPerawatan = 0;
+    let unitKurangBaik = 0;
+    let unitPerbaikan = 0;
+    let unitRusak = 0;
 
     normalizedItems.forEach((item) => {
       totalUnit += item.jumlah;
-      const k = item.kondisi.toLowerCase();
-      if (k.includes("baik")) {
+      const k = item.kondisi.trim().toLowerCase();
+      if (k === "baik") {
         unitBaik += item.jumlah;
-      } else {
-        unitPerawatan += item.jumlah;
+      } else if (k === "kurang baik") {
+        unitKurangBaik += item.jumlah;
+      } else if (k === "perbaikan" || k.includes("perbaikan")) {
+        unitPerbaikan += item.jumlah;
+      } else if (k === "rusak" || k.includes("rusak")) {
+        unitRusak += item.jumlah;
       }
     });
 
@@ -63,7 +86,10 @@ export default function InventarisPublikSection({
       totalJenis: normalizedItems.length,
       totalUnit,
       unitBaik,
-      unitPerawatan,
+      unitKurangBaik,
+      unitPerbaikan,
+      unitRusak,
+      unitNonBaik: unitKurangBaik + unitPerbaikan + unitRusak,
     };
   }, [normalizedItems]);
 
@@ -75,7 +101,8 @@ export default function InventarisPublikSection({
         q &&
         !item.nama.toLowerCase().includes(q) &&
         !item.id.toLowerCase().includes(q) &&
-        !item.lokasi.toLowerCase().includes(q)
+        !item.lokasi.toLowerCase().includes(q) &&
+        !item.kondisi.toLowerCase().includes(q)
       ) {
         return false;
       }
@@ -122,17 +149,22 @@ export default function InventarisPublikSection({
             {loading && normalizedItems.length === 0 ? "..." : `${stats.totalUnit} Unit`}
           </strong>
         </div>
-        <div className="rounded-2xl bg-teal-50/70 border border-teal-200 p-3.5">
-          <span className="block text-[11px] font-bold text-teal-800">Kondisi Baik</span>
-          <strong className="block text-xl font-black text-teal-950 mt-0.5">
+        <div className="rounded-2xl bg-emerald-50/60 border border-emerald-200 p-3.5">
+          <span className="block text-[11px] font-bold text-emerald-700">Kondisi Baik</span>
+          <strong className="block text-xl font-black text-emerald-800 mt-0.5">
             {loading && normalizedItems.length === 0 ? "..." : `${stats.unitBaik} Unit`}
           </strong>
         </div>
-        <div className="rounded-2xl bg-amber-50/80 border border-amber-200 p-3.5">
-          <span className="block text-[11px] font-bold text-amber-800">Perlu Perawatan / Rusak</span>
-          <strong className="block text-xl font-black text-amber-950 mt-0.5">
-            {loading && normalizedItems.length === 0 ? "..." : `${stats.unitPerawatan} Unit`}
+        <div className="rounded-2xl bg-orange-50/80 border border-orange-200 p-3.5">
+          <span className="block text-[11px] font-bold text-orange-800">
+            Kurang Baik / Perbaikan / Rusak
+          </span>
+          <strong className="block text-xl font-black text-orange-950 mt-0.5">
+            {loading && normalizedItems.length === 0 ? "..." : `${stats.unitNonBaik} Unit`}
           </strong>
+          <span className="block text-[10px] text-orange-800/80 mt-0.5">
+            Biru: {stats.unitKurangBaik} • Orange: {stats.unitPerbaikan} • Merah: {stats.unitRusak}
+          </span>
         </div>
       </div>
 
@@ -173,7 +205,7 @@ export default function InventarisPublikSection({
           type="text"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari nama barang / kode..."
+          placeholder="Cari nama barang / kode / kondisi..."
           className="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
         />
       </div>
@@ -198,32 +230,27 @@ export default function InventarisPublikSection({
                 </td>
               </tr>
             ) : displayedItems.length > 0 ? (
-              displayedItems.map((item, idx) => {
-                const k = item.kondisi.toLowerCase();
-                const badgeClass = k.includes("baik")
-                  ? "bg-emerald-100 text-emerald-800"
-                  : k.includes("rusak")
-                  ? "bg-rose-100 text-rose-800"
-                  : "bg-amber-100 text-amber-900";
-
-                return (
-                  <tr key={`${item.id}-${idx}`} className="hover:bg-slate-50 transition">
-                    <td className="p-3 whitespace-nowrap font-mono font-semibold text-emerald-700">
-                      {item.id}
-                    </td>
-                    <td className="p-3 font-semibold text-slate-900">{item.nama}</td>
-                    <td className="p-3 whitespace-nowrap text-slate-600">{item.lokasi}</td>
-                    <td className="p-3 text-center font-bold text-slate-900 whitespace-nowrap">
-                      {item.jumlah} Unit
-                    </td>
-                    <td className="p-3 text-center whitespace-nowrap">
-                      <span className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${badgeClass}`}>
-                        {item.kondisi}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })
+              displayedItems.map((item, idx) => (
+                <tr key={`${item.id}-${idx}`} className="hover:bg-slate-50 transition">
+                  <td className="p-3 whitespace-nowrap font-mono font-semibold text-emerald-700">
+                    {item.id}
+                  </td>
+                  <td className="p-3 font-semibold text-slate-900">{item.nama}</td>
+                  <td className="p-3 whitespace-nowrap text-slate-600">{item.lokasi}</td>
+                  <td className="p-3 text-center font-bold text-slate-900 whitespace-nowrap">
+                    {item.jumlah} Unit
+                  </td>
+                  <td className="p-3 text-center whitespace-nowrap">
+                    <span
+                      className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${getPublicKondisiBadgeClass(
+                        item.kondisi
+                      )}`}
+                    >
+                      {item.kondisi}
+                    </span>
+                  </td>
+                </tr>
+              ))
             ) : (
               <tr>
                 <td colSpan={5} className="p-8 text-center text-slate-400">
