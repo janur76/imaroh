@@ -90,6 +90,37 @@ function isVoidedKas(item: any): boolean {
   return status === "VOID" || ket.startsWith("[VOID]");
 }
 
+function isEmptyKasRow(item: any): boolean {
+  const idVal = String(item?.id_transaksi || item?.id || "").trim();
+  const tglVal = String(item?.tanggal || "").trim();
+  const ketVal = String(item?.keterangan || "").trim();
+  const nomVal = getItemNominal(item);
+
+  const hasId = idVal !== "" && idVal !== "-";
+  const hasTgl = tglVal !== "" && tglVal !== "-";
+  const hasKet = ketVal !== "" && ketVal !== "-";
+
+  return !hasId && !hasTgl && !hasKet && nomVal === 0;
+}
+
+function resolvePeriodeKas(item: any): string {
+  const explicit = String(item?.periode || "").trim();
+  if (/^\d{4}-\d{2}$/.test(explicit)) return explicit;
+
+  const rawTgl = String(item?.tanggal || "").trim();
+  if (!rawTgl || rawTgl === "-") return "";
+  const isoMatch = rawTgl.match(/^(\d{4}-\d{2})/);
+  if (isoMatch?.[1]) return isoMatch[1];
+
+  const slashMatch = rawTgl.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (slashMatch) {
+    const month = slashMatch[1].padStart(2, "0");
+    const year = slashMatch[3];
+    return `${year}-${month}`;
+  }
+  return "";
+}
+
 function resolvePosDana(item: any): string {
   const kat = String(item?.kategori || "").trim();
   if ((POS_DANA_LIST as readonly string[]).includes(kat)) {
@@ -280,6 +311,8 @@ export default function PublicPortal() {
   const [loading, setLoading] = useState<boolean>(() => !initialCached);
   const [filterMutasi, setFilterMutasi] = useState<FilterMutasi>("semua");
   const [filterPosPublik, setFilterPosPublik] = useState<string>("semua");
+  const [filterPeriodePublik, setFilterPeriodePublik] = useState<string>("semua");
+  const [searchMutasi, setSearchMutasi] = useState<string>("");
   const [copiedRek, setCopiedRek] = useState<boolean>(false);
 
   const [selectedKajian, setSelectedKajian] = useState<KajianRecord | null>(null);
@@ -369,8 +402,17 @@ export default function PublicPortal() {
   }, [loadPublicData]);
 
   const activeKasList = useMemo(() => {
-    return kasList.filter((item) => !isVoidedKas(item));
+    return kasList.filter((item) => !isVoidedKas(item) && !isEmptyKasRow(item));
   }, [kasList]);
+
+  const periodeKasOptions = useMemo(() => {
+    const setPeriode = new Set<string>();
+    activeKasList.forEach((item) => {
+      const p = resolvePeriodeKas(item);
+      if (p) setPeriode.add(p);
+    });
+    return Array.from(setPeriode).sort().reverse();
+  }, [activeKasList]);
 
   const { totalMasuk, totalKeluar, saldoBersih, saldoTunai, saldoBank, posBalances } =
     useMemo(() => {
@@ -419,10 +461,13 @@ export default function PublicPortal() {
     }, [activeKasList]);
 
   const filteredKasList = useMemo(() => {
+    const q = searchMutasi.trim().toLowerCase();
     return activeKasList.filter((item) => {
       const jns = String(item.jenis || "").toLowerCase();
       const ket = String(item.keterangan || "").toLowerCase();
+      const idTx = String(item.id_transaksi || item.id || "").toLowerCase();
       const pos = resolvePosDana(item);
+      const periode = resolvePeriodeKas(item);
 
       if (filterMutasi === "masuk" && !(jns.includes("masuk") || jns === "in")) return false;
       if (filterMutasi === "keluar" && !(jns.includes("keluar") || jns === "out")) return false;
@@ -430,10 +475,21 @@ export default function PublicPortal() {
       if (filterMutasi === "phbi" && !(ket.includes("[phbi") || ket.includes("phbi"))) return false;
 
       if (filterPosPublik !== "semua" && pos !== filterPosPublik) return false;
+      if (filterPeriodePublik !== "semua" && periode !== filterPeriodePublik) return false;
+
+      if (q && !ket.includes(q) && !idTx.includes(q) && !pos.toLowerCase().includes(q)) {
+        return false;
+      }
 
       return true;
     });
-  }, [activeKasList, filterMutasi, filterPosPublik]);
+  }, [activeKasList, filterMutasi, filterPosPublik, filterPeriodePublik, searchMutasi]);
+
+  const hasAnyMutasiFilter =
+    filterMutasi !== "semua" ||
+    filterPosPublik !== "semua" ||
+    filterPeriodePublik !== "semua" ||
+    searchMutasi.trim() !== "";
 
   const {
     nama: namaMasjidHeader,
@@ -731,37 +787,81 @@ export default function PublicPortal() {
                   Daftar transaksi kas masuk dan keluar masjid.
                 </p>
               </div>
-              <span className="self-start sm:self-auto text-xs font-semibold text-[#047857] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
-                {filteredKasList.length} Transaksi Ditampilkan
-              </span>
+              <div className="flex items-center gap-2 self-start sm:self-auto">
+                {hasAnyMutasiFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterMutasi("semua");
+                      setFilterPosPublik("semua");
+                      setFilterPeriodePublik("semua");
+                      setSearchMutasi("");
+                    }}
+                    className="text-xs font-bold text-slate-600 hover:text-slate-900 bg-slate-100 px-2.5 py-1 rounded-full transition"
+                  >
+                    ✕ Reset
+                  </button>
+                )}
+                <span className="text-xs font-semibold text-[#047857] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+                  {filteredKasList.length} Transaksi Ditampilkan
+                </span>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {(
-                [
-                  { id: "semua", label: "Semua" },
-                  { id: "masuk", label: "Kas Masuk" },
-                  { id: "keluar", label: "Kas Keluar" },
-                  { id: "qris", label: "[QRIS]" },
-                  { id: "phbi", label: "[PHBI]" },
-                ] as { id: FilterMutasi; label: string }[]
-              ).map((tab) => {
-                const active = filterMutasi === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setFilterMutasi(tab.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${
-                      active
-                        ? "bg-[#047857] text-white border-[#047857] shadow-sm"
-                        : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                    }`}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    { id: "semua", label: "Semua" },
+                    { id: "masuk", label: "Kas Masuk" },
+                    { id: "keluar", label: "Kas Keluar" },
+                    { id: "qris", label: "[QRIS]" },
+                    { id: "phbi", label: "[PHBI]" },
+                  ] as { id: FilterMutasi; label: string }[]
+                ).map((tab) => {
+                  const active = filterMutasi === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setFilterMutasi(tab.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${
+                        active
+                          ? "bg-[#047857] text-white border-[#047857] shadow-sm"
+                          : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                {periodeKasOptions.length > 0 && (
+                  <select
+                    value={filterPeriodePublik}
+                    onChange={(e) => setFilterPeriodePublik(e.target.value)}
+                    aria-label="Filter periode mutasi kas"
+                    className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
                   >
-                    {tab.label}
-                  </button>
-                );
-              })}
+                    <option value="semua">Semua Bulan</option>
+                    {periodeKasOptions.map((per) => (
+                      <option key={per} value={per}>
+                        {per}
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <input
+                  type="text"
+                  value={searchMutasi}
+                  onChange={(e) => setSearchMutasi(e.target.value)}
+                  placeholder="Cari uraian / ID..."
+                  className="w-full sm:w-44 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
             </div>
 
             <div className="overflow-x-auto">
