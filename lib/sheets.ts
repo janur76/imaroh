@@ -266,13 +266,26 @@ function normalizeJenis(raw: unknown): JenisTransaksi {
   return "Masuk";
 }
 
-export function normalizeAkunKas(raw: unknown): AkunKas {
+export function normalizeAkunKas(raw: unknown, keteranganHint = ""): AkunKas {
   const val = String(raw ?? "").trim().toLowerCase();
-  if (!val) return "Tunai / Brankas";
   if (val.includes("bank") || val.includes("qris") || val.includes("transfer") || val.includes("rekening")) {
     return "Bank / QRIS";
   }
+  if (val.includes("tunai") || val.includes("brankas") || val.includes("cash")) {
+    return "Tunai / Brankas";
+  }
+
+  const hint = String(keteranganHint || "").trim().toLowerCase();
+  if (hint.includes("[qris]") || /\bqris\b/.test(hint)) {
+    return "Bank / QRIS";
+  }
   return "Tunai / Brankas";
+}
+
+export function isVoidedSheetTx(tx: { status_buku?: unknown; keterangan?: unknown }): boolean {
+  const status = String(tx.status_buku ?? "").trim().toUpperCase();
+  const ket = String(tx.keterangan ?? "").trim().toUpperCase();
+  return status === "VOID" || ket.startsWith("[VOID]");
 }
 
 export async function getKasTransactions(): Promise<KasTransaction[]> {
@@ -295,7 +308,7 @@ export async function getKasTransactions(): Promise<KasTransaction[]> {
     const periode = String(row[8] ?? "").trim() || derivePeriodeFromDate(tanggal);
     const status_buku = normalizeBukuStatus(row[9]);
     const catatan_audit = String(row[10] ?? "").trim();
-    const akun = normalizeAkunKas(row[11]);
+    const akun = normalizeAkunKas(row[11], keterangan);
 
     if (!id_transaksi && !keterangan && nominal === 0) return;
 
@@ -402,6 +415,7 @@ export async function recalculatePeriodeSummary(periode: string): Promise<TutupB
   let totalKeluar = 0;
 
   for (const tx of matchingTx) {
+    if (isVoidedSheetTx(tx)) continue;
     const jenisNorm = normalizeJenis(tx.jenis);
     const absNominal = Math.abs(parseNominal(tx.nominal));
     if (jenisNorm === "Masuk") {
@@ -441,7 +455,7 @@ export async function createKasTransaction(input: CreateKasInput): Promise<{
   const requestedPeriode = (input.periode || derivePeriodeFromDate(tanggalIso)).trim();
   const jenis = normalizeJenis(input.jenis);
   const nominal = Math.abs(parseNominal(input.nominal));
-  const akun = normalizeAkunKas(input.akun);
+  const akun = normalizeAkunKas(input.akun, input.keterangan);
 
   if (!input.keterangan || !input.keterangan.trim()) {
     throw new Error("Keterangan transaksi wajib diisi.");
@@ -554,7 +568,7 @@ export async function updateKasTransaction(input: {
   const newPeriode = derivePeriodeFromDate(tanggalIso);
   const jenis = normalizeJenis(input.jenis);
   const nominal = Math.abs(parseNominal(input.nominal));
-  const akun = normalizeAkunKas(input.akun || existing.akun);
+  const akun = normalizeAkunKas(input.akun || existing.akun, input.keterangan || existing.keterangan);
 
   if (!input.keterangan || !input.keterangan.trim()) {
     throw new Error("Keterangan transaksi wajib diisi.");
@@ -620,6 +634,10 @@ export async function executeTutupBukuAction(
   const currentSummary = await recalculatePeriodeSummary(periode);
 
   if (payload.action === "CLOSE_PERIOD") {
+    if (currentSummary.status === "CLOSED") {
+      throw new Error(`Periode ${periode} sudah berstatus CLOSED.`);
+    }
+
     const tglTutup = getJakartaDateIso();
     const catatan =
       String(payload.catatan_dkm || "").trim() ||
@@ -649,7 +667,7 @@ export async function executeTutupBukuAction(
     const transactions = await getKasTransactions();
     const updates: Array<{ range: string; values: string[][] }> = [];
     transactions.forEach((tx) => {
-      if (tx.periode === periode) {
+      if (tx.periode === periode && !isVoidedSheetTx(tx)) {
         updates.push({
           range: `Kas!J${tx.rowIndex}`,
           values: [["CLOSED"]],
@@ -696,6 +714,10 @@ export async function executeTutupBukuAction(
     };
   }
 
+  if (currentSummary.status === "OPEN") {
+    throw new Error(`Periode ${periode} sudah berstatus OPEN.`);
+  }
+
   const catatanReopen =
     String(payload.catatan_dkm || "").trim() ||
     `Periode ${periode} dibuka kembali oleh ${actor}`;
@@ -724,7 +746,7 @@ export async function executeTutupBukuAction(
   const transactions = await getKasTransactions();
   const reopenUpdates: Array<{ range: string; values: string[][] }> = [];
   transactions.forEach((tx) => {
-    if (tx.periode === periode) {
+    if (tx.periode === periode && !isVoidedSheetTx(tx)) {
       reopenUpdates.push({
         range: `Kas!J${tx.rowIndex}`,
         values: [["OPEN"]],
@@ -755,4 +777,23 @@ export async function executeTutupBukuAction(
   return {
     closedOrUpdatedPeriode: reopenedPeriode,
   };
+}
+
+export async function voidKasTransactionRow(
+  rowIndex: number,
+  rowValues: unknown[],
+  periode?: string
+): Promise<void> {
+  const targetRange = `Kas!A${rowIndex}:L${rowIndex}`;
+  await sheetsRequest(
+    `/values/${encodeURIComponent(targetRange)}?valueInputOption=USER_ENTERED`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ values: [rowValues] }),
+    }
+  );
+
+  if (periode) {
+    await recalculatePeriodeSummary(periode).catch(() => null);
+  }
 }

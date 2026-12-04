@@ -1,14 +1,16 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { ADMIN_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 import {
   createKasTransaction,
   executeTutupBukuAction,
   getKasTransactions,
   getTutupBukuPeriodes,
-  recalculatePeriodeSummary,
   updateKasTransaction,
+  voidKasTransactionRow,
 } from "@/lib/sheets";
 
-export const POS_DANA_LIST = [
+const POS_DANA_LIST = [
   "Operasional & Infak Umum",
   "Pembangunan & Renovasi",
   "Sosial, Yatim & Dhuafa",
@@ -19,103 +21,6 @@ export const POS_DANA_LIST = [
 
 const VALID_POS_DANA = new Set<string>(POS_DANA_LIST);
 const VALID_AKUN_KAS = new Set(["Tunai / Brankas", "Bank / QRIS"]);
-
-const SHEETS_API_BASE = "https://sheets.googleapis.com/v4/spreadsheets";
-const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
-const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
-
-function base64UrlEncode(input: Buffer | string): string {
-  return Buffer.from(input)
-    .toString("base64")
-    .replace(/=/g, "")
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_");
-}
-
-async function getGoogleAccessTokenForVoid(): Promise<string> {
-  const crypto = await import("crypto");
-  const clientEmail = (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL || "").trim();
-  const rawKey = process.env.GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY || "";
-  const privateKey = rawKey.replace(/\\n/g, "\n").trim();
-
-  if (!clientEmail || !privateKey) {
-    throw new Error(
-      "GOOGLE_SERVICE_ACCOUNT_EMAIL atau GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY belum dikonfigurasi."
-    );
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-  const header = { alg: "RS256", typ: "JWT" };
-  const claimSet = {
-    iss: clientEmail,
-    scope: SHEETS_SCOPE,
-    aud: TOKEN_ENDPOINT,
-    exp: now + 3600,
-    iat: now,
-  };
-
-  const unsignedJwt = `${base64UrlEncode(JSON.stringify(header))}.${base64UrlEncode(
-    JSON.stringify(claimSet)
-  )}`;
-
-  const signer = crypto.createSign("RSA-SHA256");
-  signer.update(unsignedJwt);
-  signer.end();
-  const signature = signer.sign(privateKey);
-  const assertion = `${unsignedJwt}.${base64UrlEncode(signature)}`;
-
-  const params = new URLSearchParams({
-    grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-    assertion,
-  });
-
-  const res = await fetch(TOKEN_ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: params.toString(),
-    cache: "no-store",
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gagal memperoleh Google OAuth token: ${errText}`);
-  }
-
-  const data = (await res.json()) as { access_token?: string };
-  if (!data.access_token) {
-    throw new Error("Response Google OAuth tidak menyertakan access_token.");
-  }
-
-  return data.access_token;
-}
-
-async function writeVoidRowToSheet(rowIndex: number, rowValues: unknown[]): Promise<void> {
-  const spreadsheetId = (process.env.GOOGLE_SHEETS_SPREADSHEET_ID || "").trim();
-  if (!spreadsheetId) {
-    throw new Error("GOOGLE_SHEETS_SPREADSHEET_ID belum dikonfigurasi.");
-  }
-
-  const token = await getGoogleAccessTokenForVoid();
-  const range = `Kas!A${rowIndex}:L${rowIndex}`;
-  const url = `${SHEETS_API_BASE}/${encodeURIComponent(
-    spreadsheetId
-  )}/values/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`;
-
-  const res = await fetch(url, {
-    method: "PUT",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ values: [rowValues] }),
-    cache: "no-store",
-  });
-
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Google Sheets API error (${res.status}): ${errText}`);
-  }
-}
 
 function parseNominalNumber(raw: unknown): number {
   if (typeof raw === "number") return Number.isFinite(raw) ? Math.round(raw) : 0;
@@ -153,9 +58,25 @@ function normalizePosDana(raw: unknown, keteranganHint = ""): string {
   return "Operasional & Infak Umum";
 }
 
-function normalizeAkunKas(raw: unknown): "Tunai / Brankas" | "Bank / QRIS" {
+function normalizeAkunKas(
+  raw: unknown,
+  keteranganHint = ""
+): "Tunai / Brankas" | "Bank / QRIS" {
   const lower = String(raw || "").trim().toLowerCase();
-  if (lower.includes("bank") || lower.includes("qris") || lower.includes("transfer")) {
+  if (
+    lower.includes("bank") ||
+    lower.includes("qris") ||
+    lower.includes("transfer") ||
+    lower.includes("rekening")
+  ) {
+    return "Bank / QRIS";
+  }
+  if (lower.includes("tunai") || lower.includes("brankas") || lower.includes("cash")) {
+    return "Tunai / Brankas";
+  }
+
+  const hint = String(keteranganHint || "").trim().toLowerCase();
+  if (hint.includes("[qris]") || /\bqris\b/.test(hint)) {
     return "Bank / QRIS";
   }
   return "Tunai / Brankas";
@@ -199,7 +120,7 @@ function computeBalances(
 
     totalSaldo += signed;
 
-    const akun = normalizeAkunKas(tx.akun);
+    const akun = normalizeAkunKas(tx.akun, String(tx.keterangan || ""));
     if (akun === "Bank / QRIS") {
       saldoBank += signed;
     } else {
@@ -211,23 +132,6 @@ function computeBalances(
   }
 
   return { totalSaldo, saldoTunai, saldoBank, perPos };
-}
-
-function resolveTransactionsForBalance(
-  sheetTransactions: Array<Record<string, unknown>>,
-  snapshotRaw: unknown
-): Array<Record<string, unknown>> {
-  const snapshot = Array.isArray(snapshotRaw)
-    ? (snapshotRaw.filter((item) => item && typeof item === "object") as Array<
-        Record<string, unknown>
-      >)
-    : [];
-
-  if (snapshot.length > 0) {
-    return snapshot;
-  }
-
-  return sheetTransactions;
 }
 
 function validateOutflowForCreate(params: {
@@ -281,33 +185,31 @@ function validateOutflowForUpdate(params: {
       .trim()
       .toLowerCase()
       .includes("keluar");
+    const oldPos = normalizePosDana(
+      existingTx.kategori,
+      String(existingTx.keterangan || "")
+    );
+    const oldAkun = normalizeAkunKas(
+      existingTx.akun,
+      String(existingTx.keterangan || "")
+    );
 
-    if (oldJenisKeluar && params.nominal <= oldNominal) {
+    if (
+      oldJenisKeluar &&
+      oldPos === params.kategori &&
+      oldAkun === params.akun &&
+      params.nominal <= oldNominal
+    ) {
       return null;
     }
   }
 
   const balancesWithoutOld = computeBalances(params.transactions, params.idTransaksi);
-  const refundedPos =
-    existingTx &&
-    String(existingTx.jenis || "").trim().toLowerCase().includes("keluar") &&
-    normalizePosDana(existingTx.kategori, String(existingTx.keterangan || "")) ===
-      params.kategori
-      ? parseNominalNumber(existingTx.nominal)
-      : 0;
-
-  const refundedAkun =
-    existingTx &&
-    String(existingTx.jenis || "").trim().toLowerCase().includes("keluar") &&
-    normalizeAkunKas(existingTx.akun) === params.akun
-      ? parseNominalNumber(existingTx.nominal)
-      : 0;
-
-  const availablePos = (balancesWithoutOld.perPos[params.kategori] ?? 0) + refundedPos;
+  const availablePos = balancesWithoutOld.perPos[params.kategori] ?? 0;
   const availableAkun =
-    (params.akun === "Bank / QRIS"
+    params.akun === "Bank / QRIS"
       ? balancesWithoutOld.saldoBank
-      : balancesWithoutOld.saldoTunai) + refundedAkun;
+      : balancesWithoutOld.saldoTunai;
 
   if (params.nominal > availablePos) {
     return `Ditolak (Kaidah ISAK 35): Pengeluaran Rp ${params.nominal.toLocaleString(
@@ -362,14 +264,25 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const cookieStore = await cookies();
+    const rawSessionCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
+    const session = verifySessionToken(rawSessionCookie);
+    if (!session) {
+      return NextResponse.json(
+        { ok: false, error: "Sesi admin tidak valid atau sudah berakhir. Silakan login ulang." },
+        { status: 401 }
+      );
+    }
+
     const body = (await request.json()) as Record<string, unknown>;
     const action = String(body.action || "CREATE_TRANSACTION").trim().toUpperCase();
+    const actorDefault = session.email || String(body.pencatat || "Admin DKM").trim() || "Admin DKM";
 
     if (action === "CLOSE_PERIOD" || action === "REOPEN_PERIOD") {
       const result = await executeTutupBukuAction({
         action,
         periode: String(body.periode || ""),
-        actor: String(body.actor || body.ditutup_oleh || ""),
+        actor: session.email || String(body.actor || body.ditutup_oleh || ""),
         catatan_dkm: String(body.catatan_dkm || body.catatan || ""),
       });
 
@@ -389,7 +302,7 @@ export async function POST(request: Request) {
         : normalizeAkunKas(body.akun);
       const nominalNum = parseNominalNumber(body.nominal);
       const alasan = String(body.alasan || "").trim();
-      const pencatat = String(body.pencatat || "Admin DKM").trim();
+      const pencatat = actorDefault;
 
       if (!tanggal) {
         return NextResponse.json(
@@ -422,12 +335,10 @@ export async function POST(request: Request) {
       const sheetTransactions = (await getKasTransactions()) as unknown as Array<
         Record<string, unknown>
       >;
-      const effectiveTx = resolveTransactionsForBalance(
-        sheetTransactions,
-        body.transactionsSnapshot
-      );
-      const balances = computeBalances(effectiveTx);
+      const balances = computeBalances(sheetTransactions);
       const saldoPosAsal = balances.perPos[posAsal] ?? 0;
+      const saldoAkunTerkait =
+        akun === "Bank / QRIS" ? balances.saldoBank : balances.saldoTunai;
 
       if (nominalNum > saldoPosAsal) {
         return NextResponse.json(
@@ -437,6 +348,19 @@ export async function POST(request: Request) {
             error: `Saldo Pos asal "${posAsal}" hanya Rp ${saldoPosAsal.toLocaleString(
               "id-ID"
             )}, tidak cukup untuk direklasifikasi sebesar Rp ${nominalNum.toLocaleString("id-ID")}.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      if (nominalNum > saldoAkunTerkait) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "INSUFFICIENT_BALANCE",
+            error: `Saldo Akun "${akun}" hanya Rp ${saldoAkunTerkait.toLocaleString(
+              "id-ID"
+            )}, tidak cukup untuk reklasifikasi sebesar Rp ${nominalNum.toLocaleString("id-ID")}.`,
           },
           { status: 409 }
         );
@@ -487,7 +411,7 @@ export async function POST(request: Request) {
     if (action === "VOID_TRANSACTION") {
       const idTransaksi = String(body.id_transaksi || "").trim();
       const alasanVoid = String(body.alasan || "").trim();
-      const pencatat = String(body.pencatat || "Admin DKM").trim();
+      const pencatat = actorDefault;
 
       if (!idTransaksi) {
         return NextResponse.json(
@@ -505,7 +429,10 @@ export async function POST(request: Request) {
         );
       }
 
-      const existingTransactions = await getKasTransactions();
+      const [existingTransactions, periodes] = await Promise.all([
+        getKasTransactions(),
+        getTutupBukuPeriodes(),
+      ]);
       const target = existingTransactions.find(
         (tx) => String(tx.id_transaksi || "").trim() === idTransaksi
       );
@@ -517,11 +444,64 @@ export async function POST(request: Request) {
         );
       }
 
-      if (target.status_buku === "CLOSED") {
+      if (isVoidedTransaction(target as unknown as Record<string, unknown>)) {
+        return NextResponse.json(
+          { ok: false, error: `Transaksi ${idTransaksi} sudah berstatus VOID.` },
+          { status: 409 }
+        );
+      }
+
+      const targetPeriodeRecord = periodes.find((p) => p.periode === target.periode);
+      if (target.status_buku === "CLOSED" || targetPeriodeRecord?.status === "CLOSED") {
         return NextResponse.json(
           { ok: false, error: `Transaksi ${idTransaksi} berada pada periode CLOSED dan terkunci.` },
           { status: 409 }
         );
+      }
+
+      const isTargetKeluar = String(target.jenis || "")
+        .trim()
+        .toLowerCase()
+        .includes("keluar");
+
+      if (!isTargetKeluar) {
+        const balancesWithoutTarget = computeBalances(
+          existingTransactions as unknown as Array<Record<string, unknown>>,
+          idTransaksi
+        );
+        const targetPos = normalizePosDana(target.kategori, String(target.keterangan || ""));
+        const targetAkun = normalizeAkunKas(target.akun, String(target.keterangan || ""));
+        const sisaPos = balancesWithoutTarget.perPos[targetPos] ?? 0;
+        const sisaAkun =
+          targetAkun === "Bank / QRIS"
+            ? balancesWithoutTarget.saldoBank
+            : balancesWithoutTarget.saldoTunai;
+
+        if (sisaPos < 0) {
+          return NextResponse.json(
+            {
+              ok: false,
+              code: "INSUFFICIENT_BALANCE",
+              error: `Ditolak (Kaidah ISAK 35): Pembatalan pemasukan ${idTransaksi} akan membuat saldo Pos "${targetPos}" minus (Rp ${sisaPos.toLocaleString(
+                "id-ID"
+              )}). Batalkan/revisi transaksi keluar terkait terlebih dahulu.`,
+            },
+            { status: 409 }
+          );
+        }
+
+        if (sisaAkun < 0) {
+          return NextResponse.json(
+            {
+              ok: false,
+              code: "INSUFFICIENT_BALANCE",
+              error: `Ditolak (Rekonsiliasi Akun): Pembatalan pemasukan ${idTransaksi} akan membuat saldo Akun "${targetAkun}" minus (Rp ${sisaAkun.toLocaleString(
+                "id-ID"
+              )}).`,
+            },
+            { status: 409 }
+          );
+        }
       }
 
       const ketClean = String(target.keterangan || "").replace(/^\[VOID\]\s*/i, "");
@@ -545,13 +525,10 @@ export async function POST(request: Request) {
         target.periode || "",
         "VOID",
         catatanGabungan,
-        normalizeAkunKas(target.akun),
+        normalizeAkunKas(target.akun, ketClean),
       ];
 
-      await writeVoidRowToSheet(target.rowIndex, voidRow);
-      if (target.periode) {
-        await recalculatePeriodeSummary(target.periode).catch(() => null);
-      }
+      await voidKasTransactionRow(target.rowIndex, voidRow, target.periode);
 
       return NextResponse.json({
         ok: true,
@@ -580,7 +557,7 @@ export async function POST(request: Request) {
         String(body.akun || "").trim()
       )
         ? (String(body.akun).trim() as "Tunai / Brankas" | "Bank / QRIS")
-        : normalizeAkunKas(body.akun);
+        : normalizeAkunKas(body.akun, keteranganClean);
       const nominalNum = parseNominalNumber(body.nominal);
 
       if (!keteranganClean) {
@@ -600,12 +577,8 @@ export async function POST(request: Request) {
       const sheetTransactions = (await getKasTransactions()) as unknown as Array<
         Record<string, unknown>
       >;
-      const effectiveTx = resolveTransactionsForBalance(
-        sheetTransactions,
-        body.transactionsSnapshot
-      );
       const balanceError = validateOutflowForUpdate({
-        transactions: effectiveTx,
+        transactions: sheetTransactions,
         idTransaksi,
         jenis: jenisNormalized,
         nominal: nominalNum,
@@ -631,7 +604,7 @@ export async function POST(request: Request) {
         jenis: jenisNormalized,
         kategori: kategoriNormalized,
         nominal: nominalNum,
-        pencatat: String(body.pencatat || "Admin DKM"),
+        pencatat: actorDefault,
         bukti_url: body.bukti_url !== undefined ? String(body.bukti_url) : undefined,
         hapus_bukti: Boolean(body.hapus_bukti),
         akun: akunNormalized,
@@ -655,7 +628,7 @@ export async function POST(request: Request) {
       String(body.akun || "").trim()
     )
       ? (String(body.akun).trim() as "Tunai / Brankas" | "Bank / QRIS")
-      : normalizeAkunKas(body.akun);
+      : normalizeAkunKas(body.akun, keteranganClean);
     const nominalNum = parseNominalNumber(body.nominal);
 
     if (!keteranganClean) {
@@ -675,12 +648,8 @@ export async function POST(request: Request) {
     const sheetTransactions = (await getKasTransactions()) as unknown as Array<
       Record<string, unknown>
     >;
-    const effectiveTx = resolveTransactionsForBalance(
-      sheetTransactions,
-      body.transactionsSnapshot
-    );
     const balanceError = validateOutflowForCreate({
-      transactions: effectiveTx,
+      transactions: sheetTransactions,
       jenis: jenisNormalized,
       nominal: nominalNum,
       kategori: kategoriNormalized,
@@ -705,7 +674,7 @@ export async function POST(request: Request) {
       jenis: jenisNormalized,
       kategori: kategoriNormalized,
       nominal: nominalNum,
-      pencatat: String(body.pencatat || "Admin DKM"),
+      pencatat: actorDefault,
       bukti_url: body.bukti_url ? String(body.bukti_url) : "",
       periode: body.periode ? String(body.periode) : undefined,
       catatan_audit: body.catatan_audit ? String(body.catatan_audit) : "",

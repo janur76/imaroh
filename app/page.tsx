@@ -163,13 +163,20 @@ function resolvePosDana(item: any): string {
 
 function resolveAkunKas(item: any): "Tunai / Brankas" | "Bank / QRIS" {
   const akun = String(item?.akun || "").trim().toLowerCase();
-  const ket = String(item?.keterangan || "").trim().toLowerCase();
   if (
     akun.includes("bank") ||
     akun.includes("qris") ||
     akun.includes("transfer") ||
-    ket.includes("[qris]")
+    akun.includes("rekening")
   ) {
+    return "Bank / QRIS";
+  }
+  if (akun.includes("tunai") || akun.includes("brankas") || akun.includes("cash")) {
+    return "Tunai / Brankas";
+  }
+
+  const ket = String(item?.keterangan || "").trim().toLowerCase();
+  if (ket.includes("[qris]") || /\bqris\b/.test(ket)) {
     return "Bank / QRIS";
   }
   return "Tunai / Brankas";
@@ -313,6 +320,7 @@ export default function PublicPortal() {
   const [filterPosPublik, setFilterPosPublik] = useState<string>("semua");
   const [filterPeriodePublik, setFilterPeriodePublik] = useState<string>("semua");
   const [searchMutasi, setSearchMutasi] = useState<string>("");
+  const [visibleMutasiCount, setVisibleMutasiCount] = useState<number>(20);
   const [copiedRek, setCopiedRek] = useState<boolean>(false);
 
   const [selectedKajian, setSelectedKajian] = useState<KajianRecord | null>(null);
@@ -471,8 +479,17 @@ export default function PublicPortal() {
 
       if (filterMutasi === "masuk" && !(jns.includes("masuk") || jns === "in")) return false;
       if (filterMutasi === "keluar" && !(jns.includes("keluar") || jns === "out")) return false;
-      if (filterMutasi === "qris" && !(ket.includes("[qris]") || ket.includes("qris"))) return false;
-      if (filterMutasi === "phbi" && !(ket.includes("[phbi") || ket.includes("phbi"))) return false;
+      if (filterMutasi === "qris" && resolveAkunKas(item) !== "Bank / QRIS" && !ket.includes("qris")) {
+        return false;
+      }
+      if (
+        filterMutasi === "phbi" &&
+        pos !== "Program Khusus — PHBI" &&
+        !ket.includes("[phbi") &&
+        !ket.includes("phbi")
+      ) {
+        return false;
+      }
 
       if (filterPosPublik !== "semua" && pos !== filterPosPublik) return false;
       if (filterPeriodePublik !== "semua" && periode !== filterPeriodePublik) return false;
@@ -484,6 +501,15 @@ export default function PublicPortal() {
       return true;
     });
   }, [activeKasList, filterMutasi, filterPosPublik, filterPeriodePublik, searchMutasi]);
+
+  useEffect(() => {
+    setVisibleMutasiCount(20);
+  }, [filterMutasi, filterPosPublik, filterPeriodePublik, searchMutasi]);
+
+  const visibleKasList = useMemo(
+    () => filteredKasList.slice(0, visibleMutasiCount),
+    [filteredKasList, visibleMutasiCount]
+  );
 
   const hasAnyMutasiFilter =
     filterMutasi !== "semua" ||
@@ -803,10 +829,27 @@ export default function PublicPortal() {
                   </button>
                 )}
                 <span className="text-xs font-semibold text-[#047857] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
-                  {filteredKasList.length} Transaksi Ditampilkan
+                  {visibleKasList.length < filteredKasList.length
+                    ? `${visibleKasList.length} dari ${filteredKasList.length} Transaksi`
+                    : `${filteredKasList.length} Transaksi Ditampilkan`}
                 </span>
               </div>
             </div>
+
+            {filterPosPublik !== "semua" && (
+              <div className="flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-emerald-50/90 border border-emerald-200 text-xs">
+                <span className="text-emerald-900 font-medium">
+                  Filter Pos Dana: <strong className="font-bold">{filterPosPublik}</strong>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFilterPosPublik("semua")}
+                  className="text-[11px] font-bold text-[#047857] hover:underline shrink-0"
+                >
+                  Tampilkan Semua Pos
+                </button>
+              </div>
+            )}
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -815,8 +858,8 @@ export default function PublicPortal() {
                     { id: "semua", label: "Semua" },
                     { id: "masuk", label: "Kas Masuk" },
                     { id: "keluar", label: "Kas Keluar" },
-                    { id: "qris", label: "[QRIS]" },
-                    { id: "phbi", label: "[PHBI]" },
+                    { id: "qris", label: "Bank / QRIS" },
+                    { id: "phbi", label: "PHBI" },
                   ] as { id: FilterMutasi; label: string }[]
                 ).map((tab) => {
                   const active = filterMutasi === tab.id;
@@ -864,7 +907,81 @@ export default function PublicPortal() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            {/* Tampilan Kartu Mobile (md:hidden) */}
+            <div className="md:hidden space-y-3">
+              {loading && kasList.length === 0 ? (
+                <div className="p-6 text-center text-xs text-slate-400 rounded-2xl border border-slate-100 bg-slate-50/50">
+                  Memuat data mutasi kas...
+                </div>
+              ) : visibleKasList.length > 0 ? (
+                visibleKasList.map((item, idx) => {
+                  const isMasuk = String(item.jenis).toLowerCase().includes("masuk");
+                  const akunKas = resolveAkunKas(item);
+                  const posDana = resolvePosDana(item);
+                  return (
+                    <div
+                      key={item.id_transaksi || item.id || `m-${idx}`}
+                      className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono text-[11px] font-bold text-emerald-700 truncate">
+                            {item.id_transaksi || item.id || "-"}
+                          </span>
+                          <span className="text-[11px] text-slate-500 shrink-0">
+                            {item.tanggal ? String(item.tanggal).split("T")[0] : "-"}
+                          </span>
+                        </div>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full font-semibold text-[10px] shrink-0 ${
+                            isMasuk
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-rose-100 text-rose-800"
+                          }`}
+                        >
+                          {item.jenis || "Masuk"}
+                        </span>
+                      </div>
+
+                      <p className="text-xs font-semibold text-slate-900 leading-relaxed">
+                        {item.keterangan || "-"}
+                      </p>
+
+                      <div className="flex flex-wrap items-end justify-between gap-2 pt-2 border-t border-slate-200/70">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-semibold text-slate-700">
+                            {posDana}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                              akunKas === "Bank / QRIS"
+                                ? "bg-sky-50 text-sky-800 border border-sky-200"
+                                : "bg-amber-50 text-amber-800 border border-amber-200"
+                            }`}
+                          >
+                            {akunKas}
+                          </span>
+                        </div>
+                        <strong
+                          className={`text-sm font-extrabold whitespace-nowrap ${
+                            isMasuk ? "text-[#047857]" : "text-rose-700"
+                          }`}
+                        >
+                          {isMasuk ? "+" : "-"} Rp {getItemNominal(item).toLocaleString("id-ID")}
+                        </strong>
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="p-6 text-center text-xs text-slate-400 rounded-2xl border border-slate-100 bg-slate-50/50">
+                  Belum ada data kas yang sesuai dengan filter ini.
+                </div>
+              )}
+            </div>
+
+            {/* Tampilan Tabel Desktop (hidden md:block) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs text-slate-600">
                 <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200">
                   <tr>
@@ -882,8 +999,8 @@ export default function PublicPortal() {
                         Memuat data mutasi kas...
                       </td>
                     </tr>
-                  ) : filteredKasList.length > 0 ? (
-                    filteredKasList.slice(0, 20).map((item, idx) => (
+                  ) : visibleKasList.length > 0 ? (
+                    visibleKasList.map((item, idx) => (
                       <tr
                         key={item.id_transaksi || item.id || idx}
                         className="hover:bg-slate-50 transition"
@@ -928,6 +1045,39 @@ export default function PublicPortal() {
                 </tbody>
               </table>
             </div>
+
+            {filteredKasList.length > 20 && (
+              <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
+                {visibleKasList.length < filteredKasList.length ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleMutasiCount((prev) => prev + 20)}
+                      className="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-bold transition"
+                    >
+                      Muat Lebih Banyak (+
+                      {Math.min(20, filteredKasList.length - visibleKasList.length)} dari{" "}
+                      {filteredKasList.length - visibleKasList.length} tersisa)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleMutasiCount(filteredKasList.length)}
+                      className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+                    >
+                      Tampilkan Semua ({filteredKasList.length})
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setVisibleMutasiCount(20)}
+                    className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+                  >
+                    Ringkas ke 20 Terbaru
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Sidebar Samping (Rekening Bank, QRIS & Kajian) */}

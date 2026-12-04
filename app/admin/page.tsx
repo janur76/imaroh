@@ -180,9 +180,22 @@ function normalizePosDanaLabel(rawKategori: unknown, keteranganHint = ""): PosDa
   return "Operasional & Infak Umum";
 }
 
-function normalizeAkunLabel(rawAkun: unknown): string {
+function normalizeAkunLabel(rawAkun: unknown, keteranganHint = ""): string {
   const val = String(rawAkun ?? "").trim().toLowerCase();
-  if (val.includes("bank") || val.includes("qris") || val.includes("transfer")) {
+  if (
+    val.includes("bank") ||
+    val.includes("qris") ||
+    val.includes("transfer") ||
+    val.includes("rekening")
+  ) {
+    return "Bank / QRIS";
+  }
+  if (val.includes("tunai") || val.includes("brankas") || val.includes("cash")) {
+    return "Tunai / Brankas";
+  }
+
+  const hint = String(keteranganHint || "").trim().toLowerCase();
+  if (hint.includes("[qris]") || /\bqris\b/.test(hint)) {
     return "Bank / QRIS";
   }
   return "Tunai / Brankas";
@@ -249,7 +262,13 @@ async function postKasAction(payload: Record<string, unknown>) {
   };
 
   if (!res.ok || !data.ok) {
-    throw new Error(data.error || "Gagal memproses permintaan kas.");
+    const err = new Error(data.error || "Gagal memproses permintaan kas.") as Error & {
+      code?: string;
+      periode?: string;
+    };
+    err.code = data.code;
+    err.periode = data.periode;
+    throw err;
   }
 
   return data;
@@ -396,6 +415,15 @@ export default function AdminDashboard() {
   const [filterJenis, setFilterJenis] = useState("semua");
   const [filterPos, setFilterPos] = useState("semua");
   const [filterAkun, setFilterAkun] = useState("semua");
+  const [filterStatus, setFilterStatus] = useState("semua");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [visibleCount, setVisibleCount] = useState(20);
+  const [isPrinting, setIsPrinting] = useState(false);
+
+  // State untuk Modal VOID Transaksi
+  const [voidingTx, setVoidingTx] = useState<Transaction | null>(null);
+  const [voidAlasan, setVoidAlasan] = useState("");
+  const [savingVoid, setSavingVoid] = useState(false);
 
   // State untuk Modal Edit Transaksi & Nota Edit
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -544,7 +572,10 @@ export default function AdminDashboard() {
           item.kategori || alt?.kategori || "Operasional & Infak Umum",
           mergedKeterangan
         );
-        const mergedAkun = normalizeAkunLabel(item.akun || alt?.akun || "Tunai / Brankas");
+        const mergedAkun = normalizeAkunLabel(
+          item.akun || alt?.akun || "",
+          mergedKeterangan
+        );
 
         const resolvedId =
           originalId ||
@@ -605,7 +636,7 @@ export default function AdminDashboard() {
           totalKeluar += nominalVal;
         }
 
-        const akunNorm = normalizeAkunLabel(item.akun);
+        const akunNorm = normalizeAkunLabel(item.akun, String(item.keterangan || ""));
         if (akunNorm === "Bank / QRIS") {
           saldoBank += signed;
         } else {
@@ -637,6 +668,17 @@ export default function AdminDashboard() {
     setTanggalInput((prev) => prev || today);
     setReclassTanggal((prev) => prev || today);
     loadDataKas();
+  }, []);
+
+  useEffect(() => {
+    const onBeforePrint = () => setIsPrinting(true);
+    const onAfterPrint = () => setIsPrinting(false);
+    window.addEventListener("beforeprint", onBeforePrint);
+    window.addEventListener("afterprint", onAfterPrint);
+    return () => {
+      window.removeEventListener("beforeprint", onBeforePrint);
+      window.removeEventListener("afterprint", onAfterPrint);
+    };
   }, []);
 
   useEffect(() => {
@@ -785,7 +827,7 @@ export default function AdminDashboard() {
       ...item,
       jenis: String(item.jenis || "").toLowerCase().includes("keluar") ? "keluar" : "masuk",
       kategori: normalizePosDanaLabel(item.kategori, String(item.keterangan || "")),
-      akun: normalizeAkunLabel(item.akun),
+      akun: normalizeAkunLabel(item.akun, String(item.keterangan || "")),
     });
     setEditNotaPreview("");
     setEditNotaName("");
@@ -915,7 +957,7 @@ export default function AdminDashboard() {
         buktiUrl = String(uploadRes.bukti_url || "");
       }
 
-      const res = await postKasAction({
+      const payload = {
         action: "CREATE_TRANSACTION",
         tanggal,
         keterangan: ket,
@@ -926,8 +968,26 @@ export default function AdminDashboard() {
         pencatat: pencatatAktif,
         bukti_url: buktiUrl,
         periode: targetPeriode,
-        transactionsSnapshot: transaksiList,
-      });
+      };
+
+      let res: Awaited<ReturnType<typeof postKasAction>>;
+      try {
+        res = await postKasAction(payload);
+      } catch (err) {
+        const errWithCode = err as Error & { code?: string; periode?: string };
+        if (errWithCode?.code === "PERIOD_CLOSED") {
+          const okRoll = confirm(
+            `${errWithCode.message}\n\nIngin mencatatnya sebagai transaksi susulan pada periode OPEN yang aktif saat ini?`
+          );
+          if (!okRoll) return;
+          res = await postKasAction({
+            ...payload,
+            allowRollForwardIfClosed: true,
+          });
+        } else {
+          throw err;
+        }
+      }
 
       alert(
         res?.message ||
@@ -978,6 +1038,16 @@ export default function AdminDashboard() {
       return;
     }
 
+    const saldoAkunReclass = reclassAkun === "Bank / QRIS" ? kpi.saldoBank : kpi.saldoTunai;
+    if (nom > saldoAkunReclass) {
+      alert(
+        `Saldo Akun "${reclassAkun}" hanya Rp ${saldoAkunReclass.toLocaleString(
+          "id-ID"
+        )}, tidak mencukupi untuk reklasifikasi sebesar Rp ${nom.toLocaleString("id-ID")}.`
+      );
+      return;
+    }
+
     setSavingReclass(true);
     try {
       const periodeTanggal = tgl.slice(0, 7);
@@ -996,7 +1066,6 @@ export default function AdminDashboard() {
         alasan,
         pencatat: pencatatAktif,
         periode: targetPeriode,
-        transactionsSnapshot: transaksiList,
       });
 
       alert(res.message || "Reklasifikasi antar-pos ISAK 35 berhasil dicatat.");
@@ -1021,11 +1090,69 @@ export default function AdminDashboard() {
       return;
     }
 
-    const tanggalClean = editingTx.tanggal ? String(editingTx.tanggal).split("T")[0] : "";
+    const tanggalClean = editingTx.tanggal ? String(editingTx.tanggal).split("T")[0].trim() : "";
+    const ketClean = String(editingTx.keterangan || "").trim();
     const jenisNormalized = editingTx.jenis === "keluar" ? "Keluar" : "Masuk";
-    const kategoriNormalized = editingTx.kategori || "Operasional & Infak Umum";
-    const akunNormalized = editingTx.akun || "Tunai / Brankas";
+    const kategoriNormalized = normalizePosDanaLabel(editingTx.kategori, ketClean);
+    const akunNormalized = normalizeAkunLabel(editingTx.akun, ketClean);
     const nominalNum = Number(editingTx.nominal);
+
+    if (!tanggalClean || !ketClean || !Number.isFinite(nominalNum) || nominalNum <= 0) {
+      alert("Isi tanggal, keterangan, dan nominal yang lebih besar dari 0.");
+      return;
+    }
+
+    if (jenisNormalized === "Keluar" && /^infak\b/i.test(ketClean)) {
+      const okKet = confirm(
+        `Uraian diawali kata "${ketClean.split(" ")[0]}" pada transaksi Kas Keluar. Yakin uraian pengeluaran ini sudah benar?`
+      );
+      if (!okKet) return;
+    }
+
+    if (jenisNormalized === "Keluar") {
+      const originalTx = transaksiList.find((tx) => tx.id_transaksi === editingTx.id_transaksi);
+      let availablePos = kpi.posSaldo[kategoriNormalized] ?? 0;
+      let availableAkun = akunNormalized === "Bank / QRIS" ? kpi.saldoBank : kpi.saldoTunai;
+
+      if (originalTx && !isVoidedTx(originalTx)) {
+        const origNominal = Number(originalTx.nominal || 0);
+        const origIsKeluar = String(originalTx.jenis || "").toLowerCase().includes("keluar");
+        const origPos = normalizePosDanaLabel(
+          originalTx.kategori,
+          String(originalTx.keterangan || "")
+        );
+        const origAkun = normalizeAkunLabel(
+          originalTx.akun,
+          String(originalTx.keterangan || "")
+        );
+        const origSigned = origIsKeluar ? -origNominal : origNominal;
+
+        if (origPos === kategoriNormalized) {
+          availablePos -= origSigned;
+        }
+        if (origAkun === akunNormalized) {
+          availableAkun -= origSigned;
+        }
+      }
+
+      if (nominalNum > availablePos) {
+        alert(
+          `Ditolak (Kaidah ISAK 35):\nSisa saldo Pos "${kategoriNormalized}" (Rp ${availablePos.toLocaleString(
+            "id-ID"
+          )}) tidak cukup untuk pengeluaran Rp ${nominalNum.toLocaleString("id-ID")}.`
+        );
+        return;
+      }
+
+      if (nominalNum > availableAkun) {
+        alert(
+          `Ditolak (Rekonsiliasi Akun):\nSisa saldo Akun "${akunNormalized}" (Rp ${availableAkun.toLocaleString(
+            "id-ID"
+          )}) tidak cukup untuk pengeluaran Rp ${nominalNum.toLocaleString("id-ID")}.`
+        );
+        return;
+      }
+    }
 
     setSavingEdit(true);
     try {
@@ -1035,7 +1162,7 @@ export default function AdminDashboard() {
           action: "uploadNotaOnly",
           bukti_base64: editNotaPreview,
           tanggal: tanggalClean,
-          keterangan: String(editingTx.keterangan || ""),
+          keterangan: ketClean,
         });
         updatedBuktiUrl = String(uploadRes.bukti_url || "");
       }
@@ -1044,7 +1171,7 @@ export default function AdminDashboard() {
         action: "UPDATE_TRANSACTION",
         id_transaksi: editingTx.id_transaksi,
         tanggal: tanggalClean,
-        keterangan: editingTx.keterangan,
+        keterangan: ketClean,
         jenis: jenisNormalized,
         kategori: kategoriNormalized,
         akun: akunNormalized,
@@ -1052,7 +1179,6 @@ export default function AdminDashboard() {
         pencatat: pencatatAktif,
         bukti_url: updatedBuktiUrl,
         hapus_bukti: editHapusBukti,
-        transactionsSnapshot: transaksiList,
       });
 
       alert("Transaksi kas berhasil diperbarui.");
@@ -1066,7 +1192,7 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleVoidTransaction = async (item: Transaction) => {
+  const handleOpenVoidModal = (item: Transaction) => {
     if (isTxClosed(item)) {
       alert("Transaksi pada periode CLOSED tidak dapat dihapus/dibatalkan.");
       return;
@@ -1075,35 +1201,45 @@ export default function AdminDashboard() {
       alert("Transaksi ini sudah dihapus/dibatalkan (VOID).");
       return;
     }
+    setVoidingTx(item);
+    setVoidAlasan("");
+  };
 
-    const id_transaksi = item.id_transaksi || "";
-    const detailRingkas = `${item.keterangan || "-"} (${normalizePosDanaLabel(
-      item.kategori,
-      String(item.keterangan || "")
-    )} • Rp ${Number(item.nominal || 0).toLocaleString("id-ID")})`;
+  const handleCloseVoidModal = () => {
+    if (savingVoid) return;
+    setVoidingTx(null);
+    setVoidAlasan("");
+  };
 
-    const alasan = prompt(
-      `Hapus / Batalkan Transaksi (VOID) sesuai jejak audit ISAK 35.\nTransaksi: ${id_transaksi}\n${detailRingkas}\n\nMasukkan alasan penghapusan/pembatalan (wajib diisi):`
-    );
-    if (alasan === null) return;
-    if (alasan.trim().length < 5) {
+  const handleConfirmVoid = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!voidingTx) return;
+
+    const id_transaksi = String(voidingTx.id_transaksi || "").trim();
+    const alasanClean = voidAlasan.trim();
+    if (alasanClean.length < 5) {
       alert("Alasan penghapusan/pembatalan wajib diisi minimal 5 karakter.");
       return;
     }
 
+    setSavingVoid(true);
     try {
       const res = await postKasAction({
         action: "VOID_TRANSACTION",
         id_transaksi,
-        alasan: alasan.trim(),
+        alasan: alasanClean,
         pencatat: pencatatAktif,
       });
 
       alert(res.message || "Transaksi kas berhasil dihapus/dibatalkan (VOID).");
+      setVoidingTx(null);
+      setVoidAlasan("");
       await loadDataKas();
     } catch (error) {
       console.error("Gagal menghapus transaksi:", error);
       alert(error instanceof Error ? error.message : "Gagal menghapus transaksi.");
+    } finally {
+      setSavingVoid(false);
     }
   };
 
@@ -1112,22 +1248,58 @@ export default function AdminDashboard() {
     const bulanItem = item.periode || tanggalItem.slice(0, 7);
     const jenisItem = String(item.jenis || "").toLowerCase();
     const posItem = normalizePosDanaLabel(item.kategori, String(item.keterangan || ""));
-    const akunItem = normalizeAkunLabel(item.akun);
+    const akunItem = normalizeAkunLabel(item.akun, String(item.keterangan || ""));
+    const voided = isVoidedTx(item);
+    const closed = isTxClosed(item);
 
     const matchBulan = filterBulan === "semua" || bulanItem === filterBulan;
 
     let matchJenis = true;
     if (filterJenis === "masuk") {
-      matchJenis = jenisItem.includes("masuk") && !isVoidedTx(item);
+      matchJenis = jenisItem.includes("masuk") && !voided;
     } else if (filterJenis === "keluar") {
-      matchJenis = jenisItem.includes("keluar") && !isVoidedTx(item);
+      matchJenis = jenisItem.includes("keluar") && !voided;
     }
 
     const matchPos = filterPos === "semua" || posItem === filterPos;
     const matchAkun = filterAkun === "semua" || akunItem === filterAkun;
 
-    return matchBulan && matchJenis && matchPos && matchAkun;
+    let matchStatus = true;
+    if (filterStatus === "open") {
+      matchStatus = !voided && !closed;
+    } else if (filterStatus === "closed") {
+      matchStatus = !voided && closed;
+    } else if (filterStatus === "void") {
+      matchStatus = voided;
+    }
+
+    const q = searchQuery.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      String(item.id_transaksi || "").toLowerCase().includes(q) ||
+      String(item.keterangan || "").toLowerCase().includes(q) ||
+      posItem.toLowerCase().includes(q) ||
+      akunItem.toLowerCase().includes(q) ||
+      String(item.pencatat || "").toLowerCase().includes(q);
+
+    return matchBulan && matchJenis && matchPos && matchAkun && matchStatus && matchSearch;
   });
+
+  useEffect(() => {
+    setVisibleCount(20);
+  }, [filterBulan, filterJenis, filterPos, filterAkun, filterStatus, searchQuery]);
+
+  const visibleTransaksi = isPrinting
+    ? filteredTransaksi
+    : filteredTransaksi.slice(0, visibleCount);
+
+  const hasActiveAdminFilters =
+    filterBulan !== "semua" ||
+    filterJenis !== "semua" ||
+    filterPos !== "semua" ||
+    filterAkun !== "semua" ||
+    filterStatus !== "semua" ||
+    searchQuery.trim() !== "";
 
   const totalMasukFilter = filteredTransaksi.reduce((acc, item) => {
     if (isVoidedTx(item)) return acc;
@@ -1159,12 +1331,14 @@ export default function AdminDashboard() {
   const handleCetakLaporan = () => {
     const freshStamp = createPrintStamp();
     setPrintMeta(freshStamp);
+    setIsPrinting(true);
 
     const originalTitle = document.title;
     document.title = freshStamp.code;
 
     const restoreTitle = () => {
       document.title = originalTitle;
+      setIsPrinting(false);
       window.removeEventListener("afterprint", restoreTitle);
     };
 
@@ -1173,7 +1347,7 @@ export default function AdminDashboard() {
     setTimeout(() => {
       window.print();
       setTimeout(restoreTitle, 1500);
-    }, 50);
+    }, 60);
   };
 
   const namaMasjidJudul = (profil.nama_masjid || "MASJID BAITUL MU'MININ").toUpperCase();
@@ -1281,7 +1455,7 @@ export default function AdminDashboard() {
             <button
               type="button"
               onClick={() => router.push("/admin/imsakiyah")}
-              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold transition"
+              className="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/25 text-xs font-bold whitespace-nowrap shrink-0 transition"
             >
               🌙 Imsakiyah
             </button>
@@ -1456,11 +1630,17 @@ export default function AdminDashboard() {
             <button
               type="button"
               onClick={handleClosePeriode}
-              disabled={closingPeriode || !activePeriode}
+              disabled={
+                closingPeriode ||
+                !activePeriode ||
+                String(activePeriode.status || "").toUpperCase() !== "OPEN"
+              }
               className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-sm disabled:opacity-50 whitespace-nowrap"
             >
               {closingPeriode
                 ? "Menutup Buku..."
+                : activePeriode && String(activePeriode.status || "").toUpperCase() !== "OPEN"
+                ? `🔒 Sudah Ditutup (${activePeriode.periode})`
                 : `🔒 Tutup Buku (${activePeriode?.periode || "-"})`}
             </button>
           </div>
@@ -1809,19 +1989,54 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-            <div>
-              <h2 className="font-bold text-lg text-[#0b1c30]">Riwayat Mutasi &amp; Laporan Kas</h2>
-              <p className="print:hidden text-xs text-slate-500">
-                Kolom dan filter diselaraskan dengan form pencatatan kas: Tanggal, Jenis, Pos Dana, Akun Kas, Keterangan / Uraian, dan Nominal.
-              </p>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+              <div>
+                <h2 className="font-bold text-lg text-[#0b1c30]">Riwayat Mutasi &amp; Laporan Kas</h2>
+                <p className="print:hidden text-xs text-slate-500">
+                  Kolom dan filter diselaraskan dengan form pencatatan kas: Tanggal, Jenis, Pos Dana, Akun Kas, Keterangan / Uraian, dan Nominal.
+                </p>
+              </div>
+              <div className="print:hidden flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                {hasActiveAdminFilters && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterBulan("semua");
+                      setFilterJenis("semua");
+                      setFilterPos("semua");
+                      setFilterAkun("semua");
+                      setFilterStatus("semua");
+                      setSearchQuery("");
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+                  >
+                    ✕ Reset Filter
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCetakLaporan}
+                  className="px-4 py-2 rounded-xl bg-[#047857] hover:bg-[#064e3b] text-white text-xs font-semibold shadow-sm"
+                >
+                  🖨️ Cetak Laporan
+                </button>
+              </div>
             </div>
 
-            <div className="print:hidden flex flex-wrap items-center gap-2.5">
+            <div className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari uraian / ID / pencatat..."
+                className="lg:col-span-2 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+              />
+
               <select
                 value={filterBulan}
                 onChange={(e) => setFilterBulan(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
               >
                 <option value="semua">Semua Periode</option>
                 {daftarBulanUnik.map((bulan) => (
@@ -1834,7 +2049,7 @@ export default function AdminDashboard() {
               <select
                 value={filterJenis}
                 onChange={(e) => setFilterJenis(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
               >
                 <option value="semua">Semua Jenis</option>
                 <option value="masuk">Kas Masuk</option>
@@ -1844,7 +2059,7 @@ export default function AdminDashboard() {
               <select
                 value={filterPos}
                 onChange={(e) => setFilterPos(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
               >
                 <option value="semua">Semua Pos Dana</option>
                 {POS_DANA_OPTIONS.map((opt) => (
@@ -1854,26 +2069,31 @@ export default function AdminDashboard() {
                 ))}
               </select>
 
-              <select
-                value={filterAkun}
-                onChange={(e) => setFilterAkun(e.target.value)}
-                className="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
-              >
-                <option value="semua">Semua Akun Kas</option>
-                {AKUN_KAS_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={filterAkun}
+                  onChange={(e) => setFilterAkun(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                >
+                  <option value="semua">Semua Akun</option>
+                  {AKUN_KAS_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
 
-              <button
-                type="button"
-                onClick={handleCetakLaporan}
-                className="px-4 py-2 rounded-xl bg-[#047857] hover:bg-[#064e3b] text-white text-xs font-semibold shadow-sm"
-              >
-                🖨️ Cetak Laporan
-              </button>
+                <select
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                >
+                  <option value="semua">Semua Status</option>
+                  <option value="open">OPEN</option>
+                  <option value="closed">CLOSED</option>
+                  <option value="void">VOID</option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -1913,7 +2133,172 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          <div className="overflow-x-auto print:overflow-visible">
+          {/* Tampilan Kartu Mobile (md:hidden print:hidden) */}
+          <div className="md:hidden print:hidden space-y-3">
+            {loadingData ? (
+              <div className="p-6 text-center text-xs text-slate-400 rounded-2xl border border-slate-100 bg-slate-50/50">
+                Memuat data transaksi dari Google Sheets...
+              </div>
+            ) : visibleTransaksi.length > 0 ? (
+              visibleTransaksi.map((item, idx) => {
+                const closed = isTxClosed(item);
+                const voided = isVoidedTx(item);
+                const isMasuk = String(item.jenis).toLowerCase().includes("masuk");
+                const periodeLabel =
+                  item.periode ||
+                  (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "-");
+                const posLabel = normalizePosDanaLabel(
+                  item.kategori,
+                  String(item.keterangan || "")
+                );
+                const akunLabel = normalizeAkunLabel(
+                  item.akun,
+                  String(item.keterangan || "")
+                );
+
+                return (
+                  <div
+                    key={`${item.id_transaksi || "tx-m"}-${idx}`}
+                    className={`p-4 rounded-2xl border space-y-2.5 ${
+                      voided
+                        ? "bg-rose-50/50 border-rose-200 opacity-80"
+                        : "bg-slate-50/60 border-slate-200"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="font-mono text-[11px] font-bold text-emerald-700 block truncate">
+                          {item.id_transaksi || "-"}
+                        </span>
+                        <span className="text-[11px] text-slate-500">
+                          {item.tanggal ? String(item.tanggal).split("T")[0] : "-"} &bull;{" "}
+                          {periodeLabel}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-semibold text-[10px] ${
+                            voided
+                              ? "bg-slate-200 text-slate-600"
+                              : isMasuk
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-rose-100 text-rose-800"
+                          }`}
+                        >
+                          {voided ? "Dibatalkan" : item.jenis || "Masuk"}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                            voided
+                              ? "bg-rose-700 text-white"
+                              : closed
+                              ? "bg-slate-800 text-white"
+                              : "bg-emerald-100 text-emerald-800"
+                          }`}
+                        >
+                          {voided ? "VOID" : closed ? "CLOSED" : "OPEN"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <p
+                      className={`text-xs font-semibold leading-relaxed ${
+                        voided ? "line-through text-slate-500" : "text-slate-900"
+                      }`}
+                    >
+                      {item.keterangan || "-"}
+                    </p>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-semibold text-slate-700">
+                          {posLabel}
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                            akunLabel === "Bank / QRIS"
+                              ? "bg-sky-50 text-sky-800 border border-sky-200"
+                              : "bg-amber-50 text-amber-800 border border-amber-200"
+                          }`}
+                        >
+                          {akunLabel}
+                        </span>
+                      </div>
+                      <strong
+                        className={`text-sm font-extrabold whitespace-nowrap ${
+                          voided
+                            ? "line-through text-slate-400"
+                            : isMasuk
+                            ? "text-[#047857]"
+                            : "text-rose-700"
+                        }`}
+                      >
+                        Rp {Number(item.nominal || 0).toLocaleString("id-ID")}
+                      </strong>
+                    </div>
+
+                    <div className="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        {item.bukti_url ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setViewingNota({
+                                url: String(item.bukti_url),
+                                title: String(item.keterangan || "Bukti Nota"),
+                                id: String(item.id_transaksi || "-"),
+                              })
+                            }
+                            className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold transition"
+                          >
+                            🧾 Lihat Nota
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">Tanpa nota</span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {closed ? (
+                          <span className="text-[11px] font-semibold text-slate-400">
+                            🔒 Terkunci
+                          </span>
+                        ) : voided ? (
+                          <span className="text-[11px] font-semibold text-rose-600">
+                            Audit VOID
+                          </span>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditModal(item)}
+                              className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold transition shadow-sm"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenVoidModal(item)}
+                              className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition shadow-sm"
+                            >
+                              Hapus (VOID)
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
+            ) : (
+              <div className="p-6 text-center text-xs text-slate-400 rounded-2xl border border-slate-100 bg-slate-50/50">
+                Tidak ada data transaksi.
+              </div>
+            )}
+          </div>
+
+          {/* Tampilan Tabel Desktop & Cetak */}
+          <div className="hidden md:block print:block overflow-x-auto print:overflow-visible">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200 print:bg-slate-100 print:text-slate-800">
                 <tr>
@@ -1936,8 +2321,8 @@ export default function AdminDashboard() {
                       Memuat data transaksi dari Google Sheets...
                     </td>
                   </tr>
-                ) : filteredTransaksi.length > 0 ? (
-                  filteredTransaksi.map((item, idx) => {
+                ) : visibleTransaksi.length > 0 ? (
+                  visibleTransaksi.map((item, idx) => {
                     const closed = isTxClosed(item);
                     const voided = isVoidedTx(item);
                     const periodeLabel =
@@ -1947,7 +2332,10 @@ export default function AdminDashboard() {
                       item.kategori,
                       String(item.keterangan || "")
                     );
-                    const akunLabel = normalizeAkunLabel(item.akun);
+                    const akunLabel = normalizeAkunLabel(
+                      item.akun,
+                      String(item.keterangan || "")
+                    );
 
                     return (
                       <tr
@@ -2067,7 +2455,7 @@ export default function AdminDashboard() {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => handleVoidTransaction(item)}
+                                onClick={() => handleOpenVoidModal(item)}
                                 className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition shadow-sm"
                               >
                                 Hapus
@@ -2088,6 +2476,39 @@ export default function AdminDashboard() {
               </tbody>
             </table>
           </div>
+
+          {filteredTransaksi.length > 20 && (
+            <div className="print:hidden pt-2 flex flex-wrap items-center justify-center gap-2">
+              {visibleTransaksi.length < filteredTransaksi.length ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + 20)}
+                    className="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-bold transition"
+                  >
+                    Muat Lebih Banyak (+
+                    {Math.min(20, filteredTransaksi.length - visibleTransaksi.length)} dari{" "}
+                    {filteredTransaksi.length - visibleTransaksi.length} tersisa)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount(filteredTransaksi.length)}
+                    className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+                  >
+                    Tampilkan Semua ({filteredTransaksi.length})
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setVisibleCount(20)}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition"
+                >
+                  Ringkas ke 20 Terbaru
+                </button>
+              )}
+            </div>
+          )}
 
           <div className="hidden print:grid grid-cols-2 gap-12 pt-8 mt-6 border-t border-slate-200 text-xs text-slate-700">
             <div className="text-center">
@@ -2147,7 +2568,11 @@ export default function AdminDashboard() {
                   >
                     {AKUN_KAS_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
-                        {opt}
+                        {opt} (Rp{" "}
+                        {(opt === "Bank / QRIS" ? kpi.saldoBank : kpi.saldoTunai).toLocaleString(
+                          "id-ID"
+                        )}
+                        )
                       </option>
                     ))}
                   </select>
@@ -2160,7 +2585,14 @@ export default function AdminDashboard() {
                 </label>
                 <select
                   value={reclassPosAsal}
-                  onChange={(e) => setReclassPosAsal(e.target.value as PosDanaName)}
+                  onChange={(e) => {
+                    const nextAsal = e.target.value as PosDanaName;
+                    setReclassPosAsal(nextAsal);
+                    if (nextAsal === reclassPosTujuan) {
+                      const fallbackTujuan = POS_DANA_OPTIONS.find((opt) => opt !== nextAsal);
+                      if (fallbackTujuan) setReclassPosTujuan(fallbackTujuan);
+                    }
+                  }}
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 >
                   {POS_DANA_OPTIONS.map((opt) => (
@@ -2181,8 +2613,9 @@ export default function AdminDashboard() {
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                 >
                   {POS_DANA_OPTIONS.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt}
+                    <option key={opt} value={opt} disabled={opt === reclassPosAsal}>
+                      {opt} (Saldo: Rp {(kpi.posSaldo[opt] || 0).toLocaleString("id-ID")})
+                      {opt === reclassPosAsal ? " — Pos Asal" : ""}
                     </option>
                   ))}
                 </select>
@@ -2268,7 +2701,7 @@ export default function AdminDashboard() {
                   >
                     {POS_DANA_OPTIONS.map((opt) => (
                       <option key={opt} value={opt}>
-                        {opt}
+                        {opt} (Rp {(kpi.posSaldo[opt] || 0).toLocaleString("id-ID")})
                       </option>
                     ))}
                   </select>
@@ -2282,11 +2715,12 @@ export default function AdminDashboard() {
                     onChange={(e) => setEditingTx({ ...editingTx, akun: e.target.value })}
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                   >
-                    {AKUN_KAS_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
+                    <option value="Tunai / Brankas">
+                      Tunai / Brankas (Rp {kpi.saldoTunai.toLocaleString("id-ID")})
+                    </option>
+                    <option value="Bank / QRIS">
+                      Bank / QRIS (Rp {kpi.saldoBank.toLocaleString("id-ID")})
+                    </option>
                   </select>
                 </div>
               </div>
@@ -2436,6 +2870,95 @@ export default function AdminDashboard() {
                     : processingEditNota
                     ? "Memproses Nota..."
                     : "Simpan Perubahan"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL KONFIRMASI VOID TRANSAKSI */}
+      {voidingTx && (
+        <div
+          className="print:hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 overflow-y-auto"
+          onClick={handleCloseVoidModal}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 text-slate-800 my-auto space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
+                Jejak Audit ISAK 35
+              </span>
+              <h3 className="text-lg font-bold text-[#0b1c30] mt-2">
+                Batalkan Transaksi (VOID)
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Baris transaksi tidak dihapus permanen, melainkan ditandai{" "}
+                <strong className="text-rose-700">VOID</strong> dengan nominal Rp 0 dan catatan audit.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-bold text-emerald-700">
+                  {voidingTx.id_transaksi || "-"}
+                </span>
+                <span className="text-slate-500">
+                  {voidingTx.tanggal ? String(voidingTx.tanggal).split("T")[0] : "-"}
+                </span>
+              </div>
+              <p className="font-semibold text-slate-900">{voidingTx.keterangan || "-"}</p>
+              <div className="flex items-center justify-between text-[11px] text-slate-600 pt-1">
+                <span>
+                  {normalizePosDanaLabel(voidingTx.kategori, String(voidingTx.keterangan || ""))}
+                </span>
+                <strong className="text-slate-900">
+                  Rp {Number(voidingTx.nominal || 0).toLocaleString("id-ID")}
+                </strong>
+              </div>
+            </div>
+
+            <form onSubmit={handleConfirmVoid} className="space-y-4">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Alasan Pembatalan (Wajib)
+                  </label>
+                  <span
+                    className={`text-[10px] font-semibold ${
+                      voidAlasan.trim().length >= 5 ? "text-emerald-700" : "text-slate-400"
+                    }`}
+                  >
+                    {voidAlasan.trim().length}/5 min. karakter
+                  </span>
+                </div>
+                <textarea
+                  rows={3}
+                  value={voidAlasan}
+                  onChange={(e) => setVoidAlasan(e.target.value)}
+                  placeholder="Contoh: Salah input nominal atau transaksi ganda."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={handleCloseVoidModal}
+                  disabled={savingVoid}
+                  className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingVoid || voidAlasan.trim().length < 5}
+                  className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition disabled:opacity-50"
+                >
+                  {savingVoid ? "Memproses VOID..." : "Konfirmasi VOID"}
                 </button>
               </div>
             </form>

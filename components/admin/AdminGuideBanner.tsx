@@ -27,19 +27,19 @@ const GUIDE_PRESETS: Record<AdminModuleKey, GuidePreset> = {
   kas: {
     title: "Panduan Pengisian Mutasi Kas (ISAK 35 & Sheets)",
     subtitle:
-      "Pastikan format kolom dan tag konsisten agar saldo total, saldo akun, dan pos dana terbaca akurat.",
+      "Pastikan Pos Dana ISAK 35, Akun Kas, dan nominal dicatat sesuai standar agar saldo dan laporan akurat.",
     points: [
       {
-        label: "ID & Tanggal",
-        text: "Gunakan ID unik IN-YYYYMM-NNN (Masuk) atau OUT-YYYYMM-NNN (Keluar) dengan tanggal YYYY-MM-DD (Plain text).",
+        label: "Pos Dana & Akun Kas",
+        text: "Pilih salah satu dari 6 Pos Dana ISAK 35 dan Akun Kas (Tunai / Brankas atau Bank / QRIS). Gunakan Reklasifikasi Pos untuk alih dana resmi.",
       },
       {
-        label: "Tag & VOID",
-        text: "Gunakan [QRIS] untuk transfer/QRIS/Bank, [PHBI] untuk agenda PHBI, dan [VOID] jika transaksi batal agar tidak dihitung.",
+        label: "Nominal & Bukti Nota",
+        text: "Isi nominal angka bulat positif tanpa Rp, tanggal YYYY-MM-DD, uraian jelas, serta lampirkan foto nota bila tersedia.",
       },
       {
-        label: "Nominal & Pos Dana",
-        text: "Isi nominal angka murni tanpa Rp dan pilih pos dana ISAK 35 yang sesuai; hindari baris kosong bernominal 0.",
+        label: "Audit VOID & Tutup Buku",
+        text: "Batalkan transaksi keliru lewat tombol Hapus (VOID) dengan alasan wajib—jangan hapus baris Sheets manual. Tutup buku setiap akhir periode.",
       },
     ],
   },
