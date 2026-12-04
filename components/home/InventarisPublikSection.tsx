@@ -114,38 +114,42 @@ export default function InventarisPublikSection({
   const displayedItems = showAll ? filteredItems : filteredItems.slice(0, 12);
 
   return (
-    <div id="inventaris-masjid" className="scroll-mt-24 relative pt-10 md:pt-12">
-      {/* Ilustrasi PNG Transparan Menyembul di Area Atas Blok */}
-      {!hideMascot && (
-        <div className="pointer-events-none select-none absolute -top-2 md:-top-3 left-1/2 -translate-x-1/2 md:left-auto md:right-28 md:translate-x-0 z-20 flex items-end justify-center">
-          <img
-            src="/inventaris-mbm.png"
-            alt="Ilustrasi Inventaris Masjid Baitul Mu'minin"
-            onError={() => setHideMascot(true)}
-            className="h-24 sm:h-28 md:h-32 w-auto object-contain drop-shadow-[0_12px_18px_rgba(3,105,161,0.28)]"
-          />
-        </div>
-      )}
-
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#e0f2fe] via-[#eff6ff] to-[#bae6fd]/80 p-6 md:p-8 rounded-3xl shadow-[0_16px_38px_-10px_rgba(3,105,161,0.18)] border border-sky-200/90 space-y-5">
+    <div id="inventaris-masjid" className="scroll-mt-24 relative pt-8 md:pt-10">
+      <section className="relative overflow-visible bg-gradient-to-br from-[#e0f2fe] via-[#eff6ff] to-[#bae6fd]/80 p-6 md:p-8 rounded-3xl shadow-[0_16px_38px_-10px_rgba(3,105,161,0.18)] border border-sky-200/90 space-y-5">
         {/* Dekorasi Cahaya Halus */}
-        <div className="pointer-events-none absolute -right-14 -top-14 w-56 h-56 rounded-full bg-sky-400/20 blur-3xl" />
-        <div className="pointer-events-none absolute -left-12 -bottom-16 w-52 h-52 rounded-full bg-teal-400/20 blur-3xl" />
+        <div className="pointer-events-none overflow-hidden rounded-3xl absolute inset-0">
+          <div className="pointer-events-none absolute -right-14 -top-14 w-56 h-56 rounded-full bg-sky-400/20 blur-3xl" />
+          <div className="pointer-events-none absolute -left-12 -bottom-16 w-52 h-52 rounded-full bg-teal-400/20 blur-3xl" />
+        </div>
 
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-sky-50 bg-[#0369a1]/90 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-sky-300/40 shadow-[0_2px_8px_rgba(3,105,161,0.22)] mb-1.5">
-              Transparansi Aset &amp; Sarana Umat
-            </span>
-            <h3 className="font-extrabold text-lg md:text-xl text-[#0c4a6e]">
-              Laporan Inventaris &amp; Perlengkapan Masjid
-            </h3>
-            <p className="text-xs font-medium text-[#0c4a6e]/85">
-              Daftar aset wakaf dan perlengkapan operasional masjid beserta kondisi dan lokasi penempatannya.
-            </p>
+        {/* Header: Maskot di Sisi Kiri Menyembul ke Atas, Judul Bergeser ke Kanan */}
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-col sm:flex-row items-center sm:items-end gap-3 sm:gap-5 min-w-0">
+            {!hideMascot && (
+              <div className="pointer-events-none select-none shrink-0 -mt-14 sm:-mt-16 md:-mt-20">
+                <img
+                  src="/inventaris-mbm.png"
+                  alt="Ilustrasi Inventaris Masjid Baitul Mu'minin"
+                  onError={() => setHideMascot(true)}
+                  className="h-24 sm:h-28 md:h-32 w-auto object-contain drop-shadow-[0_12px_18px_rgba(3,105,161,0.28)]"
+                />
+              </div>
+            )}
+
+            <div className="text-center sm:text-left min-w-0">
+              <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-sky-50 bg-[#0369a1]/90 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-sky-300/40 shadow-[0_2px_8px_rgba(3,105,161,0.22)] mb-1.5">
+                Transparansi Aset &amp; Sarana Umat
+              </span>
+              <h3 className="font-extrabold text-lg md:text-xl text-[#0c4a6e]">
+                Laporan Inventaris &amp; Perlengkapan Masjid
+              </h3>
+              <p className="text-xs font-medium text-[#0c4a6e]/85">
+                Daftar aset wakaf dan perlengkapan operasional masjid beserta kondisi dan lokasi penempatannya.
+              </p>
+            </div>
           </div>
 
-          <span className="self-start sm:self-auto text-xs font-bold text-[#0369a1] bg-white/85 backdrop-blur-xs px-3.5 py-1.5 rounded-full border border-white shadow-[0_4px_12px_-2px_rgba(3,105,161,0.16)]">
+          <span className="self-center sm:self-start text-xs font-bold text-[#0369a1] bg-white/85 backdrop-blur-xs px-3.5 py-1.5 rounded-full border border-white shadow-[0_4px_12px_-2px_rgba(3,105,161,0.16)] shrink-0">
             {filteredItems.length} Aset Ditampilkan
           </span>
         </div>
