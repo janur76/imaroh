@@ -39,7 +39,7 @@ const GUIDE_PRESETS: Record<AdminModuleKey, GuidePreset> = {
       },
       {
         label: "Nominal & Pos Dana",
-        text: "Isi nominal angka murni tanpa Rp dan pilih pos dana ISAK 35 yang sesuai.",
+        text: "Isi nominal angka murni tanpa Rp dan pilih pos dana ISAK 35 yang sesuai; hindari baris kosong bernominal 0.",
       },
     ],
   },
@@ -149,7 +149,7 @@ const GUIDE_PRESETS: Record<AdminModuleKey, GuidePreset> = {
       },
       {
         label: "Jumlah & Kondisi",
-        text: "Isi jumlah unit angka bulat dan pilih kondisi (Baik, Kurang Baik, Perbaikan, Rusak) agar warna status sinkron.",
+        text: "Isi jumlah unit angka bulat dan pilih kondisi (Baik, Kurang Baik, Perbaikan, Rusak) agar filter & badge publik sinkron.",
       },
       {
         label: "Lokasi Penempatan",
@@ -241,15 +241,26 @@ function ModuleSvgIcon({ module }: { module: AdminModuleKey }) {
   }
 }
 
-export default function AdminGuideBanner({ module }: { module: AdminModuleKey }) {
+export default function AdminGuideBanner({
+  module,
+  defaultOpen = false,
+  className = "",
+}: {
+  module: AdminModuleKey;
+  defaultOpen?: boolean;
+  className?: string;
+}) {
   const storageKey = `imaroh_admin_guide_open_${module}`;
-  // Default tertutup (false) agar halaman admin tetap ringkas saat dibuka
-  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const [isOpen, setIsOpen] = useState<boolean>(defaultOpen);
+  const [copied, setCopied] = useState<boolean>(false);
 
   useEffect(() => {
     try {
-      if (window.localStorage.getItem(storageKey) === "1") {
+      const saved = window.localStorage.getItem(storageKey);
+      if (saved === "1") {
         setIsOpen(true);
+      } else if (saved === "0") {
+        setIsOpen(false);
       }
     } catch {
       // Abaikan error akses localStorage
@@ -268,8 +279,25 @@ export default function AdminGuideBanner({ module }: { module: AdminModuleKey })
 
   const preset = GUIDE_PRESETS[module];
 
+  const handleCopyGuide = async () => {
+    const text = [
+      preset.title,
+      preset.subtitle,
+      ...preset.points.map((pt) => `- ${pt.label}: ${pt.text}`),
+    ].join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // Abaikan error clipboard
+    }
+  };
+
   return (
-    <section className="rounded-2xl bg-amber-50 border border-amber-300 border-l-4 border-l-amber-500 text-amber-950 shadow-2xs overflow-hidden">
+    <section
+      className={`rounded-2xl bg-amber-50 border border-amber-300 border-l-4 border-l-amber-500 text-amber-950 shadow-2xs overflow-hidden ${className}`}
+    >
       <div className="px-4 py-3 flex items-center justify-between gap-3">
         <button
           type="button"
@@ -312,7 +340,16 @@ export default function AdminGuideBanner({ module }: { module: AdminModuleKey })
       </div>
 
       {isOpen && (
-        <div className="px-4 pb-4 pt-3 border-t border-amber-200/90 bg-amber-50/70">
+        <div className="px-4 pb-4 pt-3 border-t border-amber-200/90 bg-amber-50/70 space-y-2.5">
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={handleCopyGuide}
+              className="text-[11px] font-bold text-amber-950 bg-white hover:bg-amber-100/70 px-2.5 py-1 rounded-lg border border-amber-300/90 transition"
+            >
+              {copied ? "✓ Panduan Tersalin" : "📋 Salin Panduan"}
+            </button>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
             {preset.points.map((pt) => (
               <div
