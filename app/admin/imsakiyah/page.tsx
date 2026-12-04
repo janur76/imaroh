@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
 import { fetchImarohData } from "@/lib/api";
 import {
   DEFAULT_JADWAL_IMSAKIYAH_SIDOARJO,
@@ -290,6 +291,9 @@ export default function AdminImsakiyahPage() {
             </button>
           </div>
         </div>
+
+        {/* Panduan Pengisian Collapsible */}
+        <AdminGuideBanner module="imsakiyah" />
 
         {/* Panel CRUD 3 Kartu Program Ramadhan (Di Bawah Modal Imsakiyah) */}
         <form
