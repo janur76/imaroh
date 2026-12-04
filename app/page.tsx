@@ -7,6 +7,9 @@ import SyiarMasjidSection, { SyiarItem } from "@/components/SyiarMasjidSection";
 import PhbiSection from "@/components/home/PhbiSection";
 import BaitulMumininNewsSection from "@/components/BaitulMumininNewsSection";
 import ImarohMobileNav from "@/components/home/ImarohMobileNav";
+import InventarisPublikSection, {
+  InventarisPublicRecord,
+} from "@/components/home/InventarisPublikSection";
 import ImsakiyahSidoarjoModal from "@/components/ImsakiyahSidoarjoModal";
 import { DEFAULT_SYIAR_PROGRAMS, SyiarProgramRecord } from "@/lib/syiar";
 import {
@@ -265,6 +268,9 @@ export default function PublicPortal() {
   const [kajianList, setKajianList] = useState<KajianRecord[]>(() =>
     Array.isArray(initialCached?.kajian) ? initialCached.kajian : []
   );
+  const [inventarisList, setInventarisList] = useState<InventarisPublicRecord[]>(() =>
+    Array.isArray((initialCached as any)?.inventaris) ? (initialCached as any).inventaris : []
+  );
   const [imsakiyahList, setImsakiyahList] = useState<JadwalImsakiyahHari[]>(() =>
     normalizeImsakiyahRows((initialCached as any)?.imsakiyah)
   );
@@ -309,6 +315,9 @@ export default function PublicPortal() {
       }
       if (Array.isArray(data.kajian)) {
         setKajianList(data.kajian);
+      }
+      if (Array.isArray((data as any).inventaris)) {
+        setInventarisList((data as any).inventaris);
       }
       if (Array.isArray((data as any).imsakiyah)) {
         setImsakiyahList(normalizeImsakiyahRows((data as any).imsakiyah));
@@ -976,6 +985,9 @@ export default function PublicPortal() {
             </div>
           </div>
         </div>
+
+        {/* Section Laporan Inventaris Publik (Transparansi Aset) */}
+        <InventarisPublikSection items={inventarisList} loading={loading} />
 
         {/* Section Kalkulator Zakat Maal & Zakat Fitrah */}
         <ZakatCalculatorSection />
