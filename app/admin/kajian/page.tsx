@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef, FormEvent, ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
 import { fetchImarohData } from "@/lib/api";
+import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
 
 interface KajianItem {
   id_kajian?: string;
@@ -374,6 +375,9 @@ export default function KajianAdminPage() {
             </button>
           </div>
         </div>
+
+        {/* Panduan Pengisian Collapsible */}
+        <AdminGuideBanner module="kajian" />
 
         {/* Kartu Form Tambah / Edit Kajian */}
         <div className="bg-white p-6 md:p-7 rounded-2xl shadow-sm border border-slate-200">
