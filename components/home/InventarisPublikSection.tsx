@@ -14,6 +14,8 @@ export interface InventarisPublicRecord {
 type CardKondisiFilter = "semua" | "layak" | "perhatian";
 type CaraPenyerahan = "Diantar ke Masjid" | "Minta Dijemput Takmir";
 
+const DEFAULT_KETUA_TAKMIR_WA = "6285258965160";
+
 function normalizeKondisiKind(
   kondisi?: string
 ): "baik" | "kurang_baik" | "perbaikan" | "rusak" | "lainnya" {
@@ -174,12 +176,12 @@ export default function InventarisPublikSection({
       profil?.telepon ||
       profil?.no_hp ||
       "";
-    return normalizeWaPhone(String(rawWa || ""));
+    return normalizeWaPhone(String(rawWa || "")) || DEFAULT_KETUA_TAKMIR_WA;
   }, [profil]);
 
   const composeHibahMessage = () => {
     const lines = [
-      "Assalamu'alaikum Takmir Masjid Baitul Mu'minin,",
+      "Assalamu'alaikum Ketua Takmir Masjid Baitul Mu'minin,",
       "Saya warga ingin menawarkan barang layak pakai / tidak terpakai di rumah untuk dimanfaatkan di masjid:",
       `• Nama Warga: ${namaWarga.trim() || "-"}`,
       `• Blok / Alamat: ${blokWarga.trim() || "-"}`,
@@ -213,9 +215,7 @@ export default function InventarisPublikSection({
     }
 
     const encodedText = encodeURIComponent(composeHibahMessage());
-    const waUrl = takmirWaDigits
-      ? `https://wa.me/${takmirWaDigits}?text=${encodedText}`
-      : `https://wa.me/?text=${encodedText}`;
+    const waUrl = `https://wa.me/${takmirWaDigits}?text=${encodedText}`;
 
     window.open(waUrl, "_blank", "noopener,noreferrer");
   };
