@@ -62,6 +62,9 @@ export default function AdminImsakiyahPage() {
   const [programSlots, setProgramSlots] = useState<ProgramRamadhanLink[]>(
     DEFAULT_PROGRAM_RAMADHAN
   );
+  const [savedProgramSlotsJson, setSavedProgramSlotsJson] = useState<string>(() =>
+    JSON.stringify(DEFAULT_PROGRAM_RAMADHAN)
+  );
   const [customTargetFlags, setCustomTargetFlags] = useState<[boolean, boolean, boolean]>([
     false,
     false,
@@ -69,11 +72,27 @@ export default function AdminImsakiyahPage() {
   ]);
 
   const [formHari, setFormHari] = useState<JadwalImsakiyahHari | null>(null);
+  const [initialFormHari, setInitialFormHari] = useState<JadwalImsakiyahHari | null>(null);
   const [isCreatingNew, setIsCreatingNew] = useState(false);
+  const [showBulkConfirmModal, setShowBulkConfirmModal] = useState(false);
+
+  const hasUnsavedPrograms = JSON.stringify(programSlots) !== savedProgramSlotsJson;
+  const hasUnsavedHariForm = Boolean(
+    formHari &&
+      initialFormHari &&
+      JSON.stringify(formHari) !== JSON.stringify(initialFormHari)
+  );
+
+  const closeHariModal = useCallback(() => {
+    if (savingDay) return;
+    setFormHari(null);
+    setInitialFormHari(null);
+  }, [savingDay]);
 
   const syncProgramsFromRaw = useCallback((rawJson: unknown) => {
     const normalized = normalizeProgramRamadhanList(rawJson);
     setProgramSlots(normalized);
+    setSavedProgramSlotsJson(JSON.stringify(normalized));
     setCustomTargetFlags([
       !isPresetTarget(normalized[0]?.targetHref || ""),
       !isPresetTarget(normalized[1]?.targetHref || ""),
@@ -103,6 +122,37 @@ export default function AdminImsakiyahPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    const hasOpenModal = Boolean(formHari || showBulkConfirmModal);
+    if (!hasOpenModal) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (showBulkConfirmModal && !savingBulk) {
+        setShowBulkConfirmModal(false);
+      } else if (formHari && !savingDay) {
+        closeHariModal();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [formHari, showBulkConfirmModal, savingBulk, savingDay, closeHariModal]);
+
+  useEffect(() => {
+    if (!hasUnsavedPrograms && !hasUnsavedHariForm) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [hasUnsavedPrograms, hasUnsavedHariForm]);
 
   const handleToggleAktif = async () => {
     const nextVal = !imsakiyahAktif;
@@ -144,6 +194,7 @@ export default function AdminImsakiyahPage() {
         action: "updateProfil",
         program_ramadhan_json: serialized,
       });
+      setSavedProgramSlotsJson(serialized);
       alert(res.message || "3 Kartu Program Ramadhan berhasil disimpan.");
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal menyimpan 3 kartu Program Ramadhan.");
@@ -158,13 +209,18 @@ export default function AdminImsakiyahPage() {
   };
 
   const openCreateModal = () => {
+    const existing = jadwalList.find((item) => item.hari === 1);
+    const initial = existing ? { ...existing } : createEmptyHariForm(1);
     setIsCreatingNew(true);
-    setFormHari(createEmptyHariForm(1));
+    setFormHari(initial);
+    setInitialFormHari({ ...initial });
   };
 
   const openEditModal = (row: JadwalImsakiyahHari) => {
+    const copy = { ...row };
     setIsCreatingNew(false);
-    setFormHari({ ...row });
+    setFormHari(copy);
+    setInitialFormHari({ ...copy });
   };
 
   const handleSaveHari = async (e: React.FormEvent) => {
@@ -187,6 +243,7 @@ export default function AdminImsakiyahPage() {
       });
       alert(res.message || `Jadwal hari ke-${formHari.hari} berhasil disimpan.`);
       setFormHari(null);
+      setInitialFormHari(null);
       await loadData();
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal menyimpan jadwal hari ini.");
@@ -224,20 +281,18 @@ export default function AdminImsakiyahPage() {
     }
   };
 
-  const handleSeedPreset30Hari = async () => {
-    if (
-      !confirm(
-        "Isi / reset 30 hari jadwal Imsakiyah Sidoarjo ke template bawaan di Google Sheets?"
-      )
-    ) {
-      return;
-    }
+  const handleSeedPreset30Hari = () => {
+    setShowBulkConfirmModal(true);
+  };
+
+  const confirmSeedPreset30Hari = async () => {
     setSavingBulk(true);
     try {
       const res = await postImarohAction({
         action: "bulkSaveImsakiyah",
         items: DEFAULT_JADWAL_IMSAKIYAH_SIDOARJO,
       });
+      setShowBulkConfirmModal(false);
       alert(res.message || "Template 30 hari Imsakiyah Sidoarjo berhasil disimpan.");
       await loadData();
     } catch (err) {
@@ -314,6 +369,12 @@ export default function AdminImsakiyahPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              {hasUnsavedPrograms && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden="true" />
+                  Perubahan belum disimpan
+                </span>
+              )}
               <button
                 type="button"
                 onClick={handleResetDefaultPrograms}
@@ -324,12 +385,27 @@ export default function AdminImsakiyahPage() {
               <button
                 type="submit"
                 disabled={savingPrograms}
-                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition disabled:opacity-50"
+                className={`px-4 py-2 rounded-xl text-white text-xs font-extrabold transition disabled:opacity-50 ${
+                  hasUnsavedPrograms
+                    ? "bg-amber-600 hover:bg-amber-700 shadow-sm"
+                    : "bg-emerald-600 hover:bg-emerald-700"
+                }`}
               >
                 {savingPrograms ? "Menyimpan..." : "💾 Simpan 3 Kartu Program"}
               </button>
             </div>
           </div>
+
+          {hasUnsavedPrograms && (
+            <div className="rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold">
+                Ada perubahan pada 3 kartu Program Ramadhan yang belum disimpan ke server.
+              </span>
+              <span className="text-[11px] text-amber-800 font-bold">
+                Klik &ldquo;Simpan 3 Kartu Program&rdquo; untuk menerapkan.
+              </span>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {programSlots.slice(0, 3).map((slot, idx) => {
@@ -554,144 +630,216 @@ export default function AdminImsakiyahPage() {
       {/* Modal Create / Edit Jadwal Per Hari */}
       {formHari && (
         <div
-          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
-          onClick={() => setFormHari(null)}
+          className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          onClick={closeHariModal}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-hari-modal-title"
         >
           <div
-            className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 space-y-4 my-auto"
+            className="bg-white rounded-3xl max-w-lg w-full max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl border border-slate-100"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-lg font-extrabold text-[#0b1c30]">
-                {isCreatingNew
-                  ? "Tambah / Atur Jadwal Imsakiyah Hari Ramadhan"
-                  : `Edit Jadwal Imsakiyah — Hari ke-${formHari.hari}`}
-              </h3>
+            <div className="shrink-0 flex items-start justify-between gap-3 px-4 py-3.5 sm:px-6 sm:py-4 border-b border-slate-100 bg-white">
+              <div className="min-w-0">
+                <h3 id="admin-hari-modal-title" className="text-base sm:text-lg font-extrabold text-[#0b1c30] leading-snug">
+                  {isCreatingNew
+                    ? "Tambah / Atur Jadwal Imsakiyah Hari Ramadhan"
+                    : `Edit Jadwal Imsakiyah — Hari ke-${formHari.hari}`}
+                </h3>
+                {hasUnsavedHariForm && (
+                  <span className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-bold">
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                    Perubahan belum disimpan
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
-                onClick={() => setFormHari(null)}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 text-xs font-bold text-slate-600"
+                disabled={savingDay}
+                onClick={closeHariModal}
+                aria-label="Tutup modal form hari"
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-600 shrink-0 disabled:opacity-50"
               >
                 ✕
               </button>
             </div>
 
-            <form onSubmit={handleSaveHari} className="space-y-4">
-              {isCreatingNew && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Hari Ramadhan (1–30)
-                  </label>
-                  <select
-                    value={formHari.hari}
-                    onChange={(e) => {
-                      const h = Number(e.target.value);
-                      const existing = jadwalList.find((item) => item.hari === h);
-                      setFormHari(existing ? { ...existing } : createEmptyHariForm(h));
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
-                  >
-                    {Array.from({ length: 30 }, (_, i) => i + 1).map((h) => (
-                      <option key={h} value={h}>
-                        Hari ke-{h} Ramadhan
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Tanggal Hijriah
-                  </label>
-                  <input
-                    type="text"
-                    value={formHari.tanggalHijriah}
-                    onChange={(e) =>
-                      setFormHari({ ...formHari, tanggalHijriah: e.target.value })
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    required
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Tanggal Masehi
-                  </label>
-                  <input
-                    type="text"
-                    value={formHari.tanggalMasehi}
-                    onChange={(e) =>
-                      setFormHari({ ...formHari, tanggalMasehi: e.target.value })
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-3">
-                {(
-                  [
-                    ["imsak", "Imsak"],
-                    ["subuh", "Subuh"],
-                    ["dzuhur", "Dzuhur"],
-                    ["ashar", "Ashar"],
-                    ["maghrib", "Maghrib"],
-                    ["isya", "Isya"],
-                  ] as const
-                ).map(([field, label]) => (
-                  <div key={field}>
+            <form onSubmit={handleSaveHari} className="flex flex-col flex-1 min-h-0">
+              <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 space-y-4">
+                {isCreatingNew && (
+                  <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      {label} (WIB)
+                      Hari Ramadhan (1–30)
+                    </label>
+                    <select
+                      value={formHari.hari}
+                      onChange={(e) => {
+                        const h = Number(e.target.value);
+                        const existing = jadwalList.find((item) => item.hari === h);
+                        const nextForm = existing ? { ...existing } : createEmptyHariForm(h);
+                        setFormHari(nextForm);
+                        setInitialFormHari({ ...nextForm });
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"
+                    >
+                      {Array.from({ length: 30 }, (_, i) => i + 1).map((h) => (
+                        <option key={h} value={h}>
+                          Hari ke-{h} Ramadhan
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Tanggal Hijriah
                     </label>
                     <input
                       type="text"
-                      value={formHari[field]}
+                      value={formHari.tanggalHijriah}
                       onChange={(e) =>
-                        setFormHari({ ...formHari, [field]: e.target.value })
+                        setFormHari({ ...formHari, tanggalHijriah: e.target.value })
                       }
-                      placeholder="04:12"
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
                       required
                     />
                   </div>
-                ))}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Tanggal Masehi
+                    </label>
+                    <input
+                      type="text"
+                      value={formHari.tanggalMasehi}
+                      onChange={(e) =>
+                        setFormHari({ ...formHari, tanggalMasehi: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {(
+                    [
+                      ["imsak", "Imsak"],
+                      ["subuh", "Subuh"],
+                      ["dzuhur", "Dzuhur"],
+                      ["ashar", "Ashar"],
+                      ["maghrib", "Maghrib"],
+                      ["isya", "Isya"],
+                    ] as const
+                  ).map(([field, label]) => (
+                    <div key={field}>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        {label} (WIB)
+                      </label>
+                      <input
+                        type="text"
+                        value={formHari[field]}
+                        onChange={(e) =>
+                          setFormHari({ ...formHari, [field]: e.target.value })
+                        }
+                        placeholder="04:12"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono text-xs"
+                        required
+                      />
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Catatan Agenda / Program Ramadhan Hari Ini
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={formHari.catatanProgram || ""}
+                    onChange={(e) =>
+                      setFormHari({ ...formHari, catatanProgram: e.target.value })
+                    }
+                    placeholder="Contoh: Buka puasa bersama jamaah, shalat Tarawih, dan kultum ba'da Isya"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                  />
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Catatan Agenda / Program Ramadhan Hari Ini
-                </label>
-                <textarea
-                  rows={2}
-                  value={formHari.catatanProgram || ""}
-                  onChange={(e) =>
-                    setFormHari({ ...formHari, catatanProgram: e.target.value })
-                  }
-                  placeholder="Contoh: Buka puasa bersama jamaah, shalat Tarawih, dan kultum ba'da Isya"
-                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setFormHari(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 text-xs font-semibold text-slate-700"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingDay}
-                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
-                >
-                  {savingDay ? "Menyimpan..." : "Simpan Jadwal"}
-                </button>
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-6 sm:py-4 border-t border-slate-100 bg-slate-50/80">
+                <span className="text-[11px] font-semibold text-slate-500">
+                  {hasUnsavedHariForm ? "Perubahan siap disimpan" : "Belum ada perubahan"}
+                </span>
+                <div className="flex items-center gap-2 ml-auto">
+                  <button
+                    type="button"
+                    disabled={savingDay}
+                    onClick={closeHariModal}
+                    className="px-4 py-2 rounded-xl bg-slate-200/80 hover:bg-slate-200 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingDay}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
+                  >
+                    {savingDay ? "Menyimpan..." : "Simpan Jadwal"}
+                  </button>
+                </div>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Reset / Isi Massal 30 Hari */}
+      {showBulkConfirmModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4"
+          onClick={() => {
+            if (!savingBulk) setShowBulkConfirmModal(false);
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bulk-confirm-title"
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-5 sm:p-6 shadow-2xl border border-rose-100 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200 px-2.5 py-0.5 rounded-full">
+                Konfirmasi Aksi Massal
+              </span>
+              <h3 id="bulk-confirm-title" className="text-base sm:text-lg font-extrabold text-[#0b1c30]">
+                Isi / Reset 30 Hari ke Template Bawaan?
+              </h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Seluruh jadwal Imsakiyah H-1 sampai H-30 di Google Sheets akan ditimpa dengan data template bawaan Sidoarjo. Perubahan manual per hari yang sudah ada sebelumnya akan terganti.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={savingBulk}
+                onClick={() => setShowBulkConfirmModal(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={savingBulk}
+                onClick={confirmSeedPreset30Hari}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-extrabold transition disabled:opacity-50"
+              >
+                {savingBulk ? "Menyimpan 30 Hari..." : "Ya, Isi / Reset 30 Hari"}
+              </button>
+            </div>
           </div>
         </div>
       )}
