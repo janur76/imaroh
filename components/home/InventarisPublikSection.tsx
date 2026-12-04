@@ -115,69 +115,97 @@ export default function InventarisPublikSection({
   return (
     <section
       id="inventaris-masjid"
-      className="scroll-mt-24 bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-5"
+      className="scroll-mt-24 relative overflow-hidden bg-gradient-to-br from-[#e0f2fe] via-[#eff6ff] to-[#bae6fd]/80 p-6 md:p-8 rounded-3xl shadow-[0_16px_38px_-10px_rgba(3,105,161,0.18)] border border-sky-200/90 space-y-5"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      {/* Dekorasi Cahaya Halus */}
+      <div className="pointer-events-none absolute -right-14 -top-14 w-56 h-56 rounded-full bg-sky-400/20 blur-3xl" />
+      <div className="pointer-events-none absolute -left-12 -bottom-16 w-52 h-52 rounded-full bg-teal-400/20 blur-3xl" />
+
+      <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full mb-1">
+          <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-sky-50 bg-[#0369a1]/90 backdrop-blur-xs px-2.5 py-0.5 rounded-full border border-sky-300/40 shadow-[0_2px_8px_rgba(3,105,161,0.22)] mb-1.5">
             Transparansi Aset &amp; Sarana Umat
           </span>
-          <h3 className="font-extrabold text-lg md:text-xl text-[#0b1c30]">
+          <h3 className="font-extrabold text-lg md:text-xl text-[#0c4a6e]">
             Laporan Inventaris &amp; Perlengkapan Masjid
           </h3>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs font-medium text-[#0c4a6e]/85">
             Daftar aset wakaf dan perlengkapan operasional masjid beserta kondisi dan lokasi penempatannya.
           </p>
         </div>
 
-        <span className="self-start sm:self-auto text-xs font-semibold text-[#047857] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-100">
+        <span className="self-start sm:self-auto text-xs font-bold text-[#0369a1] bg-white/85 backdrop-blur-xs px-3.5 py-1.5 rounded-full border border-white shadow-[0_4px_12px_-2px_rgba(3,105,161,0.16)]">
           {filteredItems.length} Aset Ditampilkan
         </span>
       </div>
 
-      {/* Ringkasan KPI Inventaris */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-2xl bg-slate-50 border border-slate-200/90 p-3.5">
-          <span className="block text-[11px] font-bold text-slate-500">Jenis Barang</span>
-          <strong className="block text-xl font-black text-slate-900 mt-0.5">
+      {/* Ringkasan KPI Inventaris dengan Kedalaman & Shadow */}
+      <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-white p-4 shadow-[0_12px_26px_-6px_rgba(3,105,161,0.20),0_4px_10px_-3px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <span className="block text-[11px] font-bold text-sky-900">Jenis Barang</span>
+            <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" />
+          </div>
+          <strong className="block text-xl md:text-2xl font-black text-[#0c4a6e] mt-1">
             {loading && normalizedItems.length === 0 ? "..." : `${stats.totalJenis} Item`}
           </strong>
+          <span className="block text-[10px] font-semibold text-sky-700/80 mt-0.5">
+            Tercatat di inventaris
+          </span>
         </div>
-        <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-3.5">
-          <span className="block text-[11px] font-bold text-emerald-800">Total Unit Fisik</span>
-          <strong className="block text-xl font-black text-emerald-950 mt-0.5">
+
+        <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-white p-4 shadow-[0_12px_26px_-6px_rgba(3,105,161,0.20),0_4px_10px_-3px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <span className="block text-[11px] font-bold text-teal-900">Total Unit Fisik</span>
+            <span className="w-2 h-2 rounded-full bg-teal-500 shrink-0" />
+          </div>
+          <strong className="block text-xl md:text-2xl font-black text-teal-950 mt-1">
             {loading && normalizedItems.length === 0 ? "..." : `${stats.totalUnit} Unit`}
           </strong>
+          <span className="block text-[10px] font-semibold text-teal-700/80 mt-0.5">
+            Akumulasi seluruh ruangan
+          </span>
         </div>
-        <div className="rounded-2xl bg-emerald-50/60 border border-emerald-200 p-3.5">
-          <span className="block text-[11px] font-bold text-emerald-700">Kondisi Baik</span>
-          <strong className="block text-xl font-black text-emerald-800 mt-0.5">
+
+        <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-white p-4 shadow-[0_12px_26px_-6px_rgba(4,120,87,0.18),0_4px_10px_-3px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <span className="block text-[11px] font-bold text-emerald-800">Kondisi Baik</span>
+            <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+          </div>
+          <strong className="block text-xl md:text-2xl font-black text-emerald-900 mt-1">
             {loading && normalizedItems.length === 0 ? "..." : `${stats.unitBaik} Unit`}
           </strong>
-        </div>
-        <div className="rounded-2xl bg-orange-50/80 border border-orange-200 p-3.5">
-          <span className="block text-[11px] font-bold text-orange-800">
-            Kurang Baik / Perbaikan / Rusak
+          <span className="block text-[10px] font-semibold text-emerald-700/80 mt-0.5">
+            Siap digunakan jamaah
           </span>
-          <strong className="block text-xl font-black text-orange-950 mt-0.5">
+        </div>
+
+        <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-white p-4 shadow-[0_12px_26px_-6px_rgba(234,88,12,0.18),0_4px_10px_-3px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 transition-all duration-200">
+          <div className="flex items-center justify-between gap-2">
+            <span className="block text-[11px] font-bold text-orange-800">
+              Perlu Perhatian
+            </span>
+            <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0" />
+          </div>
+          <strong className="block text-xl md:text-2xl font-black text-orange-950 mt-1">
             {loading && normalizedItems.length === 0 ? "..." : `${stats.unitNonBaik} Unit`}
           </strong>
-          <span className="block text-[10px] text-orange-800/80 mt-0.5">
+          <span className="block text-[10px] font-semibold text-orange-800/85 mt-0.5">
             Biru: {stats.unitKurangBaik} • Orange: {stats.unitPerbaikan} • Merah: {stats.unitRusak}
           </span>
         </div>
       </div>
 
       {/* Filter Lokasi & Pencarian */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+      <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setSelectedLokasi("semua")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition border ${
               selectedLokasi === "semua"
-                ? "bg-[#047857] text-white border-[#047857] shadow-xs"
-                : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                ? "bg-[#0369a1] text-white border-[#0369a1] shadow-[0_6px_14px_-3px_rgba(3,105,161,0.4)]"
+                : "bg-white/80 text-sky-950 border-white/90 hover:bg-white shadow-2xs"
             }`}
           >
             Semua Lokasi
@@ -189,10 +217,10 @@ export default function InventarisPublikSection({
                 key={lok}
                 type="button"
                 onClick={() => setSelectedLokasi(active ? "semua" : lok)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition border ${
                   active
-                    ? "bg-[#047857] text-white border-[#047857] shadow-xs"
-                    : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
+                    ? "bg-[#0369a1] text-white border-[#0369a1] shadow-[0_6px_14px_-3px_rgba(3,105,161,0.4)]"
+                    : "bg-white/80 text-sky-950 border-white/90 hover:bg-white shadow-2xs"
                 }`}
               >
                 {lok}
@@ -206,20 +234,20 @@ export default function InventarisPublikSection({
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Cari nama barang / kode / kondisi..."
-          className="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
+          className="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-white/90 border border-white text-xs text-slate-800 placeholder:text-slate-400 shadow-2xs focus:outline-none focus:ring-2 focus:ring-sky-500/40"
         />
       </div>
 
-      {/* Tabel Laporan Inventaris */}
-      <div className="overflow-x-auto">
+      {/* Tabel Laporan Inventaris dalam Kartu Putih Bersih */}
+      <div className="relative z-10 overflow-x-auto rounded-2xl bg-white/95 backdrop-blur-md border border-white shadow-[0_10px_28px_-8px_rgba(3,105,161,0.16)]">
         <table className="w-full text-left text-xs text-slate-600">
-          <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200">
+          <thead className="bg-sky-50/90 text-[#0c4a6e] uppercase font-bold border-b border-sky-100">
             <tr>
-              <th className="p-3 whitespace-nowrap">Kode Aset</th>
-              <th className="p-3">Nama Barang / Perlengkapan</th>
-              <th className="p-3 whitespace-nowrap">Lokasi</th>
-              <th className="p-3 text-center whitespace-nowrap">Jumlah</th>
-              <th className="p-3 text-center whitespace-nowrap">Kondisi</th>
+              <th className="p-3.5 whitespace-nowrap">Kode Aset</th>
+              <th className="p-3.5">Nama Barang / Perlengkapan</th>
+              <th className="p-3.5 whitespace-nowrap">Lokasi</th>
+              <th className="p-3.5 text-center whitespace-nowrap">Jumlah</th>
+              <th className="p-3.5 text-center whitespace-nowrap">Kondisi</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -231,16 +259,16 @@ export default function InventarisPublikSection({
               </tr>
             ) : displayedItems.length > 0 ? (
               displayedItems.map((item, idx) => (
-                <tr key={`${item.id}-${idx}`} className="hover:bg-slate-50 transition">
-                  <td className="p-3 whitespace-nowrap font-mono font-semibold text-emerald-700">
+                <tr key={`${item.id}-${idx}`} className="hover:bg-sky-50/50 transition">
+                  <td className="p-3.5 whitespace-nowrap font-mono font-bold text-[#0369a1]">
                     {item.id}
                   </td>
-                  <td className="p-3 font-semibold text-slate-900">{item.nama}</td>
-                  <td className="p-3 whitespace-nowrap text-slate-600">{item.lokasi}</td>
-                  <td className="p-3 text-center font-bold text-slate-900 whitespace-nowrap">
+                  <td className="p-3.5 font-semibold text-slate-900">{item.nama}</td>
+                  <td className="p-3.5 whitespace-nowrap text-slate-600">{item.lokasi}</td>
+                  <td className="p-3.5 text-center font-bold text-slate-900 whitespace-nowrap">
                     {item.jumlah} Unit
                   </td>
-                  <td className="p-3 text-center whitespace-nowrap">
+                  <td className="p-3.5 text-center whitespace-nowrap">
                     <span
                       className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${getPublicKondisiBadgeClass(
                         item.kondisi
@@ -263,11 +291,11 @@ export default function InventarisPublikSection({
       </div>
 
       {filteredItems.length > 12 && (
-        <div className="flex justify-center pt-1">
+        <div className="relative z-10 flex justify-center pt-1">
           <button
             type="button"
             onClick={() => setShowAll((prev) => !prev)}
-            className="px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition"
+            className="px-4 py-2 rounded-xl bg-white/90 hover:bg-white text-[#0369a1] border border-white shadow-sm text-xs font-bold transition"
           >
             {showAll
               ? "Tampilkan Lebih Ringkas"
