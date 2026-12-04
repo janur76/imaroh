@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, ChangeEvent } from "react";
 import { useRouter } from "next/navigation";
+import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
 import { buildPhotoCandidates, normalizeDriveImageUrl, slugifySyiar } from "@/lib/syiar";
 import { PhbiAgendaRecord } from "@/lib/phbi";
 
@@ -326,6 +327,9 @@ export default function AdminPhbiPage() {
             </button>
           </div>
         </div>
+
+        {/* Panduan Pengisian Collapsible */}
+        <AdminGuideBanner module="phbi" />
 
         <div className="bg-white p-6 md:p-7 rounded-2xl shadow-sm border border-slate-200">
           <div className="flex items-center justify-between gap-2 mb-4">
