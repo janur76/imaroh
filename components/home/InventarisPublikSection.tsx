@@ -11,18 +11,31 @@ export interface InventarisPublicRecord {
   [key: string]: any;
 }
 
-function getPublicKondisiBadgeClass(kondisi?: string): string {
+type CardKondisiFilter = "semua" | "layak" | "perhatian";
+
+function normalizeKondisiKind(
+  kondisi?: string
+): "baik" | "kurang_baik" | "perbaikan" | "rusak" | "lainnya" {
   const val = String(kondisi || "Baik").trim().toLowerCase();
-  if (val === "baik") {
+  if (val === "baik") return "baik";
+  if (val === "kurang baik") return "kurang_baik";
+  if (val === "perbaikan" || val.includes("perbaikan")) return "perbaikan";
+  if (val === "rusak" || val.includes("rusak")) return "rusak";
+  return "lainnya";
+}
+
+function getPublicKondisiBadgeClass(kondisi?: string): string {
+  const kind = normalizeKondisiKind(kondisi);
+  if (kind === "baik") {
     return "bg-emerald-100 text-emerald-700 border border-emerald-200";
   }
-  if (val === "kurang baik") {
+  if (kind === "kurang_baik") {
     return "bg-blue-100 text-blue-700 border border-blue-200";
   }
-  if (val === "perbaikan" || val.includes("perbaikan")) {
+  if (kind === "perbaikan") {
     return "bg-orange-100 text-orange-700 border border-orange-200";
   }
-  if (val === "rusak" || val.includes("rusak")) {
+  if (kind === "rusak") {
     return "bg-rose-100 text-rose-700 border border-rose-200";
   }
   return "bg-slate-100 text-slate-700 border border-slate-200";
@@ -36,6 +49,7 @@ export default function InventarisPublikSection({
   loading?: boolean;
 }) {
   const [selectedLokasi, setSelectedLokasi] = useState<string>("semua");
+  const [cardFilter, setCardFilter] = useState<CardKondisiFilter>("semua");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [showAll, setShowAll] = useState<boolean>(false);
   const [hideMascot, setHideMascot] = useState<boolean>(false);
@@ -46,11 +60,13 @@ export default function InventarisPublikSection({
       .map((row) => {
         const rawJumlah = Number(row.jumlah ?? 0);
         const jumlah = Number.isFinite(rawJumlah) ? Math.max(0, Math.round(rawJumlah)) : 0;
+        const kondisi = String(row.kondisi || "Baik").trim();
         return {
           id: String(row.id_barang || "-").trim(),
           nama: String(row.nama_barang || "-").trim(),
           jumlah,
-          kondisi: String(row.kondisi || "Baik").trim(),
+          kondisi,
+          kind: normalizeKondisiKind(kondisi),
           lokasi: String(row.lokasi || "Ruang Utama Masjid").trim(),
         };
       });
@@ -71,14 +87,13 @@ export default function InventarisPublikSection({
 
     normalizedItems.forEach((item) => {
       totalUnit += item.jumlah;
-      const k = item.kondisi.trim().toLowerCase();
-      if (k === "baik") {
+      if (item.kind === "baik") {
         unitBaik += item.jumlah;
-      } else if (k === "kurang baik") {
+      } else if (item.kind === "kurang_baik") {
         unitKurangBaik += item.jumlah;
-      } else if (k === "perbaikan" || k.includes("perbaikan")) {
+      } else if (item.kind === "perbaikan") {
         unitPerbaikan += item.jumlah;
-      } else if (k === "rusak" || k.includes("rusak")) {
+      } else if (item.kind === "rusak") {
         unitRusak += item.jumlah;
       }
     });
@@ -88,9 +103,10 @@ export default function InventarisPublikSection({
       totalUnit,
       unitBaik,
       unitKurangBaik,
+      unitLayak: unitBaik + unitKurangBaik,
       unitPerbaikan,
       unitRusak,
-      unitNonBaik: unitKurangBaik + unitPerbaikan + unitRusak,
+      unitPerhatian: unitPerbaikan + unitRusak,
     };
   }, [normalizedItems]);
 
@@ -98,6 +114,14 @@ export default function InventarisPublikSection({
     const q = searchQuery.trim().toLowerCase();
     return normalizedItems.filter((item) => {
       if (selectedLokasi !== "semua" && item.lokasi !== selectedLokasi) return false;
+
+      if (cardFilter === "layak" && item.kind !== "baik" && item.kind !== "kurang_baik") {
+        return false;
+      }
+      if (cardFilter === "perhatian" && item.kind !== "perbaikan" && item.kind !== "rusak") {
+        return false;
+      }
+
       if (
         q &&
         !item.nama.toLowerCase().includes(q) &&
@@ -109,9 +133,13 @@ export default function InventarisPublikSection({
       }
       return true;
     });
-  }, [normalizedItems, selectedLokasi, searchQuery]);
+  }, [normalizedItems, selectedLokasi, cardFilter, searchQuery]);
 
   const displayedItems = showAll ? filteredItems : filteredItems.slice(0, 12);
+
+  const toggleCardFilter = (target: Exclude<CardKondisiFilter, "semua">) => {
+    setCardFilter((prev) => (prev === target ? "semua" : target));
+  };
 
   return (
     <div id="inventaris-masjid" className="scroll-mt-24 relative pt-8 md:pt-10">
@@ -149,12 +177,23 @@ export default function InventarisPublikSection({
             </div>
           </div>
 
-          <span className="self-center sm:self-start text-xs font-bold text-[#0369a1] bg-white/85 backdrop-blur-xs px-3.5 py-1.5 rounded-full border border-white shadow-[0_4px_12px_-2px_rgba(3,105,161,0.16)] shrink-0">
-            {filteredItems.length} Aset Ditampilkan
-          </span>
+          <div className="flex items-center gap-2 self-center sm:self-start shrink-0">
+            {cardFilter !== "semua" && (
+              <button
+                type="button"
+                onClick={() => setCardFilter("semua")}
+                className="text-xs font-bold text-sky-950 bg-white/95 hover:bg-white px-3 py-1.5 rounded-full border border-sky-200 shadow-2xs transition"
+              >
+                ✕ Reset Kartu
+              </button>
+            )}
+            <span className="text-xs font-bold text-[#0369a1] bg-white/85 backdrop-blur-xs px-3.5 py-1.5 rounded-full border border-white shadow-[0_4px_12px_-2px_rgba(3,105,161,0.16)]">
+              {filteredItems.length} Aset Ditampilkan
+            </span>
+          </div>
         </div>
 
-        {/* Ringkasan KPI Inventaris dengan Kedalaman & Shadow */}
+        {/* Ringkasan KPI Inventaris dengan Filter Interaktif */}
         <div className="relative z-10 grid grid-cols-2 lg:grid-cols-4 gap-3.5">
           <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-white p-4 shadow-[0_12px_26px_-6px_rgba(3,105,161,0.20),0_4px_10px_-3px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 transition-all duration-200">
             <div className="flex items-center justify-between gap-2">
@@ -182,7 +221,15 @@ export default function InventarisPublikSection({
             </span>
           </div>
 
-          <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-white p-4 shadow-[0_12px_26px_-6px_rgba(4,120,87,0.18),0_4px_10px_-3px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 transition-all duration-200">
+          <button
+            type="button"
+            onClick={() => toggleCardFilter("layak")}
+            className={`group text-left rounded-2xl backdrop-blur-md p-4 transition-all duration-200 hover:-translate-y-0.5 ${
+              cardFilter === "layak"
+                ? "bg-white border-2 border-emerald-600 ring-2 ring-emerald-500/25 shadow-[0_14px_28px_-6px_rgba(4,120,87,0.28)]"
+                : "bg-white/90 hover:bg-white border border-white shadow-[0_12px_26px_-6px_rgba(4,120,87,0.18),0_4px_10px_-3px_rgba(15,23,42,0.08)]"
+            }`}
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="block text-[11px] font-bold text-emerald-800">Kondisi Baik</span>
               <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
@@ -190,12 +237,22 @@ export default function InventarisPublikSection({
             <strong className="block text-xl md:text-2xl font-black text-emerald-900 mt-1">
               {loading && normalizedItems.length === 0 ? "..." : `${stats.unitBaik} Unit`}
             </strong>
-            <span className="block text-[10px] font-semibold text-emerald-700/80 mt-0.5">
-              Siap digunakan jamaah
+            <span className="block text-[10px] font-semibold text-emerald-700/85 mt-0.5">
+              {cardFilter === "layak"
+                ? "Filter: Baik & Kurang Baik (klik batal)"
+                : `Klik: Baik (${stats.unitBaik}) & Kurang Baik (${stats.unitKurangBaik})`}
             </span>
-          </div>
+          </button>
 
-          <div className="rounded-2xl bg-white/90 backdrop-blur-md border border-white p-4 shadow-[0_12px_26px_-6px_rgba(234,88,12,0.18),0_4px_10px_-3px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 transition-all duration-200">
+          <button
+            type="button"
+            onClick={() => toggleCardFilter("perhatian")}
+            className={`group text-left rounded-2xl backdrop-blur-md p-4 transition-all duration-200 hover:-translate-y-0.5 ${
+              cardFilter === "perhatian"
+                ? "bg-white border-2 border-orange-600 ring-2 ring-orange-500/25 shadow-[0_14px_28px_-6px_rgba(234,88,12,0.28)]"
+                : "bg-white/90 hover:bg-white border border-white shadow-[0_12px_26px_-6px_rgba(234,88,12,0.18),0_4px_10px_-3px_rgba(15,23,42,0.08)]"
+            }`}
+          >
             <div className="flex items-center justify-between gap-2">
               <span className="block text-[11px] font-bold text-orange-800">
                 Perlu Perhatian
@@ -203,13 +260,30 @@ export default function InventarisPublikSection({
               <span className="w-2 h-2 rounded-full bg-orange-500 shrink-0" />
             </div>
             <strong className="block text-xl md:text-2xl font-black text-orange-950 mt-1">
-              {loading && normalizedItems.length === 0 ? "..." : `${stats.unitNonBaik} Unit`}
+              {loading && normalizedItems.length === 0 ? "..." : `${stats.unitPerhatian} Unit`}
             </strong>
             <span className="block text-[10px] font-semibold text-orange-800/85 mt-0.5">
-              Biru: {stats.unitKurangBaik} • Orange: {stats.unitPerbaikan} • Merah: {stats.unitRusak}
+              {cardFilter === "perhatian"
+                ? "Filter: Perbaikan & Rusak (klik batal)"
+                : `Klik: Perbaikan (${stats.unitPerbaikan}) & Rusak (${stats.unitRusak})`}
             </span>
-          </div>
+          </button>
         </div>
+
+        {/* Banner Ajakan Infak / Bantuan Saat Filter Perlu Perhatian Aktif */}
+        {cardFilter === "perhatian" && filteredItems.length > 0 && (
+          <div className="relative z-10 rounded-2xl bg-orange-50/95 border border-orange-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-orange-950 shadow-2xs">
+            <p className="font-medium leading-relaxed">
+              Menampilkan aset berstatus <strong>Perbaikan</strong> atau <strong>Rusak</strong>. Jamaah yang ingin membantu perbaikan sarana masjid dapat menyalurkan infak/donasi.
+            </p>
+            <a
+              href="#qris"
+              className="self-start sm:self-auto shrink-0 px-3.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold transition shadow-2xs"
+            >
+              Salurkan Infak →
+            </a>
+          </div>
+        )}
 
         {/* Filter Lokasi & Pencarian */}
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
@@ -273,27 +347,42 @@ export default function InventarisPublikSection({
                   </td>
                 </tr>
               ) : displayedItems.length > 0 ? (
-                displayedItems.map((item, idx) => (
-                  <tr key={`${item.id}-${idx}`} className="hover:bg-sky-50/50 transition">
-                    <td className="p-3.5 whitespace-nowrap font-mono font-bold text-[#0369a1]">
-                      {item.id}
-                    </td>
-                    <td className="p-3.5 font-semibold text-slate-900">{item.nama}</td>
-                    <td className="p-3.5 whitespace-nowrap text-slate-600">{item.lokasi}</td>
-                    <td className="p-3.5 text-center font-bold text-slate-900 whitespace-nowrap">
-                      {item.jumlah} Unit
-                    </td>
-                    <td className="p-3.5 text-center whitespace-nowrap">
-                      <span
-                        className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${getPublicKondisiBadgeClass(
-                          item.kondisi
-                        )}`}
-                      >
-                        {item.kondisi}
-                      </span>
-                    </td>
-                  </tr>
-                ))
+                displayedItems.map((item, idx) => {
+                  const needsAction = item.kind === "perbaikan" || item.kind === "rusak";
+                  return (
+                    <tr
+                      key={`${item.id}-${idx}`}
+                      className={`transition ${
+                        needsAction ? "bg-orange-50/30 hover:bg-orange-50/60" : "hover:bg-sky-50/50"
+                      }`}
+                    >
+                      <td className="p-3.5 whitespace-nowrap font-mono font-bold text-[#0369a1]">
+                        {item.id}
+                      </td>
+                      <td className="p-3.5">
+                        <div className="font-semibold text-slate-900">{item.nama}</div>
+                        {needsAction && (
+                          <span className="inline-block mt-0.5 text-[10px] font-semibold text-orange-800">
+                            Sarana membutuhkan perhatian / bantuan perbaikan
+                          </span>
+                        )}
+                      </td>
+                      <td className="p-3.5 whitespace-nowrap text-slate-600">{item.lokasi}</td>
+                      <td className="p-3.5 text-center font-bold text-slate-900 whitespace-nowrap">
+                        {item.jumlah} Unit
+                      </td>
+                      <td className="p-3.5 text-center whitespace-nowrap">
+                        <span
+                          className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${getPublicKondisiBadgeClass(
+                            item.kondisi
+                          )}`}
+                        >
+                          {item.kondisi}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })
               ) : (
                 <tr>
                   <td colSpan={5} className="p-8 text-center text-slate-400">
