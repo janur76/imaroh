@@ -168,16 +168,7 @@ export default function InventarisPublikSection({
     setCardFilter((prev) => (prev === target ? "semua" : target));
   };
 
-  const takmirWaDigits = useMemo(() => {
-    const rawWa =
-      profil?.no_wa ||
-      profil?.whatsapp ||
-      profil?.wa_takmir ||
-      profil?.telepon ||
-      profil?.no_hp ||
-      "";
-    return normalizeWaPhone(String(rawWa || "")) || DEFAULT_KETUA_TAKMIR_WA;
-  }, [profil]);
+  const takmirWaDigits = DEFAULT_KETUA_TAKMIR_WA;
 
   const composeHibahMessage = () => {
     const lines = [
