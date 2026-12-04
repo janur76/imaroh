@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { fetchImarohData } from "@/lib/api";
+import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
 
 interface Transaction {
   id_transaksi?: string;
@@ -1299,6 +1300,11 @@ export default function AdminDashboard() {
               Keluar
             </button>
           </div>
+        </div>
+
+        {/* Panduan Pengisian Collapsible Modul Kas */}
+        <div className="print:hidden">
+          <AdminGuideBanner module="kas" />
         </div>
 
         {/* KPI Cards Utama */}
