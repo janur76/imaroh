@@ -12,6 +12,7 @@ export interface InventarisPublicRecord {
 }
 
 type CardKondisiFilter = "semua" | "layak" | "perhatian";
+type CaraPenyerahan = "Diantar ke Masjid" | "Minta Dijemput Takmir";
 
 function normalizeKondisiKind(
   kondisi?: string
@@ -41,17 +42,38 @@ function getPublicKondisiBadgeClass(kondisi?: string): string {
   return "bg-slate-100 text-slate-700 border border-slate-200";
 }
 
+function normalizeWaPhone(raw?: string): string {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith("0")) return `62${digits.slice(1)}`;
+  if (digits.startsWith("62")) return digits;
+  return `62${digits}`;
+}
+
 export default function InventarisPublikSection({
   items,
   loading = false,
+  profil,
 }: {
   items: InventarisPublicRecord[];
   loading?: boolean;
+  profil?: Record<string, any>;
 }) {
   const [selectedLokasi, setSelectedLokasi] = useState<string>("semua");
   const [cardFilter, setCardFilter] = useState<CardKondisiFilter>("semua");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [hideMascot, setHideMascot] = useState<boolean>(false);
+
+  // State Modal Tawarkan Barang / Hibah Warga
+  const [showHibahModal, setShowHibahModal] = useState<boolean>(false);
+  const [namaWarga, setNamaWarga] = useState<string>("");
+  const [blokWarga, setBlokWarga] = useState<string>("");
+  const [noWaWarga, setNoWaWarga] = useState<string>("");
+  const [namaBarangHibah, setNamaBarangHibah] = useState<string>("");
+  const [kondisiBarangHibah, setKondisiBarangHibah] = useState<string>("Layak pakai / normal");
+  const [caraPenyerahan, setCaraPenyerahan] = useState<CaraPenyerahan>("Minta Dijemput Takmir");
+  const [catatanHibah, setCatatanHibah] = useState<string>("");
+  const [copiedPesan, setCopiedPesan] = useState<boolean>(false);
 
   const normalizedItems = useMemo(() => {
     return (Array.isArray(items) ? items : [])
@@ -142,6 +164,60 @@ export default function InventarisPublikSection({
 
   const toggleCardFilter = (target: Exclude<CardKondisiFilter, "semua">) => {
     setCardFilter((prev) => (prev === target ? "semua" : target));
+  };
+
+  const takmirWaDigits = useMemo(() => {
+    const rawWa =
+      profil?.no_wa ||
+      profil?.whatsapp ||
+      profil?.wa_takmir ||
+      profil?.telepon ||
+      profil?.no_hp ||
+      "";
+    return normalizeWaPhone(String(rawWa || ""));
+  }, [profil]);
+
+  const composeHibahMessage = () => {
+    const lines = [
+      "Assalamu'alaikum Takmir Masjid Baitul Mu'minin,",
+      "Saya warga ingin menawarkan barang layak pakai / tidak terpakai di rumah untuk dimanfaatkan di masjid:",
+      `• Nama Warga: ${namaWarga.trim() || "-"}`,
+      `• Blok / Alamat: ${blokWarga.trim() || "-"}`,
+      `• No. WA Warga: ${noWaWarga.trim() || "-"}`,
+      `• Barang Ditawarkan: ${namaBarangHibah.trim() || "-"}`,
+      `• Kondisi Barang: ${kondisiBarangHibah.trim() || "Layak pakai"}`,
+      `• Penyerahan: ${caraPenyerahan}`,
+    ];
+    if (catatanHibah.trim()) {
+      lines.push(`• Catatan: ${catatanHibah.trim()}`);
+    }
+    lines.push("Jazakumullahu khairan katsiran.");
+    return lines.join("\n");
+  };
+
+  const handleCopyHibahMessage = async () => {
+    try {
+      await navigator.clipboard.writeText(composeHibahMessage());
+      setCopiedPesan(true);
+      setTimeout(() => setCopiedPesan(false), 2000);
+    } catch {
+      // Abaikan jika clipboard tidak diizinkan browser
+    }
+  };
+
+  const handleSendHibahWa = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!namaWarga.trim() || !namaBarangHibah.trim()) {
+      alert("Isi minimal Nama Warga dan Nama / Jenis Barang yang ditawarkan.");
+      return;
+    }
+
+    const encodedText = encodeURIComponent(composeHibahMessage());
+    const waUrl = takmirWaDigits
+      ? `https://wa.me/${takmirWaDigits}?text=${encodedText}`
+      : `https://wa.me/?text=${encodedText}`;
+
+    window.open(waUrl, "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -289,18 +365,27 @@ export default function InventarisPublikSection({
           </button>
         </div>
 
-        {/* Banner Ajakan Infak / Bantuan Saat Filter Perlu Perhatian Aktif */}
+        {/* Banner Ajakan Infak & Hibah Barang Warga Saat Filter Perlu Perhatian Aktif */}
         {cardFilter === "perhatian" && filteredItems.length > 0 && (
           <div className="relative z-10 rounded-2xl bg-orange-50/95 border border-orange-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs text-orange-950 shadow-2xs">
             <p className="font-medium leading-relaxed">
-              Menampilkan aset berstatus <strong>Perbaikan</strong> atau <strong>Rusak</strong>. Jamaah yang ingin membantu perbaikan sarana masjid dapat menyalurkan infak/donasi.
+              Menampilkan aset berstatus <strong>Perbaikan</strong> atau <strong>Rusak</strong>. Warga dapat membantu melalui infak dana atau menawarkan barang layak pakai di rumah untuk diantar/dijemput takmir.
             </p>
-            <a
-              href="#qris"
-              className="self-start sm:self-auto shrink-0 px-3.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold transition shadow-2xs"
-            >
-              Salurkan Infak →
-            </a>
+            <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+              <button
+                type="button"
+                onClick={() => setShowHibahModal(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-orange-100 text-orange-900 border border-orange-300 font-bold transition shadow-2xs"
+              >
+                🎁 Hibah / Tawarkan Barang
+              </button>
+              <a
+                href="#qris"
+                className="px-3.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold transition shadow-2xs"
+              >
+                Salurkan Infak →
+              </a>
+            </div>
           </div>
         )}
 
@@ -419,6 +504,171 @@ export default function InventarisPublikSection({
           </p>
         )}
       </section>
+
+      {/* Modal Tawarkan Barang / Hibah Warga */}
+      {showHibahModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          onClick={() => setShowHibahModal(false)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 text-slate-800 space-y-4 my-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3">
+              <div>
+                <span className="inline-block text-[10px] font-extrabold uppercase tracking-wider text-sky-800 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-full">
+                  Hibah &amp; Dukungan Sarana Warga
+                </span>
+                <h3 className="text-lg font-extrabold text-[#0b1c30] mt-1">
+                  Tawarkan Barang / Hibah Sarana Masjid
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Punya barang layak pakai di rumah yang ingin dihibahkan atau dijemput takmir untuk kebutuhan masjid? Kirimkan detailnya di sini.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowHibahModal(false)}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+
+            <form onSubmit={handleSendHibahWa} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Nama Warga
+                  </label>
+                  <input
+                    type="text"
+                    value={namaWarga}
+                    onChange={(e) => setNamaWarga(e.target.value)}
+                    placeholder="Contoh: Pak Budi"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Blok / No. Rumah
+                  </label>
+                  <input
+                    type="text"
+                    value={blokWarga}
+                    onChange={(e) => setBlokWarga(e.target.value)}
+                    placeholder="Contoh: Blok C-12"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    No. WA Aktif
+                  </label>
+                  <input
+                    type="text"
+                    value={noWaWarga}
+                    onChange={(e) => setNoWaWarga(e.target.value)}
+                    placeholder="Contoh: 0812xxxxxxxx"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Kondisi Barang
+                  </label>
+                  <select
+                    value={kondisiBarangHibah}
+                    onChange={(e) => setKondisiBarangHibah(e.target.value)}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 bg-white text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  >
+                    <option value="Layak pakai / normal">Layak pakai / normal</option>
+                    <option value="Perlu dibersihkan / diservis ringan">
+                      Perlu dibersihkan / diservis ringan
+                    </option>
+                    <option value="Baru / belum terpakai">Baru / belum terpakai</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Nama &amp; Jumlah Barang
+                </label>
+                <input
+                  type="text"
+                  value={namaBarangHibah}
+                  onChange={(e) => setNamaBarangHibah(e.target.value)}
+                  placeholder="Contoh: Kipas angin berdiri 1 unit / Mic kabel / Karpet"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Penyerahan Barang
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["Minta Dijemput Takmir", "Diantar ke Masjid"] as CaraPenyerahan[]).map(
+                    (opsi) => {
+                      const active = caraPenyerahan === opsi;
+                      return (
+                        <button
+                          key={opsi}
+                          type="button"
+                          onClick={() => setCaraPenyerahan(opsi)}
+                          className={`py-2 px-3 rounded-xl text-xs font-bold border transition ${
+                            active
+                              ? "bg-[#0369a1] text-white border-[#0369a1]"
+                              : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          }`}
+                        >
+                          {opsi}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Catatan Tambahan (Opsional)
+                </label>
+                <input
+                  type="text"
+                  value={catatanHibah}
+                  onChange={(e) => setCatatanHibah(e.target.value)}
+                  placeholder="Contoh: Bisa diambil sore setelah Ashar"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={handleCopyHibahMessage}
+                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
+                >
+                  {copiedPesan ? "✓ Teks Tersalin" : "📋 Salin Pesan"}
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-xl bg-[#047857] hover:bg-[#064e3b] text-white text-xs font-bold transition shadow-sm"
+                >
+                  Kirim via WhatsApp →
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
