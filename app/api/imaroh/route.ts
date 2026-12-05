@@ -10,6 +10,7 @@ const ALLOWED_ACTIONS = new Set([
   "tambahInventaris",
   "editInventaris",
   "hapusInventaris",
+  "renameLokasiInventaris",
   "tambahKajian",
   "editKajian",
   "hapusKajian",
@@ -17,6 +18,27 @@ const ALLOWED_ACTIONS = new Set([
 ]);
 
 const ALLOWED_GET_ACTIONS = new Set(["all", "profil", "kas", "inventaris", "kajian"]);
+
+const VALID_INVENTARIS_JENIS = new Set([
+  "Elektronik",
+  "Perlengkapan Ibadah",
+  "Furnitur & Mebel",
+  "Kebersihan & Operasional",
+  "Inventaris Lainnya",
+]);
+
+const VALID_INVENTARIS_KONDISI = new Set([
+  "Baik",
+  "Kurang Baik",
+  "Perbaikan",
+  "Rusak",
+]);
+
+function normalizeTextField(value: unknown): string {
+  return String(value ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
+}
 
 interface ServerCacheEntry {
   expiresAt: number;
@@ -166,6 +188,17 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    const cookieStore = await cookies();
+    const rawSessionCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
+    const session = verifySessionToken(rawSessionCookie);
+    if (!session) {
+      return NextResponse.json(
+        { ok: false, error: "Sesi admin tidak valid atau sudah berakhir. Silakan login ulang." },
+        { status: 401 }
+      );
+    }
+    const sessionEmail = session.email.trim().toLowerCase();
+
     const body = (await request.json()) as Record<string, unknown>;
     const action = String(body?.action || "").trim();
 
@@ -175,11 +208,6 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-
-    const cookieStore = await cookies();
-    const rawSessionCookie = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
-    const session = verifySessionToken(rawSessionCookie);
-    const sessionEmail = session?.email ? session.email.trim().toLowerCase() : "";
 
     const scriptUrl = resolveScriptUrl();
 
@@ -214,6 +242,102 @@ export async function POST(request: Request) {
       action,
       secret,
     };
+
+    if (action === "tambahInventaris" || action === "editInventaris") {
+      const jenisBarang = normalizeTextField(body?.jenis_barang);
+      const namaBarang = normalizeTextField(body?.nama_barang);
+      const kondisi = normalizeTextField(body?.kondisi);
+      const lokasi = normalizeTextField(body?.lokasi);
+      const jumlahNum = Number(body?.jumlah);
+
+      if (action === "editInventaris") {
+        const idBarang = normalizeTextField(body?.id_barang);
+        if (!idBarang) {
+          return NextResponse.json(
+            { ok: false, error: "ID barang wajib disertakan untuk mengubah inventaris." },
+            { status: 400 }
+          );
+        }
+        forwardPayload.id_barang = idBarang;
+      }
+
+      if (!VALID_INVENTARIS_JENIS.has(jenisBarang)) {
+        return NextResponse.json(
+          { ok: false, error: "Jenis barang inventaris tidak valid." },
+          { status: 400 }
+        );
+      }
+
+      if (namaBarang.length < 2) {
+        return NextResponse.json(
+          { ok: false, error: "Nama barang wajib diisi minimal 2 karakter." },
+          { status: 400 }
+        );
+      }
+
+      const minJumlah = action === "tambahInventaris" ? 1 : 0;
+      if (!Number.isInteger(jumlahNum) || jumlahNum < minJumlah) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              action === "tambahInventaris"
+                ? "Jumlah barang baru harus berupa bilangan bulat minimal 1."
+                : "Jumlah barang harus berupa bilangan bulat minimal 0.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (!VALID_INVENTARIS_KONDISI.has(kondisi)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Kondisi harus salah satu dari: Baik, Kurang Baik, Perbaikan, atau Rusak.",
+          },
+          { status: 400 }
+        );
+      }
+
+      if (lokasi.length < 2) {
+        return NextResponse.json(
+          { ok: false, error: "Lokasi penyimpanan wajib diisi minimal 2 karakter." },
+          { status: 400 }
+        );
+      }
+
+      forwardPayload.jenis_barang = jenisBarang;
+      forwardPayload.nama_barang = namaBarang;
+      forwardPayload.jumlah = jumlahNum;
+      forwardPayload.kondisi = kondisi;
+      forwardPayload.lokasi = lokasi;
+    } else if (action === "hapusInventaris") {
+      const idBarang = normalizeTextField(body?.id_barang);
+      if (!idBarang) {
+        return NextResponse.json(
+          { ok: false, error: "ID barang wajib disertakan untuk menghapus inventaris." },
+          { status: 400 }
+        );
+      }
+      forwardPayload.id_barang = idBarang;
+    } else if (action === "renameLokasiInventaris") {
+      const lokasiLama = normalizeTextField(body?.lokasi_lama);
+      const lokasiBaru = normalizeTextField(body?.lokasi_baru);
+      if (!lokasiLama || lokasiBaru.length < 2) {
+        return NextResponse.json(
+          { ok: false, error: "Lokasi lama dan lokasi baru minimal 2 karakter wajib diisi." },
+          { status: 400 }
+        );
+      }
+      if (lokasiLama === lokasiBaru) {
+        return NextResponse.json(
+          { ok: false, error: "Nama lokasi baru harus berbeda dari nama lokasi lama." },
+          { status: 400 }
+        );
+      }
+      forwardPayload.lokasi_lama = lokasiLama;
+      forwardPayload.lokasi_baru = lokasiBaru;
+    }
 
     if (action === "tambahKas" || action === "editKas") {
       forwardPayload.pencatat = resolvedPencatat;

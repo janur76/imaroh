@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { fetchImarohData } from "@/lib/api";
+import { clearImarohCache, fetchImarohData } from "@/lib/api";
 import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
 
 interface InventarisItem {
@@ -38,6 +38,16 @@ const DEFAULT_LOKASI_SARAN = [
   "Gudang",
   "Kantor Takmir",
 ];
+
+const KONDISI_OPTIONS = ["Baik", "Kurang Baik", "Perbaikan", "Rusak"] as const;
+const VALID_JENIS_SET = new Set(JENIS_BARANG_OPTIONS.map((opt) => opt.label));
+const VALID_KONDISI_SET = new Set<string>(KONDISI_OPTIONS);
+
+function normalizeSpaces(val: unknown): string {
+  return String(val ?? "")
+    .trim()
+    .replace(/\s+/g, " ");
+}
 
 function getKondisiBadgeClass(kondisi?: string): string {
   const val = String(kondisi || "Baik").trim().toLowerCase();
@@ -175,14 +185,24 @@ export default function AdminInventaris() {
   );
 
   const openEditModal = (item: InventarisItem) => {
-    setEditingItem(item);
+    const rawJumlah = item.jumlah;
+    const parsedJumlah =
+      rawJumlah === undefined || rawJumlah === null || rawJumlah === ""
+        ? 0
+        : Number(rawJumlah);
+    setEditingItem({
+      ...item,
+      jumlah: Number.isFinite(parsedJumlah) ? parsedJumlah : 0,
+      kondisi: normalizeSpaces(item.kondisi) || "Baik",
+      lokasi: normalizeSpaces(item.lokasi) || "Ruang Utama Masjid",
+    });
     setEditJenisBarang(detectJenisFromIdOrName(item.id_barang, item.nama_barang));
   };
 
-  const loadDataInventaris = useCallback(async () => {
+  const loadDataInventaris = useCallback(async (forceRefresh = false) => {
     try {
       setLoading(true);
-      const result = await fetchImarohData("all");
+      const result = await fetchImarohData("all", { forceRefresh });
       if (result && result.inventaris) {
         setInventarisList(result.inventaris);
       }
@@ -232,6 +252,7 @@ export default function AdminInventaris() {
         lokasi_chips: JSON.stringify(deduped),
         lokasi_hidden: JSON.stringify(hiddenDefaults),
       });
+      clearImarohCache("all");
     } catch (err) {
       alert(
         err instanceof Error
@@ -326,15 +347,15 @@ export default function AdminInventaris() {
     setFilterLokasi("ALL");
   };
 
-  const handleRemoveChip = async (targetLok: string, mode: "tambah" | "edit") => {
+  const handleRemoveChip = async (targetLok: string) => {
     const remaining = lokasiChips.filter(
       (lok) => lok.toLowerCase() !== targetLok.toLowerCase()
     );
 
-    if (mode === "tambah" && lokasi.trim().toLowerCase() === targetLok.toLowerCase()) {
+    if (lokasi.trim().toLowerCase() === targetLok.toLowerCase()) {
       setLokasi(remaining[0] || "");
-    } else if (
-      mode === "edit" &&
+    }
+    if (
       editingItem &&
       String(editingItem.lokasi || "").trim().toLowerCase() === targetLok.toLowerCase()
     ) {
@@ -346,8 +367,15 @@ export default function AdminInventaris() {
 
   const handleAddLokasiChip = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = newLokasiChipInput.trim();
-    if (!clean) return;
+    const clean = normalizeSpaces(newLokasiChipInput);
+    if (clean.length < 2) {
+      alert("Nama chip lokasi minimal 2 karakter.");
+      return;
+    }
+    if (lokasiChips.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      alert(`Chip lokasi "${clean}" sudah ada di daftar pilihan cepat.`);
+      return;
+    }
     setNewLokasiChipInput("");
     await persistLokasiChipsToSheet([...lokasiChips, clean]);
   };
@@ -355,9 +383,13 @@ export default function AdminInventaris() {
   const handleConfirmRenameLokasi = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!renamingOldLok) return;
-    const oldName = renamingOldLok.trim();
-    const newName = renamingNewLok.trim();
-    if (!newName || oldName === newName) {
+    const oldName = normalizeSpaces(renamingOldLok);
+    const newName = normalizeSpaces(renamingNewLok);
+    if (newName.length < 2) {
+      alert("Nama lokasi baru minimal 2 karakter.");
+      return;
+    }
+    if (oldName === newName) {
       setRenamingOldLok(null);
       setRenamingNewLok("");
       return;
@@ -383,10 +415,11 @@ export default function AdminInventaris() {
         setLokasi(newName);
       }
 
+      clearImarohCache("all");
       alert(res.message || `Lokasi "${oldName}" berhasil diubah menjadi "${newName}".`);
       setRenamingOldLok(null);
       setRenamingNewLok("");
-      await loadDataInventaris();
+      await loadDataInventaris(true);
     } catch (err) {
       alert(err instanceof Error ? err.message : "Gagal mengubah nama lokasi.");
     } finally {
@@ -414,30 +447,52 @@ export default function AdminInventaris() {
 
   const handleTambah = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!namaBarang || !jumlah) {
-      alert("Harap isi nama barang dan jumlah!");
+    const cleanJenis = normalizeSpaces(jenisBarang);
+    const cleanNama = normalizeSpaces(namaBarang);
+    const cleanLokasi = normalizeSpaces(lokasi) || "Ruang Utama Masjid";
+    const cleanKondisi = normalizeSpaces(kondisi);
+    const parsedJumlah = Number(jumlah);
+
+    if (!VALID_JENIS_SET.has(cleanJenis)) {
+      alert("Pilih jenis barang yang valid.");
+      return;
+    }
+    if (cleanNama.length < 2) {
+      alert("Harap isi nama barang minimal 2 karakter.");
+      return;
+    }
+    if (jumlah === "" || !Number.isInteger(parsedJumlah) || parsedJumlah < 1) {
+      alert("Jumlah barang baru harus berupa bilangan bulat minimal 1.");
+      return;
+    }
+    if (!VALID_KONDISI_SET.has(cleanKondisi)) {
+      alert("Pilih kondisi barang yang valid (Baik, Kurang Baik, Perbaikan, atau Rusak).");
+      return;
+    }
+    if (cleanLokasi.length < 2) {
+      alert("Lokasi penyimpanan minimal 2 karakter.");
       return;
     }
 
     setLoading(true);
     try {
-      const cleanLokasi = lokasi.trim() || "Ruang Utama Masjid";
       const res = await postImarohAction({
         action: "tambahInventaris",
-        jenis_barang: jenisBarang,
-        nama_barang: namaBarang,
-        jumlah: Number(jumlah),
-        kondisi: kondisi,
+        jenis_barang: cleanJenis,
+        nama_barang: cleanNama,
+        jumlah: parsedJumlah,
+        kondisi: cleanKondisi,
         lokasi: cleanLokasi,
       });
 
+      clearImarohCache("all");
       alert(
         res.message ||
           `Barang inventaris berhasil ditambahkan${res.id ? ` (ID: ${res.id})` : ""}.`
       );
       setNamaBarang("");
       setJumlah("");
-      await loadDataInventaris();
+      await loadDataInventaris(true);
     } catch (error) {
       console.error("Gagal menambah inventaris:", error);
       alert(error instanceof Error ? error.message : "Gagal menambah inventaris.");
@@ -450,28 +505,67 @@ export default function AdminInventaris() {
     e.preventDefault();
     if (!editingItem) return;
 
-    const currentId = String(editingItem.id_barang || "").trim();
+    const currentId = normalizeSpaces(editingItem.id_barang);
+    const cleanJenis = normalizeSpaces(editJenisBarang);
+    const cleanNama = normalizeSpaces(editingItem.nama_barang);
+    const cleanLokasi = normalizeSpaces(editingItem.lokasi) || "Ruang Utama Masjid";
+    const cleanKondisi = normalizeSpaces(editingItem.kondisi || "Baik");
+    const rawJumlah = editingItem.jumlah;
+    const parsedJumlah = Number(rawJumlah);
+
+    if (!currentId) {
+      alert("ID barang tidak valid.");
+      return;
+    }
+    if (!VALID_JENIS_SET.has(cleanJenis)) {
+      alert("Pilih jenis barang yang valid.");
+      return;
+    }
+    if (cleanNama.length < 2) {
+      alert("Nama barang wajib diisi minimal 2 karakter.");
+      return;
+    }
+    if (
+      rawJumlah === "" ||
+      rawJumlah === undefined ||
+      rawJumlah === null ||
+      !Number.isInteger(parsedJumlah) ||
+      parsedJumlah < 0
+    ) {
+      alert("Jumlah barang harus berupa bilangan bulat minimal 0.");
+      return;
+    }
+    if (!VALID_KONDISI_SET.has(cleanKondisi)) {
+      alert("Pilih kondisi barang yang valid (Baik, Kurang Baik, Perbaikan, atau Rusak).");
+      return;
+    }
+    if (cleanLokasi.length < 2) {
+      alert("Lokasi penyimpanan minimal 2 karakter.");
+      return;
+    }
+
     const shouldRegenerateId = !currentId.startsWith(selectedEditJenisObj.prefix);
 
     setSavingEdit(true);
     try {
       const res = await postImarohAction({
         action: "editInventaris",
-        id_barang: editingItem.id_barang,
-        jenis_barang: editJenisBarang,
+        id_barang: currentId,
+        jenis_barang: cleanJenis,
         regenerasi_id: shouldRegenerateId,
-        nama_barang: editingItem.nama_barang,
-        jumlah: Number(editingItem.jumlah),
-        kondisi: editingItem.kondisi,
-        lokasi: String(editingItem.lokasi || "").trim() || "Ruang Utama Masjid",
+        nama_barang: cleanNama,
+        jumlah: parsedJumlah,
+        kondisi: cleanKondisi,
+        lokasi: cleanLokasi,
       });
 
+      clearImarohCache("all");
       alert(
         res.message ||
           `Barang inventaris berhasil diperbarui${res.id ? ` (ID: ${res.id})` : ""}.`
       );
       setEditingItem(null);
-      await loadDataInventaris();
+      await loadDataInventaris(true);
     } catch (error) {
       console.error("Gagal mengupdate inventaris:", error);
       alert(error instanceof Error ? error.message : "Gagal mengupdate inventaris.");
@@ -481,16 +575,19 @@ export default function AdminInventaris() {
   };
 
   const handleDelete = async (id_barang: string) => {
-    if (!confirm(`Yakin ingin menghapus barang dengan ID ${id_barang}?`)) return;
+    const cleanId = normalizeSpaces(id_barang);
+    if (!cleanId) return;
+    if (!confirm(`Yakin ingin menghapus barang dengan ID ${cleanId}?`)) return;
 
     try {
       const res = await postImarohAction({
         action: "hapusInventaris",
-        id_barang: id_barang,
+        id_barang: cleanId,
       });
 
+      clearImarohCache("all");
       alert(res.message || "Barang inventaris berhasil dihapus.");
-      await loadDataInventaris();
+      await loadDataInventaris(true);
     } catch (error) {
       console.error("Gagal menghapus inventaris:", error);
       alert(error instanceof Error ? error.message : "Gagal menghapus inventaris.");
@@ -587,7 +684,8 @@ export default function AdminInventaris() {
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Jumlah</label>
                   <input
                     type="number"
-                    min={0}
+                    min={1}
+                    step={1}
                     value={jumlah}
                     onChange={(e) => setJumlah(e.target.value)}
                     placeholder="1"
@@ -647,41 +745,24 @@ export default function AdminInventaris() {
                   {lokasiChips.map((lok) => {
                     const active = lokasi.trim().toLowerCase() === lok.toLowerCase();
                     return (
-                      <div
+                      <button
                         key={lok}
-                        className={`inline-flex items-center rounded-lg text-[11px] font-medium transition border overflow-hidden ${
+                        type="button"
+                        onClick={() => setLokasi(lok)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition border ${
                           active
                             ? "bg-emerald-600 text-white border-emerald-600"
                             : "bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300"
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => setLokasi(lok)}
-                          className="px-2.5 py-1 text-left"
-                        >
-                          {lok}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveChip(lok, "tambah")}
-                          title={`Hapus chip "${lok}" dari HP & PC`}
-                          aria-label={`Hapus chip ${lok}`}
-                          className={`px-1.5 py-1 border-l transition font-bold ${
-                            active
-                              ? "border-emerald-500/60 hover:bg-emerald-700 text-emerald-100"
-                              : "border-slate-200 hover:bg-rose-100 hover:text-rose-700 text-slate-400"
-                          }`}
-                        >
-                          ✕
-                        </button>
-                      </div>
+                        {lok}
+                      </button>
                     );
                   })}
                 </div>
                 <p className="mt-1.5 text-[11px] text-slate-400">
-                  Chip lokasi tersinkron ke Google Sheets (HP &amp; PC). Klik{" "}
-                  <strong>✏️ Kelola / Edit Salah Ketik Lokasi</strong> untuk mengubah nama ruangan di semua barang sekaligus.
+                  Chip lokasi tersinkron ke Google Sheets (HP &amp; PC). Gunakan{" "}
+                  <strong>✏️ Kelola / Edit Salah Ketik Lokasi</strong> untuk tambah/hapus chip atau ubah nama ruangan sekaligus.
                 </p>
               </div>
 
@@ -715,7 +796,10 @@ export default function AdminInventaris() {
             </div>
             <button
               type="button"
-              onClick={loadDataInventaris}
+              onClick={() => {
+                clearImarohCache("all");
+                loadDataInventaris(true);
+              }}
               className="mt-6 w-full py-2.5 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm transition border border-slate-200"
             >
               🔄 Sinkronisasi Ulang Data
@@ -813,7 +897,69 @@ export default function AdminInventaris() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Tampilan Kartu Mobile (md:hidden) */}
+          <div className="md:hidden space-y-3">
+            {filteredInventaris.length > 0 ? (
+              filteredInventaris.map((item, idx) => (
+                <div
+                  key={item.id_barang || idx}
+                  className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[11px] font-bold text-emerald-700 truncate">
+                      {item.id_barang || "-"}
+                    </span>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full font-semibold text-[10px] shrink-0 ${getKondisiBadgeClass(
+                        item.kondisi
+                      )}`}
+                    >
+                      {item.kondisi || "Baik"}
+                    </span>
+                  </div>
+
+                  <p className="text-sm font-semibold text-slate-900 leading-snug">
+                    {item.nama_barang || "-"}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 pt-1">
+                    <span className="px-2.5 py-0.5 rounded-lg bg-white border border-slate-200 text-[11px] font-medium text-slate-700">
+                      📍 {item.lokasi || "-"}
+                    </span>
+                    <strong className="text-slate-900 font-extrabold">
+                      {item.jumlah ?? 0} Unit
+                    </strong>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/70">
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(item)}
+                      className="py-2 px-3 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold transition"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(item.id_barang || "")}
+                      className="py-2 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="p-6 text-center text-xs text-slate-400 rounded-2xl border border-slate-100 bg-slate-50/50">
+                {inventarisList.length === 0
+                  ? "Belum ada data inventaris yang tercatat."
+                  : "Tidak ada barang inventaris yang cocok dengan filter yang dipilih."}
+              </div>
+            )}
+          </div>
+
+          {/* Tampilan Tabel Desktop (hidden md:block) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600">
               <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200">
                 <tr>
@@ -828,13 +974,13 @@ export default function AdminInventaris() {
               <tbody className="divide-y divide-slate-100">
                 {filteredInventaris.length > 0 ? (
                   filteredInventaris.map((item, idx) => (
-                    <tr key={idx} className="hover:bg-slate-50 transition">
+                    <tr key={item.id_barang || idx} className="hover:bg-slate-50 transition">
                       <td className="p-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">
                         {item.id_barang || "-"}
                       </td>
                       <td className="p-3 font-medium text-slate-900">{item.nama_barang || "-"}</td>
                       <td className="p-3 text-center font-bold text-slate-800">
-                        {item.jumlah || 1}
+                        {item.jumlah ?? 0}
                       </td>
                       <td className="p-3 whitespace-nowrap">
                         <span
@@ -957,7 +1103,7 @@ export default function AdminInventaris() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleRemoveChip(lok, "tambah")}
+                        onClick={() => handleRemoveChip(lok)}
                         title="Hapus chip"
                         className="px-1.5 py-1 border-l border-slate-200 hover:bg-rose-50 text-rose-600 font-bold"
                       >
@@ -1054,8 +1200,8 @@ export default function AdminInventaris() {
 
       {/* MODAL EDIT INVENTARIS */}
       {editingItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 text-slate-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-6 shadow-2xl border border-slate-100 text-slate-800 my-auto">
             <h3 className="text-lg font-bold text-[#0b1c30] mb-1">Edit Inventaris</h3>
             <p className="text-xs text-slate-500 mb-4 font-mono">ID: {editingItem.id_barang}</p>
 
@@ -1104,9 +1250,13 @@ export default function AdminInventaris() {
                   <input
                     type="number"
                     min={0}
-                    value={editingItem.jumlah || 1}
+                    step={1}
+                    value={editingItem.jumlah ?? ""}
                     onChange={(e) =>
-                      setEditingItem({ ...editingItem, jumlah: Number(e.target.value) })
+                      setEditingItem({
+                        ...editingItem,
+                        jumlah: e.target.value === "" ? "" : Number(e.target.value),
+                      })
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600"
                     required
@@ -1142,35 +1292,18 @@ export default function AdminInventaris() {
                     const active =
                       String(editingItem.lokasi || "").trim().toLowerCase() === lok.toLowerCase();
                     return (
-                      <div
+                      <button
                         key={lok}
-                        className={`inline-flex items-center rounded-lg text-[11px] font-medium transition border overflow-hidden ${
+                        type="button"
+                        onClick={() => setEditingItem({ ...editingItem, lokasi: lok })}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition border ${
                           active
                             ? "bg-emerald-600 text-white border-emerald-600"
                             : "bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-300"
                         }`}
                       >
-                        <button
-                          type="button"
-                          onClick={() => setEditingItem({ ...editingItem, lokasi: lok })}
-                          className="px-2.5 py-1 text-left"
-                        >
-                          {lok}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveChip(lok, "edit")}
-                          title={`Hapus chip "${lok}" dari HP & PC`}
-                          aria-label={`Hapus chip ${lok}`}
-                          className={`px-1.5 py-1 border-l transition font-bold ${
-                            active
-                              ? "border-emerald-500/60 hover:bg-emerald-700 text-emerald-100"
-                              : "border-slate-200 hover:bg-rose-100 hover:text-rose-700 text-slate-400"
-                          }`}
-                        >
-                          ✕
-                        </button>
-                      </div>
+                        {lok}
+                      </button>
                     );
                   })}
                 </div>

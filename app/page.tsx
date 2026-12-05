@@ -1237,7 +1237,7 @@ export default function PublicPortal() {
         </div>
 
         {/* Section Laporan Inventaris Publik (Transparansi Aset) */}
-        <InventarisPublikSection items={inventarisList} loading={loading} />
+        <InventarisPublikSection items={inventarisList} loading={loading} profil={profil} />
 
         {/* Section Kalkulator Zakat Maal & Zakat Fitrah */}
         <ZakatCalculatorSection />
