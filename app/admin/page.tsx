@@ -2151,19 +2151,19 @@ export default function AdminDashboard() {
               </div>
             </div>
 
-            <div className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+            <div className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari uraian / ID / pencatat..."
-                className="lg:col-span-2 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                className="min-w-0 sm:col-span-2 lg:col-span-3 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
               />
 
               <select
                 value={filterBulan}
                 onChange={(e) => setFilterBulan(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                className="min-w-0 lg:col-span-2 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
               >
                 <option value="semua">Semua Periode</option>
                 {daftarBulanUnik.map((bulan) => (
@@ -2176,7 +2176,7 @@ export default function AdminDashboard() {
               <select
                 value={filterJenis}
                 onChange={(e) => setFilterJenis(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                className="min-w-0 lg:col-span-2 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
               >
                 <option value="semua">Semua Jenis</option>
                 <option value="masuk">Kas Masuk</option>
@@ -2186,7 +2186,7 @@ export default function AdminDashboard() {
               <select
                 value={filterPos}
                 onChange={(e) => setFilterPos(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                className="min-w-0 lg:col-span-2 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
               >
                 <option value="semua">Semua Pos Dana</option>
                 {POS_DANA_OPTIONS.map((opt) => (
@@ -2196,11 +2196,11 @@ export default function AdminDashboard() {
                 ))}
               </select>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="min-w-0 sm:col-span-2 lg:col-span-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <select
                   value={filterAkun}
                   onChange={(e) => setFilterAkun(e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                  className="min-w-0 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
                 >
                   <option value="semua">Semua Akun</option>
                   {AKUN_KAS_OPTIONS.map((opt) => (
@@ -2219,7 +2219,7 @@ export default function AdminDashboard() {
                       setShowVoid(true);
                     }
                   }}
-                  className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
+                  className="min-w-0 w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
                 >
                   <option value="semua">Semua Status</option>
                   <option value="open">OPEN</option>
