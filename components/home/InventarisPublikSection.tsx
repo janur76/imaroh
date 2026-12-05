@@ -431,76 +431,16 @@ export default function InventarisPublikSection({
           />
         </div>
 
-        {/* Tampilan Kartu Mobile (md:hidden) */}
-        <div className="relative z-10 md:hidden max-h-[480px] overflow-y-auto space-y-2.5 pr-0.5">
-          {loading && normalizedItems.length === 0 ? (
-            <div className="p-6 text-center text-xs text-slate-500 rounded-2xl bg-white/90 border border-white">
-              Memuat data inventaris masjid...
-            </div>
-          ) : filteredItems.length > 0 ? (
-            filteredItems.map((item, idx) => {
-              const needsAction = item.kind === "perbaikan" || item.kind === "rusak";
-              return (
-                <div
-                  key={`${item.id}-m-${idx}`}
-                  className={`p-3.5 rounded-2xl border space-y-2 backdrop-blur-md shadow-2xs ${
-                    needsAction
-                      ? "bg-orange-50/90 border-orange-200"
-                      : "bg-white/95 border-white"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[11px] font-bold text-[#0369a1] truncate">
-                      {item.id}
-                    </span>
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full font-semibold text-[10px] shrink-0 ${getPublicKondisiBadgeClass(
-                        item.kondisi
-                      )}`}
-                    >
-                      {item.kondisi}
-                    </span>
-                  </div>
-
-                  <div>
-                    <div className="text-xs font-bold text-slate-900 leading-snug">
-                      {item.nama}
-                    </div>
-                    {needsAction && (
-                      <span className="inline-block mt-0.5 text-[10px] font-semibold text-orange-800">
-                        Sarana membutuhkan perhatian / bantuan perbaikan
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 text-[11px]">
-                    <span className="px-2 py-0.5 rounded-md bg-sky-50/80 border border-sky-100 text-sky-950 font-medium">
-                      📍 {item.lokasi}
-                    </span>
-                    <strong className="text-slate-900 font-extrabold whitespace-nowrap">
-                      {item.jumlah} Unit
-                    </strong>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <div className="p-6 text-center text-xs text-slate-500 rounded-2xl bg-white/90 border border-white">
-              Belum ada data inventaris yang sesuai dengan filter ini.
-            </div>
-          )}
-        </div>
-
-        {/* Tabel Laporan Inventaris Desktop (hidden md:block, Scroll Vertikal ~10 Baris Terlihat) */}
-        <div className="relative z-10 hidden md:block max-h-[460px] overflow-y-auto overflow-x-auto rounded-2xl bg-white/95 backdrop-blur-md border border-white shadow-[0_10px_28px_-8px_rgba(3,105,161,0.16)]">
-          <table className="w-full text-left text-xs text-slate-600">
-            <thead className="sticky top-0 z-10 bg-sky-50 text-[#0c4a6e] uppercase font-bold border-b border-sky-100">
+        {/* Tabel Laporan Inventaris Mobile & Desktop (Scroll Horizontal di HP & Scroll Vertikal ~10 Baris) */}
+        <div className="relative z-10 max-h-[450px] md:max-h-[460px] overflow-y-auto overflow-x-auto rounded-2xl bg-white/95 backdrop-blur-md border border-white shadow-[0_10px_28px_-8px_rgba(3,105,161,0.16)]">
+          <table className="w-full min-w-[640px] md:min-w-full text-left text-xs text-slate-600">
+            <thead className="sticky top-0 z-10 bg-sky-50 text-[#0c4a6e] uppercase font-bold border-b border-sky-100 shadow-[0_1px_0_0_rgba(224,242,254,1)]">
               <tr>
-                <th className="p-3.5 whitespace-nowrap">Kode Aset</th>
-                <th className="p-3.5">Nama Barang / Perlengkapan</th>
-                <th className="p-3.5 whitespace-nowrap">Lokasi</th>
-                <th className="p-3.5 text-center whitespace-nowrap">Jumlah</th>
-                <th className="p-3.5 text-center whitespace-nowrap">Kondisi</th>
+                <th className="p-2.5 md:p-3.5 whitespace-nowrap">Kode Aset</th>
+                <th className="p-2.5 md:p-3.5 min-w-[200px]">Nama Barang / Perlengkapan</th>
+                <th className="p-2.5 md:p-3.5 whitespace-nowrap">Lokasi</th>
+                <th className="p-2.5 md:p-3.5 text-center whitespace-nowrap">Jumlah</th>
+                <th className="p-2.5 md:p-3.5 text-center whitespace-nowrap">Kondisi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -520,10 +460,10 @@ export default function InventarisPublikSection({
                         needsAction ? "bg-orange-50/30 hover:bg-orange-50/60" : "hover:bg-sky-50/50"
                       }`}
                     >
-                      <td className="p-3.5 whitespace-nowrap font-mono font-bold text-[#0369a1]">
+                      <td className="p-2.5 md:p-3.5 whitespace-nowrap font-mono font-bold text-[#0369a1]">
                         {item.id}
                       </td>
-                      <td className="p-3.5">
+                      <td className="p-2.5 md:p-3.5">
                         <div className="font-semibold text-slate-900">{item.nama}</div>
                         {needsAction && (
                           <span className="inline-block mt-0.5 text-[10px] font-semibold text-orange-800">
@@ -531,11 +471,11 @@ export default function InventarisPublikSection({
                           </span>
                         )}
                       </td>
-                      <td className="p-3.5 whitespace-nowrap text-slate-600">{item.lokasi}</td>
-                      <td className="p-3.5 text-center font-bold text-slate-900 whitespace-nowrap">
+                      <td className="p-2.5 md:p-3.5 whitespace-nowrap text-slate-600">{item.lokasi}</td>
+                      <td className="p-2.5 md:p-3.5 text-center font-bold text-slate-900 whitespace-nowrap">
                         {item.jumlah} Unit
                       </td>
-                      <td className="p-3.5 text-center whitespace-nowrap">
+                      <td className="p-2.5 md:p-3.5 text-center whitespace-nowrap">
                         <span
                           className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${getPublicKondisiBadgeClass(
                             item.kondisi
@@ -558,8 +498,12 @@ export default function InventarisPublikSection({
           </table>
         </div>
 
+        <p className="relative z-10 md:hidden text-center text-[11px] font-semibold text-[#0369a1]/85">
+          Geser tabel ke kiri/kanan untuk melihat semua kolom, dan gulir atas/bawah di dalam kotak.
+        </p>
+
         {filteredItems.length > 10 && (
-          <p className="relative z-10 text-center text-[11px] font-semibold text-[#0369a1]/85">
+          <p className="relative z-10 hidden md:block text-center text-[11px] font-semibold text-[#0369a1]/85">
             Menampilkan {filteredItems.length} aset — gulir daftar ke atas atau bawah untuk melihat seluruh baris.
           </p>
         )}

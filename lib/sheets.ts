@@ -1,4 +1,12 @@
 import crypto from "crypto";
+import {
+  derivePeriodeFromDate as derivePeriodeFromDateShared,
+  getJakartaDateIso,
+  normalizeDateIso as normalizeDateIsoShared,
+  normalizeJenisKas,
+  normalizeKasStatusBuku,
+  parseNominal as parseNominalShared,
+} from "@/lib/kas-parser";
 
 export type BukuStatus = "OPEN" | "CLOSED";
 export type JenisTransaksi = "Masuk" | "Keluar";
@@ -167,76 +175,15 @@ async function sheetsRequest<T>(
 }
 
 export function parseNominal(value: unknown): number {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? Math.round(value) : 0;
-  }
-  const str = String(value ?? "").trim();
-  if (!str) return 0;
-
-  const isNegative = str.startsWith("-") || (str.startsWith("(") && str.endsWith(")"));
-  const cleaned = str.replace(/[^0-9,.-]/g, "");
-
-  let normalized = cleaned;
-  if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
-    normalized = cleaned.replace(/\./g, "");
-  } else if (cleaned.includes(",") && cleaned.includes(".")) {
-    normalized = cleaned.replace(/\./g, "").replace(",", ".");
-  } else if (cleaned.includes(",")) {
-    normalized = cleaned.replace(",", ".");
-  }
-
-  const parsed = Number(normalized);
-  if (!Number.isFinite(parsed)) return 0;
-  const rounded = Math.round(Math.abs(parsed));
-  return isNegative ? -rounded : rounded;
+  return parseNominalShared(value);
 }
 
-function getJakartaDateIso(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-
-  const getPart = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-
-  return `${getPart("year")}-${getPart("month")}-${getPart("day")}`;
-}
-
-export function normalizeDateIso(rawDate: string): string {
-  const trimmed = String(rawDate || "").trim();
-  if (!trimmed) {
-    return getJakartaDateIso();
-  }
-
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return trimmed;
-  }
-
-  const slashMatch = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
-  if (slashMatch) {
-    const first = Number(slashMatch[1]);
-    const second = Number(slashMatch[2]);
-    const year = slashMatch[3];
-    const month = first > 12 ? second : first;
-    const day = first > 12 ? first : second;
-    return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-  }
-
-  const dateObj = new Date(trimmed);
-  if (!Number.isNaN(dateObj.getTime())) {
-    return dateObj.toISOString().slice(0, 10);
-  }
-
-  return trimmed;
+export function normalizeDateIso(rawDate: string, periodeHint?: string): string {
+  return normalizeDateIsoShared(rawDate, { fallbackToday: true, periodeHint });
 }
 
 export function derivePeriodeFromDate(dateIso: string): string {
-  const normalized = normalizeDateIso(dateIso);
-  const match = normalized.match(/^(\d{4}-\d{2})/);
-  return match ? match[1] : getJakartaDateIso().slice(0, 7);
+  return derivePeriodeFromDateShared(dateIso);
 }
 
 export function getNextPeriode(periode: string): string {
@@ -254,16 +201,12 @@ export function getNextPeriode(periode: string): string {
 }
 
 function normalizeBukuStatus(raw: unknown): BukuStatus {
-  const val = String(raw ?? "").trim().toUpperCase();
-  return val === "CLOSED" ? "CLOSED" : "OPEN";
+  const status = normalizeKasStatusBuku(raw);
+  return status === "CLOSED" ? "CLOSED" : "OPEN";
 }
 
 function normalizeJenis(raw: unknown): JenisTransaksi {
-  const val = String(raw ?? "").trim().toLowerCase();
-  if (val === "keluar" || val === "pengeluaran" || val === "expense" || val === "out") {
-    return "Keluar";
-  }
-  return "Masuk";
+  return normalizeJenisKas(raw);
 }
 
 export function normalizeAkunKas(raw: unknown, keteranganHint = ""): AkunKas {
@@ -298,31 +241,44 @@ export async function getKasTransactions(): Promise<KasTransaction[]> {
   rows.forEach((row, idx) => {
     const rowIndex = idx + 2;
     const id_transaksi = String(row[0] ?? "").trim();
-    const tanggal = normalizeDateIso(String(row[1] ?? ""));
+    const rawPeriode = String(row[8] ?? "").trim();
+    const rawTanggal = String(row[1] ?? "").trim();
+    const tanggal = rawTanggal
+      ? normalizeDateIsoShared(rawTanggal, {
+          fallbackToday: false,
+          periodeHint: rawPeriode || id_transaksi,
+        })
+      : "";
     const keterangan = String(row[2] ?? "").trim();
-    const jenis = String(row[3] ?? "").trim();
+    const rawJenis = String(row[3] ?? "").trim();
+    const jenis = rawJenis ? normalizeJenisKas(rawJenis) : "Masuk";
     const kategori = String(row[4] ?? "").trim() || "Operasional & Infak Umum";
-    const nominal = parseNominal(row[5]);
+    const nominal = Math.abs(parseNominal(row[5]));
     const pencatat = String(row[6] ?? "").trim();
     const bukti_url = String(row[7] ?? "").trim();
-    const periode = String(row[8] ?? "").trim() || derivePeriodeFromDate(tanggal);
-    const status_buku = normalizeBukuStatus(row[9]);
+    const periode = rawPeriode
+      ? derivePeriodeFromDateShared(tanggal, rawPeriode)
+      : tanggal
+      ? derivePeriodeFromDateShared(tanggal)
+      : "";
+    const rawStatus = String(row[9] ?? "").trim().toUpperCase();
+    const status_buku = (rawStatus === "CLOSED" ? "CLOSED" : "OPEN") as BukuStatus;
     const catatan_audit = String(row[10] ?? "").trim();
     const akun = normalizeAkunKas(row[11], keterangan);
 
-    if (!id_transaksi && !keterangan && nominal === 0) return;
+    if (!id_transaksi && !tanggal && !keterangan && nominal === 0) return;
 
     items.push({
       rowIndex,
       id_transaksi: id_transaksi || `KAS-${rowIndex}`,
-      tanggal,
+      tanggal: tanggal || getJakartaDateIso(),
       keterangan,
       jenis,
       kategori,
       nominal,
       pencatat,
       bukti_url,
-      periode,
+      periode: periode || getJakartaDateIso().slice(0, 7),
       status_buku,
       catatan_audit,
       akun,

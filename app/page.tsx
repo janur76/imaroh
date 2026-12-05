@@ -2,6 +2,13 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { fetchImarohData, ImarohApiResponse } from "@/lib/api";
+import {
+  derivePeriodeFromDate,
+  normalizeDateIso,
+  normalizeJenisKas,
+  normalizeKasRecord,
+  parseNominal,
+} from "@/lib/kas-parser";
 import ZakatCalculatorSection from "@/components/ZakatCalculatorSection";
 import SyiarMasjidSection, { SyiarItem } from "@/components/SyiarMasjidSection";
 import PhbiSection from "@/components/home/PhbiSection";
@@ -46,42 +53,20 @@ const POS_DANA_LIST = [
 ] as const;
 
 function parseNominalClient(value: unknown): number {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? Math.round(value) : 0;
-  }
-  const str = String(value ?? "").trim();
-  if (!str) return 0;
-
-  const withoutCurrency = str.replace(/rp\.?/gi, "").trim();
-  const isNegative =
-    withoutCurrency.startsWith("-") ||
-    (withoutCurrency.startsWith("(") && withoutCurrency.endsWith(")"));
-
-  const cleaned = withoutCurrency.replace(/[^0-9,.-]/g, "");
-  if (!cleaned) return 0;
-
-  let normalized = cleaned;
-  if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
-    normalized = cleaned.replace(/\./g, "");
-  } else if (cleaned.includes(",") && cleaned.includes(".")) {
-    normalized = cleaned.replace(/\./g, "").replace(",", ".");
-  } else if (cleaned.includes(",")) {
-    if (/^-?\d{1,3}(,\d{3})+$/.test(cleaned)) {
-      normalized = cleaned.replace(/,/g, "");
-    } else {
-      normalized = cleaned.replace(",", ".");
-    }
-  }
-
-  const parsed = Number(normalized);
-  if (!Number.isFinite(parsed)) return 0;
-  const rounded = Math.round(Math.abs(parsed));
-  return isNegative ? -rounded : rounded;
+  return parseNominal(value);
 }
 
 function getItemNominal(item: any): number {
-  const raw = item?.nominal ?? item?.jumlah ?? item?.amount ?? 0;
+  const raw = item?.nominal ?? item?.jumlah ?? item?.amount ?? item?.nilai ?? 0;
   return Math.abs(parseNominalClient(raw));
+}
+
+function getItemDateDisplay(item: any): string {
+  const normalized = normalizeDateIso(item?.tanggal ?? item?.tgl ?? item?.date ?? "", {
+    fallbackToday: false,
+    periodeHint: item?.periode || item?.id_transaksi || item?.id,
+  });
+  return normalized || "-";
 }
 
 function isVoidedKas(item: any): boolean {
@@ -107,18 +92,13 @@ function resolvePeriodeKas(item: any): string {
   const explicit = String(item?.periode || "").trim();
   if (/^\d{4}-\d{2}$/.test(explicit)) return explicit;
 
-  const rawTgl = String(item?.tanggal || "").trim();
-  if (!rawTgl || rawTgl === "-") return "";
-  const isoMatch = rawTgl.match(/^(\d{4}-\d{2})/);
-  if (isoMatch?.[1]) return isoMatch[1];
-
-  const slashMatch = rawTgl.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
-  if (slashMatch) {
-    const month = slashMatch[1].padStart(2, "0");
-    const year = slashMatch[3];
-    return `${year}-${month}`;
-  }
-  return "";
+  const tglNormalized = normalizeDateIso(item?.tanggal ?? item?.tgl ?? item?.date ?? "", {
+    fallbackToday: false,
+    periodeHint: explicit || item?.id_transaksi || item?.id,
+  });
+  if (!tglNormalized || tglNormalized === "-") return "";
+  const derived = derivePeriodeFromDate(tglNormalized, explicit);
+  return /^\d{4}-\d{2}$/.test(derived) ? derived : "";
 }
 
 function resolvePosDana(item: any): string {
@@ -283,7 +263,14 @@ function readInitialCachedAllData(): ImarohApiResponse | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as { data?: ImarohApiResponse };
     if (parsed?.data && parsed.data.status !== "error") {
-      return parsed.data;
+      return {
+        ...parsed.data,
+        kas: Array.isArray(parsed.data.kas)
+          ? parsed.data.kas.map((item: any, idx: number) =>
+              item && typeof item === "object" ? normalizeKasRecord(item, idx + 2) : item
+            )
+          : [],
+      };
     }
   } catch {
     // Abaikan error akses sessionStorage
@@ -325,33 +312,53 @@ export default function PublicPortal() {
 
   const [selectedKajian, setSelectedKajian] = useState<KajianRecord | null>(null);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; judul: string } | null>(null);
+  const [viewingNota, setViewingNota] = useState<{
+    url: string;
+    title: string;
+    id: string;
+  } | null>(null);
+  const [notaFallbackIdx, setNotaFallbackIdx] = useState<number>(0);
   const [photoFallbackIdx, setPhotoFallbackIdx] = useState<Record<string, number>>({});
 
   const applyPayloadToState = useCallback(
-    (data?: ImarohApiResponse | null, preserveKasIfZero = false) => {
+    (data?: ImarohApiResponse | null, preserveKasFromApi = false) => {
       if (!data || data.status === "error") return;
       if (Array.isArray(data.profil) && data.profil.length > 0) {
         setProfil(data.profil[0]);
         saveProfilFastCache(data.profil[0]);
       }
       if (Array.isArray(data.kas)) {
-        const incomingKas = [...data.kas].reverse();
+        const incomingKas = [...data.kas]
+          .reverse()
+          .map((item: any, idx: number) =>
+            item && typeof item === "object" ? normalizeKasRecord(item, idx + 2) : item
+          );
         const hasAnyNominal = incomingKas.some((tx) => getItemNominal(tx) > 0);
-        if (!preserveKasIfZero || hasAnyNominal) {
-          setKasList((prev) => {
-            if (!preserveKasIfZero) return incomingKas;
-            const prevById = new Map(
-              prev.map((item) => [String(item?.id_transaksi || item?.id || ""), item])
-            );
-            return incomingKas.map((item) => {
-              const key = String(item?.id_transaksi || item?.id || "");
-              const prevItem = prevById.get(key);
-              if (getItemNominal(item) === 0 && prevItem && getItemNominal(prevItem) > 0) {
-                return { ...item, nominal: getItemNominal(prevItem) };
-              }
-              return item;
-            });
-          });
+
+        if (!preserveKasFromApi) {
+          if (incomingKas.length > 0) {
+            setKasList(incomingKas);
+          }
+        } else if (hasAnyNominal) {
+          // Pertahankan daftar lengkap dari /api/kas (Kas!A2:L) agar baris baru di luar
+          // blok Apps Script tidak terhapus; hanya lengkapi field kosong jika cocok ID-nya.
+          const incomingById = new Map(
+            incomingKas
+              .filter((tx) => String(tx?.id_transaksi || tx?.id || "").trim() !== "")
+              .map((tx) => [String(tx?.id_transaksi || tx?.id || "").trim(), tx])
+          );
+          setKasList((prev) =>
+            prev.map((item) => {
+              const key = String(item?.id_transaksi || item?.id || "").trim();
+              const alt = key ? incomingById.get(key) : undefined;
+              if (!alt) return item;
+              return {
+                ...item,
+                nominal: getItemNominal(item) > 0 ? getItemNominal(item) : getItemNominal(alt),
+                bukti_url: item.bukti_url || alt.bukti_url || "",
+              };
+            })
+          );
         }
       }
       if (Array.isArray(data.kajian)) {
@@ -374,11 +381,20 @@ export default function PublicPortal() {
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
 
-      if (kasRes?.ok && Array.isArray(kasRes.transactions)) {
-        setKasList([...kasRes.transactions].reverse());
-        kasLoadedFromApi = true;
-      } else if (Array.isArray(kasRes?.kas)) {
-        setKasList([...kasRes.kas].reverse());
+      const rawApiKas =
+        kasRes?.ok && Array.isArray(kasRes.transactions)
+          ? kasRes.transactions
+          : Array.isArray(kasRes?.kas)
+          ? kasRes.kas
+          : null;
+
+      if (rawApiKas && rawApiKas.length > 0) {
+        const normalizedApiKas = [...rawApiKas]
+          .reverse()
+          .map((item: any, idx: number) =>
+            item && typeof item === "object" ? normalizeKasRecord(item, idx + 2) : item
+          );
+        setKasList(normalizedApiKas);
         kasLoadedFromApi = true;
       }
 
@@ -439,9 +455,9 @@ export default function PublicPortal() {
 
       activeKasList.forEach((item) => {
         const nom = getItemNominal(item);
-        const jns = String(item.jenis || "").toLowerCase();
-        const isMasuk = jns.includes("masuk") || jns === "in";
-        const isKeluar = jns.includes("keluar") || jns === "out";
+        const jenisNorm = normalizeJenisKas(item.jenis);
+        const isMasuk = jenisNorm === "Masuk";
+        const isKeluar = jenisNorm === "Keluar";
         const signed = isMasuk ? nom : isKeluar ? -nom : 0;
 
         if (isMasuk) masuk += nom;
@@ -471,14 +487,14 @@ export default function PublicPortal() {
   const filteredKasList = useMemo(() => {
     const q = searchMutasi.trim().toLowerCase();
     return activeKasList.filter((item) => {
-      const jns = String(item.jenis || "").toLowerCase();
+      const jenisNorm = normalizeJenisKas(item.jenis);
       const ket = String(item.keterangan || "").toLowerCase();
       const idTx = String(item.id_transaksi || item.id || "").toLowerCase();
       const pos = resolvePosDana(item);
       const periode = resolvePeriodeKas(item);
 
-      if (filterMutasi === "masuk" && !(jns.includes("masuk") || jns === "in")) return false;
-      if (filterMutasi === "keluar" && !(jns.includes("keluar") || jns === "out")) return false;
+      if (filterMutasi === "masuk" && jenisNorm !== "Masuk") return false;
+      if (filterMutasi === "keluar" && jenisNorm !== "Keluar") return false;
       if (filterMutasi === "qris" && resolveAkunKas(item) !== "Bank / QRIS" && !ket.includes("qris")) {
         return false;
       }
@@ -764,7 +780,7 @@ export default function PublicPortal() {
             )}
           </div>
 
-          <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 pt-1">
+          <div className="relative z-10 grid grid-rows-2 grid-flow-col auto-cols-[minmax(220px,74%)] sm:auto-cols-[minmax(240px,46%)] md:auto-cols-auto md:grid-flow-row md:grid-rows-none md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-3.5 pt-1 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0">
             {POS_DANA_LIST.map((posName) => {
               const active = filterPosPublik === posName;
               const val = posBalances[posName] || 0;
@@ -773,7 +789,7 @@ export default function PublicPortal() {
                   key={posName}
                   type="button"
                   onClick={() => setFilterPosPublik(active ? "semua" : posName)}
-                  className={`group p-4 rounded-2xl text-left transition-all duration-200 backdrop-blur-md ${
+                  className={`snap-start group p-3.5 md:p-4 rounded-2xl text-left transition-all duration-200 backdrop-blur-md ${
                     active
                       ? "bg-white/95 border-2 border-[#047857] shadow-[0_12px_24px_-6px_rgba(4,120,87,0.25)] ring-2 ring-emerald-500/25 -translate-y-0.5"
                       : "bg-white/75 hover:bg-white/90 border border-white/95 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.16),0_2px_6px_-1px_rgba(6,78,59,0.08)] hover:shadow-[0_12px_24px_-6px_rgba(6,78,59,0.22)] hover:-translate-y-0.5"
@@ -801,6 +817,9 @@ export default function PublicPortal() {
               );
             })}
           </div>
+          <p className="relative z-10 md:hidden text-[11px] font-semibold text-[#065f46]/85 text-center">
+            Geser ke samping untuk melihat seluruh pos dana →
+          </p>
         </div>
 
         {/* Tabel Mutasi Kas Publik & Sidebar */}
@@ -907,77 +926,143 @@ export default function PublicPortal() {
               </div>
             </div>
 
-            {/* Tampilan Kartu Mobile (md:hidden) */}
-            <div className="md:hidden space-y-3">
-              {loading && kasList.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400 rounded-2xl border border-slate-100 bg-slate-50/50">
-                  Memuat data mutasi kas...
-                </div>
-              ) : visibleKasList.length > 0 ? (
-                visibleKasList.map((item, idx) => {
-                  const isMasuk = String(item.jenis).toLowerCase().includes("masuk");
-                  const akunKas = resolveAkunKas(item);
-                  const posDana = resolvePosDana(item);
-                  return (
-                    <div
-                      key={item.id_transaksi || item.id || `m-${idx}`}
-                      className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-mono text-[11px] font-bold text-emerald-700 truncate">
-                            {item.id_transaksi || item.id || "-"}
-                          </span>
-                          <span className="text-[11px] text-slate-500 shrink-0">
-                            {item.tanggal ? String(item.tanggal).split("T")[0] : "-"}
-                          </span>
-                        </div>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full font-semibold text-[10px] shrink-0 ${
-                            isMasuk
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-rose-100 text-rose-800"
-                          }`}
-                        >
-                          {item.jenis || "Masuk"}
-                        </span>
-                      </div>
+            {/* Tampilan Tabel Mobile Menyerupai Admin (md:hidden, Scroll Horizontal & Vertikal ~10 Baris) */}
+            <div className="md:hidden space-y-2">
+              <div className="max-h-[450px] overflow-y-auto overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+                <table className="w-full min-w-[880px] text-left text-xs text-slate-600">
+                  <thead className="sticky top-0 z-10 bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
+                    <tr>
+                      <th className="p-2.5 whitespace-nowrap">ID Transaksi</th>
+                      <th className="p-2.5 whitespace-nowrap">Tanggal</th>
+                      <th className="p-2.5 whitespace-nowrap">Jenis</th>
+                      <th className="p-2.5 whitespace-nowrap">Pos Dana</th>
+                      <th className="p-2.5 whitespace-nowrap">Akun Kas</th>
+                      <th className="p-2.5 min-w-[200px]">Keterangan / Uraian</th>
+                      <th className="p-2.5 whitespace-nowrap">Nota</th>
+                      <th className="p-2.5 text-right whitespace-nowrap">Nominal (Rp)</th>
+                      <th className="p-2.5 whitespace-nowrap">Periode &amp; Buku</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {loading && kasList.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="p-8 text-center text-slate-400">
+                          Memuat data mutasi kas...
+                        </td>
+                      </tr>
+                    ) : visibleKasList.length > 0 ? (
+                      visibleKasList.map((item, idx) => {
+                        const jenisNorm = normalizeJenisKas(item.jenis);
+                        const isMasuk = jenisNorm === "Masuk";
+                        const akunKas = resolveAkunKas(item);
+                        const posDana = resolvePosDana(item);
+                        const tglLabel = getItemDateDisplay(item);
+                        const periodeLabel = resolvePeriodeKas(item) || "-";
+                        const statusBuku =
+                          String(item.status_buku || "OPEN").trim().toUpperCase() === "CLOSED"
+                            ? "CLOSED"
+                            : "OPEN";
 
-                      <p className="text-xs font-semibold text-slate-900 leading-relaxed">
-                        {item.keterangan || "-"}
-                      </p>
-
-                      <div className="flex flex-wrap items-end justify-between gap-2 pt-2 border-t border-slate-200/70">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-semibold text-slate-700">
-                            {posDana}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                              akunKas === "Bank / QRIS"
-                                ? "bg-sky-50 text-sky-800 border border-sky-200"
-                                : "bg-amber-50 text-amber-800 border border-amber-200"
-                            }`}
+                        return (
+                          <tr
+                            key={item.id_transaksi || item.id || `m-${idx}`}
+                            className="hover:bg-slate-50 transition"
                           >
-                            {akunKas}
-                          </span>
-                        </div>
-                        <strong
-                          className={`text-sm font-extrabold whitespace-nowrap ${
-                            isMasuk ? "text-[#047857]" : "text-rose-700"
-                          }`}
-                        >
-                          {isMasuk ? "+" : "-"} Rp {getItemNominal(item).toLocaleString("id-ID")}
-                        </strong>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="p-6 text-center text-xs text-slate-400 rounded-2xl border border-slate-100 bg-slate-50/50">
-                  Belum ada data kas yang sesuai dengan filter ini.
-                </div>
-              )}
+                            <td className="p-2.5 font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                              {item.id_transaksi || item.id || "-"}
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap font-medium text-slate-700">
+                              {tglLabel}
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap">
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full font-semibold text-[10px] ${
+                                  isMasuk
+                                    ? "bg-emerald-100 text-emerald-800"
+                                    : "bg-rose-100 text-rose-800"
+                                }`}
+                              >
+                                {jenisNorm}
+                              </span>
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap">
+                              <span className="font-semibold text-slate-700">{posDana}</span>
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap">
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                                  akunKas === "Bank / QRIS"
+                                    ? "bg-sky-50 text-sky-800 border border-sky-200"
+                                    : "bg-amber-50 text-amber-800 border border-amber-200"
+                                }`}
+                              >
+                                {akunKas}
+                              </span>
+                            </td>
+                            <td className="p-2.5 min-w-[200px] max-w-[280px]">
+                              <div className="font-medium text-slate-800 leading-snug">
+                                {item.keterangan || "-"}
+                              </div>
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap">
+                              {item.bukti_url ? (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setNotaFallbackIdx(0);
+                                    setViewingNota({
+                                      url: String(item.bukti_url),
+                                      title: String(item.keterangan || "Bukti Nota"),
+                                      id: String(item.id_transaksi || item.id || "-"),
+                                    });
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[11px] font-semibold transition"
+                                >
+                                  🧾 Lihat Nota
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-slate-400">-</span>
+                              )}
+                            </td>
+                            <td
+                              className={`p-2.5 text-right font-bold whitespace-nowrap ${
+                                isMasuk ? "text-[#047857]" : "text-rose-700"
+                              }`}
+                            >
+                              Rp {getItemNominal(item).toLocaleString("id-ID")}
+                            </td>
+                            <td className="p-2.5 whitespace-nowrap">
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-mono text-[11px] text-slate-700">
+                                  {periodeLabel}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    statusBuku === "CLOSED"
+                                      ? "bg-slate-800 text-white"
+                                      : "bg-emerald-100 text-emerald-800"
+                                  }`}
+                                >
+                                  {statusBuku}
+                                </span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={9} className="p-8 text-center text-slate-400">
+                          Belum ada data kas yang sesuai dengan filter ini.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-[11px] text-slate-500 text-center">
+                Geser tabel ke kiri/kanan untuk melihat seluruh kolom, atau gulir atas/bawah di dalam kotak.
+              </p>
             </div>
 
             {/* Tampilan Tabel Desktop (hidden md:block) */}
@@ -1000,7 +1085,10 @@ export default function PublicPortal() {
                       </td>
                     </tr>
                   ) : visibleKasList.length > 0 ? (
-                    visibleKasList.map((item, idx) => (
+                    visibleKasList.map((item, idx) => {
+                      const jenisNorm = normalizeJenisKas(item.jenis);
+                      const isMasuk = jenisNorm === "Masuk";
+                      return (
                       <tr
                         key={item.id_transaksi || item.id || idx}
                         className="hover:bg-slate-50 transition"
@@ -1009,7 +1097,7 @@ export default function PublicPortal() {
                           {item.id_transaksi || item.id || "-"}
                         </td>
                         <td className="p-3 whitespace-nowrap font-medium text-slate-700">
-                          {item.tanggal ? String(item.tanggal).split("T")[0] : "-"}
+                          {getItemDateDisplay(item)}
                         </td>
                         <td className="p-3">
                           <div className="font-semibold text-slate-900">
@@ -1022,19 +1110,20 @@ export default function PublicPortal() {
                         <td className="p-3 whitespace-nowrap">
                           <span
                             className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${
-                              String(item.jenis).toLowerCase().includes("masuk")
+                              isMasuk
                                 ? "bg-emerald-100 text-emerald-800"
                                 : "bg-rose-100 text-rose-800"
                             }`}
                           >
-                            {item.jenis || "Masuk"}
+                            {jenisNorm}
                           </span>
                         </td>
                         <td className="p-3 text-right font-bold text-slate-900 whitespace-nowrap">
                           Rp {getItemNominal(item).toLocaleString("id-ID")}
                         </td>
                       </tr>
-                    ))
+                    );
+                    })
                   ) : (
                     <tr>
                       <td colSpan={5} className="p-8 text-center text-slate-400">
@@ -1391,6 +1480,68 @@ export default function PublicPortal() {
                 Selesai
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Lihat Foto Nota Transaksi */}
+      {viewingNota && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setViewingNota(null)}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-100 text-slate-800 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-mono text-emerald-700 font-semibold">
+                  ID: {viewingNota.id}
+                </p>
+                <h3 className="text-base font-bold text-[#0b1c30] truncate">
+                  {viewingNota.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingNota(null)}
+                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold shrink-0"
+              >
+                ✕ Tutup
+              </button>
+            </div>
+
+            {(() => {
+              const candidates = buildPhotoCandidates(viewingNota.url);
+              const activeUrl = candidates[notaFallbackIdx] || viewingNota.url;
+              return (
+                <>
+                  <div className="rounded-2xl bg-slate-50 border border-slate-200 p-2 max-h-[65vh] overflow-auto flex items-center justify-center">
+                    <img
+                      src={activeUrl}
+                      alt={`Bukti Nota ${viewingNota.title}`}
+                      className="max-w-full h-auto rounded-xl object-contain"
+                      onError={() => {
+                        if (notaFallbackIdx + 1 < candidates.length) {
+                          setNotaFallbackIdx((prev) => prev + 1);
+                        }
+                      }}
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <a
+                      href={viewingNota.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition"
+                    >
+                      Buka Gambar Penuh ↗
+                    </a>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

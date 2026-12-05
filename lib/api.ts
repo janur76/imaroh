@@ -1,5 +1,7 @@
 // --- LIB API UNTUK IMAROH KALIBU ---
 
+import { normalizeKasRecord } from "@/lib/kas-parser";
+
 export const IMAROH_APPS_SCRIPT_URL =
   "https://script.google.com/macros/s/AKfycbwcbB0bdYWA2VKPAssCQvoIl5gCV3ZjTO3qodOMCXZ5tJ_-vZ7H0H6gjVhxBnZskb4b/exec";
 
@@ -39,9 +41,13 @@ function getStorageKey(safeAction: string): string {
 }
 
 function normalizeResponsePayload(raw: any): ImarohApiResponse {
+  const rawKas = Array.isArray(raw?.kas) ? raw.kas : [];
+  const normalizedKas = rawKas.map((item: any, idx: number) =>
+    item && typeof item === "object" ? normalizeKasRecord(item, idx + 2) : item
+  );
   return {
     ...raw,
-    kas: Array.isArray(raw?.kas) ? raw.kas : [],
+    kas: normalizedKas,
     inventaris: Array.isArray(raw?.inventaris) ? raw.inventaris : [],
     kajian: Array.isArray(raw?.kajian) ? raw.kajian : [],
     profil: Array.isArray(raw?.profil) ? raw.profil : [],
@@ -123,9 +129,11 @@ export function clearImarohCache(action?: string): void {
 
 async function requestFreshImarohData(
   safeAction: string,
-  timeoutMs = DEFAULT_TIMEOUT_MS
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+  forceRefresh = false
 ): Promise<ImarohApiResponse> {
-  const existingInFlight = IN_FLIGHT_REQUESTS.get(safeAction);
+  const cacheKey = forceRefresh ? `${safeAction}:fresh` : safeAction;
+  const existingInFlight = IN_FLIGHT_REQUESTS.get(cacheKey);
   if (existingInFlight) {
     return existingInFlight;
   }
@@ -139,19 +147,43 @@ async function requestFreshImarohData(
 
     try {
       const encodedAction = encodeURIComponent(safeAction);
-      const targetUrl = `${IMAROH_APPS_SCRIPT_URL}?action=${encodedAction}`;
+      const refreshQuery = forceRefresh ? "&refresh=1" : "";
 
-      const res = await fetch(targetUrl, {
-        method: "GET",
-        cache: "no-store",
-        signal: controller?.signal,
-      });
-
-      if (!res.ok) {
-        throw new Error(`HTTP error! status: ${res.status}`);
+      let data: any = null;
+      if (typeof window !== "undefined") {
+        try {
+          const proxyUrl = `/api/imaroh?action=${encodedAction}${refreshQuery}`;
+          const proxyRes = await fetch(proxyUrl, {
+            method: "GET",
+            cache: "no-store",
+            signal: controller?.signal,
+          });
+          if (proxyRes.ok) {
+            const proxyJson = await proxyRes.json();
+            if (proxyJson && proxyJson.status !== "error") {
+              data = proxyJson;
+            }
+          }
+        } catch {
+          // Fallback ke Apps Script langsung jika proxy gagal
+        }
       }
 
-      const data = await res.json();
+      if (!data) {
+        const targetUrl = `${IMAROH_APPS_SCRIPT_URL}?action=${encodedAction}`;
+        const res = await fetch(targetUrl, {
+          method: "GET",
+          cache: "no-store",
+          signal: controller?.signal,
+        });
+
+        if (!res.ok) {
+          throw new Error(`HTTP error! status: ${res.status}`);
+        }
+
+        data = await res.json();
+      }
+
       const normalized = normalizeResponsePayload(data);
       writeCachedEntry(safeAction, normalized);
       return normalized;
@@ -170,11 +202,11 @@ async function requestFreshImarohData(
       };
     } finally {
       if (timer) clearTimeout(timer);
-      IN_FLIGHT_REQUESTS.delete(safeAction);
+      IN_FLIGHT_REQUESTS.delete(cacheKey);
     }
   })();
 
-  IN_FLIGHT_REQUESTS.set(safeAction, promise);
+  IN_FLIGHT_REQUESTS.set(cacheKey, promise);
   return promise;
 }
 
@@ -195,7 +227,7 @@ export async function fetchImarohData(
   }
 
   if (!options.forceRefresh && shouldAllowStale && cached) {
-    requestFreshImarohData(safeAction, timeoutMs)
+    requestFreshImarohData(safeAction, timeoutMs, false)
       .then((fresh) => {
         if (options.onBackgroundUpdate && fresh.status !== "error") {
           options.onBackgroundUpdate(fresh);
@@ -207,5 +239,5 @@ export async function fetchImarohData(
     return cached.data;
   }
 
-  return requestFreshImarohData(safeAction, timeoutMs);
+  return requestFreshImarohData(safeAction, timeoutMs, Boolean(options.forceRefresh));
 }

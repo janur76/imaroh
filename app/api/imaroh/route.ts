@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { IMAROH_APPS_SCRIPT_URL } from "@/lib/api";
 import { ADMIN_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
+import { normalizeKasRecord } from "@/lib/kas-parser";
+import { getKasTransactions } from "@/lib/sheets";
 
 const ALLOWED_ACTIONS = new Set([
   "tambahKas",
@@ -78,12 +80,56 @@ async function fetchFromAppsScriptGet(action: string): Promise<Record<string, un
   if (existing) return existing;
 
   const task = (async (): Promise<Record<string, unknown>> => {
+    const needsKas = action === "all" || action === "kas";
     try {
       const scriptUrl = resolveScriptUrl();
-      if (!scriptUrl) {
+      const sheetsKasPromise = needsKas ? getKasTransactions().catch(() => null) : Promise.resolve(null);
+
+      let scriptData: Record<string, unknown> | null = null;
+      if (scriptUrl) {
+        const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 8_000) : null;
+
+        try {
+          const url = `${scriptUrl}?action=${encodeURIComponent(action)}`;
+          const res = await fetch(url, {
+            method: "GET",
+            redirect: "follow",
+            cache: "no-store",
+            signal: controller?.signal,
+          });
+
+          if (res.ok) {
+            scriptData = (await res.json()) as Record<string, unknown>;
+          }
+        } catch {
+          scriptData = null;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+
+      const sheetsKas = await sheetsKasPromise;
+      const rawScriptKas = Array.isArray(scriptData?.kas) ? scriptData.kas : [];
+      const normalizedScriptKas = rawScriptKas.map((item, idx) =>
+        item && typeof item === "object"
+          ? normalizeKasRecord(item as Record<string, unknown>, idx + 2)
+          : item
+      );
+
+      // Utamakan pembacaan langsung Kas!A2:L dari Google Sheets API agar baris lanjutan
+      // di luar blok/filter Apps Script tidak terlewat; fallback ke Apps Script jika belum tersedia.
+      const resolvedKas =
+        Array.isArray(sheetsKas) && sheetsKas.length > 0
+          ? sheetsKas.map((item) => normalizeKasRecord(item as unknown as Record<string, unknown>))
+          : normalizedScriptKas;
+
+      if (!scriptData && (!sheetsKas || sheetsKas.length === 0)) {
         return {
           status: "error",
-          message: "APPS_SCRIPT_URL belum dikonfigurasi.",
+          message: scriptUrl
+            ? "Gagal memuat data dari Google Sheets."
+            : "APPS_SCRIPT_URL belum dikonfigurasi.",
           kas: [],
           inventaris: [],
           kajian: [],
@@ -91,33 +137,14 @@ async function fetchFromAppsScriptGet(action: string): Promise<Record<string, un
         };
       }
 
-      const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 8_000) : null;
-
-      try {
-        const url = `${scriptUrl}?action=${encodeURIComponent(action)}`;
-        const res = await fetch(url, {
-          method: "GET",
-          redirect: "follow",
-          cache: "no-store",
-          signal: controller?.signal,
-        });
-
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-
-        const data = (await res.json()) as Record<string, unknown>;
-        return {
-          ...data,
-          kas: Array.isArray(data?.kas) ? data.kas : [],
-          inventaris: Array.isArray(data?.inventaris) ? data.inventaris : [],
-          kajian: Array.isArray(data?.kajian) ? data.kajian : [],
-          profil: Array.isArray(data?.profil) ? data.profil : [],
-        };
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
+      return {
+        ...(scriptData || { status: "success" }),
+        status: scriptData?.status && scriptData.status !== "error" ? scriptData.status : "success",
+        kas: needsKas ? resolvedKas : normalizedScriptKas,
+        inventaris: Array.isArray(scriptData?.inventaris) ? scriptData.inventaris : [],
+        kajian: Array.isArray(scriptData?.kajian) ? scriptData.kajian : [],
+        profil: Array.isArray(scriptData?.profil) ? scriptData.profil : [],
+      };
     } catch {
       return {
         status: "error",
@@ -140,9 +167,10 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const rawAction = String(searchParams.get("action") || "all").trim().toLowerCase();
   const action = ALLOWED_GET_ACTIONS.has(rawAction) ? rawAction : "all";
+  const forceRefresh = searchParams.get("refresh") === "1";
 
   const now = Date.now();
-  const cached = SERVER_GET_CACHE.get(action);
+  const cached = forceRefresh ? undefined : SERVER_GET_CACHE.get(action);
 
   if (cached && now < cached.expiresAt) {
     return NextResponse.json(cached.payload, {

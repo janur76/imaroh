@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { ADMIN_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
+import { normalizeJenisKas, parseNominal } from "@/lib/kas-parser";
 import {
   createKasTransaction,
   executeTutupBukuAction,
@@ -23,12 +24,7 @@ const VALID_POS_DANA = new Set<string>(POS_DANA_LIST);
 const VALID_AKUN_KAS = new Set(["Tunai / Brankas", "Bank / QRIS"]);
 
 function parseNominalNumber(raw: unknown): number {
-  if (typeof raw === "number") return Number.isFinite(raw) ? Math.round(raw) : 0;
-  const cleaned = String(raw ?? "")
-    .replace(/[^0-9.-]/g, "")
-    .trim();
-  const parsed = Number(cleaned);
-  return Number.isFinite(parsed) ? Math.round(parsed) : 0;
+  return parseNominal(raw);
 }
 
 function normalizePosDana(raw: unknown, keteranganHint = ""): string {
@@ -113,9 +109,9 @@ function computeBalances(
     const nom = parseNominalNumber(tx.nominal);
     if (nom <= 0) continue;
 
-    const jenisLower = String(tx.jenis || "").trim().toLowerCase();
-    const isKeluar = jenisLower.includes("keluar");
-    const isMasuk = jenisLower.includes("masuk") || !isKeluar;
+    const jenisNorm = normalizeJenisKas(tx.jenis);
+    const isKeluar = jenisNorm === "Keluar";
+    const isMasuk = !isKeluar;
     const signed = isMasuk ? nom : -nom;
 
     totalSaldo += signed;

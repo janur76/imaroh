@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { fetchImarohData } from "@/lib/api";
+import { normalizeDateIso, normalizeJenisKas, parseNominal } from "@/lib/kas-parser";
 import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
 
 interface Transaction {
@@ -550,11 +551,14 @@ export default function AdminDashboard() {
         const alt = originalId ? fallbackById.get(originalId) : undefined;
 
         const mergedNominal =
-          Number(item.nominal ?? 0) !== 0
-            ? Number(item.nominal ?? 0)
-            : Number(alt?.nominal ?? meta?.nominal ?? 0);
+          parseNominal(item.nominal ?? 0) !== 0
+            ? Math.abs(parseNominal(item.nominal ?? 0))
+            : Math.abs(parseNominal(alt?.nominal ?? meta?.nominal ?? 0));
 
-        const mergedTanggal = String(item.tanggal || alt?.tanggal || "");
+        const mergedTanggal = normalizeDateIso(String(item.tanggal || alt?.tanggal || ""), {
+          fallbackToday: false,
+          periodeHint: item.periode || alt?.periode || originalId,
+        });
         const tanggalClean = mergedTanggal ? mergedTanggal.split("T")[0] : "";
         const computedPeriode = String(
           item.periode || alt?.periode || (tanggalClean ? tanggalClean.slice(0, 7) : "")
@@ -566,7 +570,7 @@ export default function AdminDashboard() {
           item.catatan_audit || alt?.catatan_audit || ""
         );
         const mergedBuktiUrl = String(item.bukti_url || alt?.bukti_url || "");
-        const mergedJenis = String(item.jenis || alt?.jenis || "Masuk");
+        const mergedJenis = normalizeJenisKas(item.jenis || alt?.jenis || "Masuk");
         const mergedKeterangan = String(item.keterangan || alt?.keterangan || "");
         const mergedKategori = normalizePosDanaLabel(
           item.kategori || alt?.kategori || "Operasional & Infak Umum",
@@ -625,14 +629,13 @@ export default function AdminDashboard() {
       formattedData.forEach((item: Transaction) => {
         if (isVoidedTx(item)) return;
 
-        const nominalVal = Number(item.nominal || 0);
-        const jenisStr = String(item.jenis || "").toLowerCase();
-        const isMasuk = jenisStr.includes("masuk");
+        const nominalVal = Math.abs(parseNominal(item.nominal || 0));
+        const isMasuk = normalizeJenisKas(item.jenis) === "Masuk";
         const signed = isMasuk ? nominalVal : -nominalVal;
 
         if (isMasuk) {
           totalMasuk += nominalVal;
-        } else if (jenisStr.includes("keluar")) {
+        } else {
           totalKeluar += nominalVal;
         }
 
