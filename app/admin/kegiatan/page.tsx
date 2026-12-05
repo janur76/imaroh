@@ -2,83 +2,29 @@
 
 import { useEffect, useState, useCallback, useRef, FormEvent, ChangeEvent } from "react";
 import Link from "next/link";
-import { createClient } from "@supabase/supabase-js";
+import { useRouter } from "next/navigation";
 import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
-
-type BeritaItem = {
-  id: string;
-  judul: string;
-  status: string;
-  ringkasan: string;
-  foto_url: string | null;
-  petugas: string | null;
-  tampil_publik: boolean;
-  tanggal_update: string;
-};
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-const supabase =
-  supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
-
-const STATUS_OPTIONS = ["Sedang Berjalan", "Tahap Penyelesaian", "Selesai"];
+import { normalizeDriveImageUrl } from "@/lib/syiar";
+import {
+  BeritaItem,
+  isAllowedUploadImageMime,
+  KEGIATAN_LIMITS,
+  KEGIATAN_STATUS_OPTIONS,
+  normalizeMultiFotoInput,
+  parseAndValidateFotoUrls,
+  validateKegiatanPayload,
+} from "@/lib/kegiatan";
 
 const emptyForm = {
   id: "",
   judul: "",
-  status: "Sedang Berjalan",
+  status: KEGIATAN_STATUS_OPTIONS[0] as string,
   tanggal_update: new Date().toISOString().slice(0, 10),
   petugas: "",
   foto_url: "",
   ringkasan: "",
   tampil_publik: true,
 };
-
-function extractDriveFileId(rawUrl: string): string | null {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return null;
-
-  const filePathMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-  if (filePathMatch?.[1]) return filePathMatch[1];
-
-  const dPathMatch = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/);
-  if (dPathMatch?.[1] && trimmed.includes("drive.google.com")) return dPathMatch[1];
-
-  const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  if (
-    idParamMatch?.[1] &&
-    (trimmed.includes("drive.google.com") || trimmed.includes("googleusercontent.com"))
-  ) {
-    return idParamMatch[1];
-  }
-
-  const lhMatch = trimmed.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
-  if (lhMatch?.[1]) return lhMatch[1];
-
-  return null;
-}
-
-function normalizeDriveImageUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return "";
-
-  const fileId = extractDriveFileId(trimmed);
-  if (fileId) {
-    return `https://lh3.googleusercontent.com/d/${fileId}`;
-  }
-
-  return trimmed;
-}
-
-function normalizeMultiFotoInput(rawInput: string): string {
-  const parts = rawInput
-    .split(/[\n,]+/)
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .map(normalizeDriveImageUrl);
-
-  return Array.from(new Set(parts)).join("\n");
-}
 
 async function compressImageFile(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
   if (!file.type.startsWith("image/")) return file;
@@ -123,40 +69,52 @@ function getErrorMessage(err: unknown): string {
 }
 
 export default function AdminKegiatanPage() {
+  const router = useRouter();
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
 
   const [list, setList] = useState<BeritaItem[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadStatusText, setUploadStatusText] = useState("");
   const [pesan, setPesan] = useState<{ tipe: "ok" | "err"; teks: string } | null>(null);
 
+  const handleUnauthorized = useCallback(() => {
+    setPesan({
+      tipe: "err",
+      teks: "Sesi admin telah berakhir. Mengarahkan ke halaman login...",
+    });
+    router.replace("/admin/login?next=/admin/kegiatan");
+  }, [router]);
+
   const fetchAll = useCallback(async () => {
-    if (!supabase) {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/kegiatan?all=1", { cache: "no-store" });
+      if (res.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setPesan({
+          tipe: "err",
+          teks: "Gagal memuat daftar kegiatan: " + (data?.error || `HTTP ${res.status}`),
+        });
+      } else {
+        setList(Array.isArray(data.items) ? data.items : []);
+      }
+    } catch (err) {
       setPesan({
         tipe: "err",
-        teks: "Konfigurasi NEXT_PUBLIC_SUPABASE_URL atau NEXT_PUBLIC_SUPABASE_ANON_KEY belum terpasang.",
+        teks: "Gagal memuat daftar kegiatan: " + getErrorMessage(err),
       });
+    } finally {
       setLoading(false);
-      return;
     }
-
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("imaroh_berita_kegiatan")
-      .select("id, judul, status, ringkasan, foto_url, petugas, tampil_publik, tanggal_update")
-      .order("tanggal_update", { ascending: false })
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      setPesan({ tipe: "err", teks: "Gagal memuat daftar kegiatan: " + error.message });
-    } else {
-      setList(data || []);
-    }
-    setLoading(false);
-  }, []);
+  }, [handleUnauthorized]);
 
   useEffect(() => {
     fetchAll();
@@ -168,7 +126,7 @@ export default function AdminKegiatanPage() {
     setForm({
       id: item.id,
       judul: item.judul,
-      status: item.status || "Sedang Berjalan",
+      status: item.status || KEGIATAN_STATUS_OPTIONS[0],
       tanggal_update: item.tanggal_update || new Date().toISOString().slice(0, 10),
       petugas: item.petugas || "",
       foto_url: item.foto_url ? normalizeMultiFotoInput(item.foto_url) : "",
@@ -203,6 +161,48 @@ export default function AdminKegiatanPage() {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
+    const existingFotoCount = form.foto_url
+      .split(/[\n,]+/)
+      .map((u) => u.trim())
+      .filter(Boolean).length;
+
+    if (files.length > KEGIATAN_LIMITS.maxUploadBatch) {
+      setPesan({
+        tipe: "err",
+        teks: `Pilih maksimal ${KEGIATAN_LIMITS.maxUploadBatch} foto sekaligus per unggahan.`,
+      });
+      e.target.value = "";
+      return;
+    }
+
+    if (existingFotoCount + files.length > KEGIATAN_LIMITS.maxFotos) {
+      setPesan({
+        tipe: "err",
+        teks: `Total foto maksimal ${KEGIATAN_LIMITS.maxFotos} per kabar kegiatan.`,
+      });
+      e.target.value = "";
+      return;
+    }
+
+    for (const rawFile of files) {
+      if (!isAllowedUploadImageMime(rawFile.type)) {
+        setPesan({
+          tipe: "err",
+          teks: `File "${rawFile.name}" bukan gambar raster yang didukung (JPG, PNG, WEBP, GIF).`,
+        });
+        e.target.value = "";
+        return;
+      }
+      if (rawFile.size <= 0 || rawFile.size > KEGIATAN_LIMITS.maxRawUploadBytes) {
+        setPesan({
+          tipe: "err",
+          teks: `Ukuran file "${rawFile.name}" melebihi batas maksimal 15 MB sebelum kompresi.`,
+        });
+        e.target.value = "";
+        return;
+      }
+    }
+
     setUploadingPhoto(true);
     setPesan(null);
 
@@ -214,16 +214,47 @@ export default function AdminKegiatanPage() {
         setUploadStatusText(`Mengompres & mengunggah foto ${i + 1} dari ${files.length}...`);
 
         const compressedFile = await compressImageFile(rawFile, 1280, 0.8);
+        if (!isAllowedUploadImageMime(compressedFile.type)) {
+          throw new Error(`Format file "${rawFile.name}" tidak valid untuk diunggah.`);
+        }
+        if (compressedFile.size > KEGIATAN_LIMITS.maxServerUploadBytes) {
+          throw new Error(
+            `Foto "${rawFile.name}" masih di atas 5 MB setelah kompresi. Gunakan foto beresolusi lebih kecil.`
+          );
+        }
+
         const body = new FormData();
         body.append("file", compressedFile);
         if (form.judul.trim()) {
           body.append("judul", form.judul.trim());
         }
 
-        const res = await fetch("/api/upload-kegiatan", {
-          method: "POST",
-          body,
-        });
+        const controller = new AbortController();
+        const timeoutId = setTimeout(
+          () => controller.abort(),
+          KEGIATAN_LIMITS.uploadTimeoutMs + 5000
+        );
+
+        let res: Response;
+        try {
+          res = await fetch("/api/upload-kegiatan", {
+            method: "POST",
+            body,
+            signal: controller.signal,
+          });
+        } catch (fetchErr) {
+          if (fetchErr instanceof Error && fetchErr.name === "AbortError") {
+            throw new Error("Waktu upload foto habis (timeout). Silakan coba lagi.");
+          }
+          throw fetchErr;
+        } finally {
+          clearTimeout(timeoutId);
+        }
+
+        if (res.status === 401) {
+          handleUnauthorized();
+          return;
+        }
 
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.ok) {
@@ -270,50 +301,49 @@ export default function AdminKegiatanPage() {
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!supabase) {
-      setPesan({ tipe: "err", teks: "Koneksi Supabase belum terkonfigurasi." });
-      return;
-    }
 
     if (uploadingPhoto) {
       setPesan({ tipe: "err", teks: "Tunggu proses upload foto selesai terlebih dahulu." });
       return;
     }
 
-    if (!form.judul.trim() || !form.ringkasan.trim()) {
-      setPesan({ tipe: "err", teks: "Judul dan ringkasan kegiatan wajib diisi." });
+    const validation = validateKegiatanPayload(form);
+    if (!validation.ok) {
+      setPesan({ tipe: "err", teks: validation.error });
       return;
     }
 
     setSaving(true);
     setPesan(null);
 
-    const formattedFotoUrl = normalizeMultiFotoInput(form.foto_url);
-
-    const payload = {
-      judul: form.judul.trim(),
-      status: form.status,
-      tanggal_update: form.tanggal_update,
-      petugas: form.petugas.trim() || "Takmir Masjid",
-      foto_url: formattedFotoUrl || null,
-      ringkasan: form.ringkasan.trim(),
-      tampil_publik: form.tampil_publik,
-      updated_at: new Date().toISOString(),
-    };
-
     try {
-      if (form.id) {
-        const { error } = await supabase
-          .from("imaroh_berita_kegiatan")
-          .update(payload)
-          .eq("id", form.id);
-        if (error) throw error;
-        setPesan({ tipe: "ok", teks: "Kabar kegiatan berhasil diperbarui." });
-      } else {
-        const { error } = await supabase.from("imaroh_berita_kegiatan").insert([payload]);
-        if (error) throw error;
-        setPesan({ tipe: "ok", teks: "Kabar kegiatan baru berhasil disimpan." });
+      const res = await fetch("/api/kegiatan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(form.id ? { id: form.id } : {}),
+          ...validation.data,
+        }),
+      });
+
+      if (res.status === 401) {
+        handleUnauthorized();
+        return;
       }
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
+
+      setPesan({
+        tipe: "ok",
+        teks:
+          data.message ||
+          (form.id
+            ? "Kabar kegiatan berhasil diperbarui."
+            : "Kabar kegiatan baru berhasil disimpan."),
+      });
 
       resetForm();
       await fetchAll();
@@ -325,43 +355,90 @@ export default function AdminKegiatanPage() {
   }
 
   async function togglePublik(item: BeritaItem) {
-    if (!supabase) return;
-    const { error } = await supabase
-      .from("imaroh_berita_kegiatan")
-      .update({ tampil_publik: !item.tampil_publik, updated_at: new Date().toISOString() })
-      .eq("id", item.id);
+    setBusyId(item.id);
+    try {
+      const nextPublik = !item.tampil_publik;
+      const res = await fetch("/api/kegiatan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "togglePublik",
+          id: item.id,
+          tampil_publik: nextPublik,
+        }),
+      });
 
-    if (error) {
-      setPesan({ tipe: "err", teks: "Gagal mengubah status tayang: " + error.message });
-      return;
+      if (res.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setPesan({
+          tipe: "err",
+          teks: "Gagal mengubah status tayang: " + (data?.error || `HTTP ${res.status}`),
+        });
+        return;
+      }
+
+      setList((prev) =>
+        prev.map((row) =>
+          row.id === item.id ? { ...row, tampil_publik: nextPublik } : row
+        )
+      );
+    } catch (err) {
+      setPesan({
+        tipe: "err",
+        teks: "Gagal mengubah status tayang: " + getErrorMessage(err),
+      });
+    } finally {
+      setBusyId(null);
     }
-
-    setList((prev) =>
-      prev.map((row) =>
-        row.id === item.id ? { ...row, tampil_publik: !row.tampil_publik } : row
-      )
-    );
   }
 
   async function handleHapus(id: string, judul: string) {
-    if (!supabase) return;
     const yakin = window.confirm(`Hapus kabar kegiatan "${judul}"?`);
     if (!yakin) return;
 
-    const { error } = await supabase.from("imaroh_berita_kegiatan").delete().eq("id", id);
-    if (error) {
-      setPesan({ tipe: "err", teks: "Gagal menghapus: " + error.message });
-    } else {
-      setPesan({ tipe: "ok", teks: "Kabar kegiatan dihapus." });
-      if (form.id === id) resetForm();
-      setList((prev) => prev.filter((row) => row.id !== id));
+    setBusyId(id);
+    try {
+      const res = await fetch("/api/kegiatan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete", id }),
+      });
+
+      if (res.status === 401) {
+        handleUnauthorized();
+        return;
+      }
+
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        setPesan({
+          tipe: "err",
+          teks: "Gagal menghapus: " + (data?.error || `HTTP ${res.status}`),
+        });
+      } else {
+        setPesan({ tipe: "ok", teks: data.message || "Kabar kegiatan dihapus." });
+        if (form.id === id) resetForm();
+        setList((prev) => prev.filter((row) => row.id !== id));
+      }
+    } catch (err) {
+      setPesan({ tipe: "err", teks: "Gagal menghapus: " + getErrorMessage(err) });
+    } finally {
+      setBusyId(null);
     }
   }
 
-  const previewPhotos = form.foto_url
-    .split(/[\n,]+/)
-    .map((u) => normalizeDriveImageUrl(u))
-    .filter(Boolean);
+  const fotoValidation = parseAndValidateFotoUrls(form.foto_url);
+  const previewPhotos = fotoValidation.ok
+    ? fotoValidation.urls
+    : form.foto_url
+        .split(/[\n,]+/)
+        .map((u) => normalizeDriveImageUrl(u))
+        .filter((u) => u && (u.startsWith("http://") || u.startsWith("https://")));
 
   return (
     <main className="min-h-screen bg-slate-50 text-slate-900 py-8 px-4 sm:px-6 lg:px-8">
@@ -439,6 +516,8 @@ export default function AdminKegiatanPage() {
               <input
                 type="text"
                 required
+                minLength={KEGIATAN_LIMITS.judulMin}
+                maxLength={KEGIATAN_LIMITS.judulMax}
                 placeholder="Contoh: Pemasangan Paving Halaman Samping"
                 value={form.judul}
                 onChange={(e) => setForm({ ...form, judul: e.target.value })}
@@ -453,7 +532,7 @@ export default function AdminKegiatanPage() {
                 onChange={(e) => setForm({ ...form, status: e.target.value })}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-600"
               >
-                {STATUS_OPTIONS.map((st) => (
+                {KEGIATAN_STATUS_OPTIONS.map((st) => (
                   <option key={st} value={st}>
                     {st}
                   </option>
@@ -463,10 +542,11 @@ export default function AdminKegiatanPage() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Tanggal Update
+                Tanggal Update *
               </label>
               <input
                 type="date"
+                required
                 value={form.tanggal_update}
                 onChange={(e) => setForm({ ...form, tanggal_update: e.target.value })}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-600"
@@ -481,6 +561,7 @@ export default function AdminKegiatanPage() {
               </label>
               <input
                 type="text"
+                maxLength={KEGIATAN_LIMITS.petugasMax}
                 placeholder="Contoh: Pak Hadi / Sie Sarpras"
                 value={form.petugas}
                 onChange={(e) => setForm({ ...form, petugas: e.target.value })}
@@ -521,7 +602,7 @@ export default function AdminKegiatanPage() {
 
               <textarea
                 rows={2}
-                placeholder={"Pilih foto dari galeri HP atau tempel link Google Drive (bisa > 1 foto)"}
+                placeholder={"Pilih foto dari galeri HP atau tempel link http(s):// (maks. 10 foto)"}
                 value={form.foto_url}
                 onChange={(e) => setForm({ ...form, foto_url: e.target.value })}
                 onBlur={() =>
@@ -530,13 +611,23 @@ export default function AdminKegiatanPage() {
                     foto_url: normalizeMultiFotoInput(prev.foto_url),
                   }))
                 }
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-xs focus:outline-none focus:border-emerald-600"
+                className={`w-full rounded-xl border px-3.5 py-2 text-xs focus:outline-none ${
+                  !fotoValidation.ok
+                    ? "border-rose-400 focus:border-rose-600"
+                    : "border-slate-300 focus:border-emerald-600"
+                }`}
               />
 
-              <p className="text-[11px] text-slate-400 mt-1">
-                {uploadStatusText ||
-                  "Foto dari galeri HP otomatis dikompres, disimpan ke Google Drive, dan diubah menjadi link langsung (lh3)."}
-              </p>
+              {!fotoValidation.ok ? (
+                <p className="text-[11px] text-rose-600 font-semibold mt-1">
+                  {fotoValidation.error}
+                </p>
+              ) : (
+                <p className="text-[11px] text-slate-400 mt-1">
+                  {uploadStatusText ||
+                    "Foto dari galeri HP otomatis dikompres, disimpan ke Google Drive, dan hanya menerima URL http:// atau https://."}
+                </p>
+              )}
             </div>
           </div>
 
@@ -577,6 +668,8 @@ export default function AdminKegiatanPage() {
             <textarea
               rows={3}
               required
+              minLength={KEGIATAN_LIMITS.ringkasanMin}
+              maxLength={KEGIATAN_LIMITS.ringkasanMax}
               placeholder="Contoh: Perataan pasir urug dan pemasangan paving blok sisi utara sudah mencapai ±60%, dilanjutkan perapian tepi."
               value={form.ringkasan}
               onChange={(e) => setForm({ ...form, ringkasan: e.target.value })}
@@ -673,25 +766,28 @@ export default function AdminKegiatanPage() {
                       <p className="text-[11px] text-slate-400">Petugas: {item.petugas || "-"}</p>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
+                        disabled={busyId === item.id}
                         onClick={() => togglePublik(item)}
-                        className="px-3 py-1.5 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50"
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 text-[11px] font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                       >
                         {item.tampil_publik ? "Sembunyikan" : "Tayangkan"}
                       </button>
                       <button
                         type="button"
+                        disabled={busyId === item.id}
                         onClick={() => mulaiEdit(item)}
-                        className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900 hover:bg-amber-100"
+                        className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
                       >
                         Edit
                       </button>
                       <button
                         type="button"
+                        disabled={busyId === item.id}
                         onClick={() => handleHapus(item.id, item.judul)}
-                        className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800 hover:bg-rose-100"
+                        className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-[11px] font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
                       >
                         Hapus
                       </button>

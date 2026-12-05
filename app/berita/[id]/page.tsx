@@ -18,15 +18,21 @@ type BeritaDetail = {
 
 async function getBeritaById(id: string): Promise<BeritaDetail | null> {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-  const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-  if (!supabaseUrl || !supabaseAnonKey) return null;
+  const supabaseKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    "";
+  if (!supabaseUrl || !supabaseKey) return null;
 
   try {
-    const supabase = createClient(supabaseUrl, supabaseAnonKey);
+    const supabase = createClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false },
+    });
     const { data, error } = await supabase
       .from("imaroh_berita_kegiatan")
       .select("id, judul, status, ringkasan, foto_url, petugas, tanggal_update")
       .eq("id", decodeURIComponent(id))
+      .eq("tampil_publik", true)
       .maybeSingle();
 
     if (error || !data) return null;

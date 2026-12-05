@@ -1,28 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
-
-type BeritaItem = {
-  id: string;
-  judul: string;
-  status: string;
-  ringkasan: string;
-  foto_url: string | null;
-  petugas: string | null;
-  tampil_publik: boolean;
-  tanggal_update: string;
-};
+import { BeritaItem, parsePhotoGroups } from "@/lib/kegiatan";
 
 type LightboxState = {
   url: string;
   judul: string;
 } | null;
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-const supabase =
-  supabaseUrl && supabaseAnonKey ? createClient(supabaseUrl, supabaseAnonKey) : null;
 
 function WhatsAppIcon({ className = "w-3.5 h-3.5" }: { className?: string }) {
   return (
@@ -113,54 +97,6 @@ function NewsShareButtons({
   );
 }
 
-function extractDriveFileId(rawUrl: string): string | null {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return null;
-
-  const filePathMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
-  if (filePathMatch?.[1]) return filePathMatch[1];
-
-  const dPathMatch = trimmed.match(/\/d\/([a-zA-Z0-9_-]+)/);
-  if (dPathMatch?.[1] && trimmed.includes("drive.google.com")) return dPathMatch[1];
-
-  const idParamMatch = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  if (
-    idParamMatch?.[1] &&
-    (trimmed.includes("drive.google.com") || trimmed.includes("googleusercontent.com"))
-  ) {
-    return idParamMatch[1];
-  }
-
-  const lhMatch = trimmed.match(/lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/);
-  if (lhMatch?.[1]) return lhMatch[1];
-
-  return null;
-}
-
-function buildPhotoCandidates(rawUrl: string): string[] {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return [];
-
-  const fileId = extractDriveFileId(trimmed);
-  if (!fileId) {
-    return [trimmed];
-  }
-
-  const primary = `https://lh3.googleusercontent.com/d/${fileId}`;
-  const thumb = `https://drive.google.com/thumbnail?id=${fileId}&sz=w1200`;
-  const ucView = `https://drive.google.com/uc?export=view&id=${fileId}`;
-
-  return Array.from(new Set([primary, thumb, ucView, trimmed]));
-}
-
-function parsePhotoGroups(fotoUrl: string | null): string[][] {
-  if (!fotoUrl) return [];
-  return fotoUrl
-    .split(/[\n,]+/)
-    .map((entry) => buildPhotoCandidates(entry))
-    .filter((candidates) => candidates.length > 0);
-}
-
 function statusBadgeStyle(status: string) {
   const s = String(status || "").toLowerCase();
   if (s.includes("selesai")) {
@@ -194,22 +130,11 @@ export default function BaitulMumininNewsSection() {
     let active = true;
 
     async function loadNews() {
-      if (!supabase) {
-        if (active) setLoading(false);
-        return;
-      }
-
       try {
-        const { data, error } = await supabase
-          .from("imaroh_berita_kegiatan")
-          .select("id, judul, status, ringkasan, foto_url, petugas, tampil_publik, tanggal_update")
-          .eq("tampil_publik", true)
-          .order("tanggal_update", { ascending: false })
-          .order("created_at", { ascending: false })
-          .limit(6);
-
-        if (!error && active && data) {
-          setItems(data);
+        const res = await fetch("/api/kegiatan?limit=6", { cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.ok && active && Array.isArray(data.items)) {
+          setItems(data.items);
         }
       } catch (err) {
         console.error("Gagal memuat Baitul Mu'minin News:", err);
