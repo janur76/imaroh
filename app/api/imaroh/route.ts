@@ -8,9 +8,11 @@ import {
   setImarohServerCache,
 } from "@/lib/imaroh-server-cache";
 import {
+  derivePeriodeFromDate,
   normalizeDateIso,
   normalizeJenisKas,
   normalizeKasRecord,
+  normalizePeriode,
   parseNominal,
 } from "@/lib/kas-parser";
 import { getKasTransactions } from "@/lib/sheets";
@@ -414,9 +416,23 @@ export async function POST(request: Request) {
     }
 
     if (action === "tambahKas" || action === "editKas") {
+      const tanggalNormalized = normalizeDateIso(body?.tanggal || "", { fallbackToday: true });
+      const periodeNormalized =
+        normalizePeriode(body?.periode, tanggalNormalized) ||
+        derivePeriodeFromDate(tanggalNormalized);
+      const nominalNum = Math.abs(parseNominal(body?.nominal));
+
+      if (!Number.isFinite(nominalNum) || nominalNum <= 0) {
+        return NextResponse.json(
+          { ok: false, error: "Nominal transaksi harus lebih dari 0." },
+          { status: 400 }
+        );
+      }
+
       forwardPayload.pencatat = resolvedPencatat;
-      forwardPayload.nominal = Math.abs(parseNominal(body?.nominal));
-      forwardPayload.tanggal = normalizeDateIso(body?.tanggal || "", { fallbackToday: true });
+      forwardPayload.nominal = nominalNum;
+      forwardPayload.tanggal = tanggalNormalized;
+      forwardPayload.periode = periodeNormalized;
       forwardPayload.jenis = normalizeJenisKas(body?.jenis);
       forwardPayload.keterangan = normalizeTextField(body?.keterangan);
     }

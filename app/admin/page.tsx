@@ -3,7 +3,12 @@
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { clearImarohCache, fetchImarohData } from "@/lib/api";
-import { normalizeDateIso, normalizeJenisKas, parseNominal } from "@/lib/kas-parser";
+import {
+  normalizeDateIso,
+  normalizeJenisKas,
+  normalizePeriode,
+  parseNominal,
+} from "@/lib/kas-parser";
 import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
 
 interface Transaction {
@@ -463,8 +468,7 @@ export default function AdminDashboard() {
     const statusBuku = String(item.status_buku || "").toUpperCase();
     if (statusBuku === "CLOSED") return true;
 
-    const txPeriode =
-      item.periode || (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "");
+    const txPeriode = normalizePeriode(item.periode, item.tanggal);
     if (!txPeriode) return false;
 
     const matchedPeriode = periodes.find((p) => p.periode === txPeriode);
@@ -517,8 +521,26 @@ export default function AdminDashboard() {
       }
 
       if (kasRes && kasRes.ok) {
-        setActivePeriode(kasRes.activePeriode || null);
-        setPeriodes(Array.isArray(kasRes.periodes) ? kasRes.periodes : []);
+        const normalizedPeriodes: PeriodeRecord[] = Array.isArray(kasRes.periodes)
+          ? kasRes.periodes.map((p: PeriodeRecord) => ({
+              ...p,
+              periode: normalizePeriode(p.periode) || String(p.periode || ""),
+              tgl_tutup: p.tgl_tutup ? normalizeDateIso(p.tgl_tutup, { fallbackToday: false }) : "",
+            }))
+          : [];
+        const normalizedActivePeriode: PeriodeRecord | null = kasRes.activePeriode
+          ? {
+              ...kasRes.activePeriode,
+              periode:
+                normalizePeriode(kasRes.activePeriode.periode) ||
+                String(kasRes.activePeriode.periode || ""),
+              tgl_tutup: kasRes.activePeriode.tgl_tutup
+                ? normalizeDateIso(kasRes.activePeriode.tgl_tutup, { fallbackToday: false })
+                : "",
+            }
+          : null;
+        setActivePeriode(normalizedActivePeriode);
+        setPeriodes(normalizedPeriodes);
       }
 
       const kasMetaById = new Map<string, any>();
@@ -559,14 +581,12 @@ export default function AdminDashboard() {
           ? parsedNominal
           : Math.abs(parseNominal(alt?.nominal ?? meta?.nominal ?? 0));
 
-        const mergedTanggal = normalizeDateIso(String(item.tanggal || alt?.tanggal || ""), {
+        const mergedTanggal = normalizeDateIso(item.tanggal ?? alt?.tanggal ?? "", {
           fallbackToday: false,
           periodeHint: item.periode || alt?.periode || originalId,
         });
         const tanggalClean = mergedTanggal ? mergedTanggal.split("T")[0] : "";
-        const computedPeriode = String(
-          item.periode || alt?.periode || (tanggalClean ? tanggalClean.slice(0, 7) : "")
-        );
+        const computedPeriode = normalizePeriode(item.periode || alt?.periode, mergedTanggal);
         const mergedStatusBuku = String(
           item.status_buku || alt?.status_buku || "OPEN"
         ).toUpperCase();
@@ -830,8 +850,15 @@ export default function AdminDashboard() {
       alert("Transaksi yang sudah dibatalkan (VOID) tidak dapat diedit.");
       return;
     }
+    const normalizedTanggal = normalizeDateIso(item.tanggal, {
+      fallbackToday: true,
+      periodeHint: item.periode || item.id_transaksi,
+    });
+    const normalizedPeriode = normalizePeriode(item.periode, normalizedTanggal);
     setEditingTx({
       ...item,
+      tanggal: normalizedTanggal,
+      periode: normalizedPeriode,
       nominal: Math.abs(parseNominal(item.nominal)),
       jenis: String(item.jenis || "").toLowerCase().includes("keluar") ? "keluar" : "masuk",
       kategori: normalizePosDanaLabel(item.kategori, String(item.keterangan || "")),
@@ -905,9 +932,16 @@ export default function AdminDashboard() {
 
     const nilaiNominal = Math.abs(parseNominal(nominal));
     const ket = keterangan.trim();
-    const tanggal = (tanggalInput || getTodayJakartaIso()).trim();
+    const tanggal = normalizeDateIso(tanggalInput || getTodayJakartaIso(), {
+      fallbackToday: true,
+    });
 
-    if (!tanggal || !ket || !Number.isFinite(nilaiNominal) || nilaiNominal <= 0) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(tanggal) ||
+      !ket ||
+      !Number.isFinite(nilaiNominal) ||
+      nilaiNominal <= 0
+    ) {
       alert("Isi tanggal, keterangan, dan nominal yang lebih besar dari 0.");
       return;
     }
@@ -946,10 +980,15 @@ export default function AdminDashboard() {
       }
     }
 
-    const periodeTanggal = tanggal.slice(0, 7);
+    const periodeTanggal = normalizePeriode(tanggal.slice(0, 7), tanggal, {
+      fallbackToday: true,
+    });
+    const activePeriodeNorm = activePeriode?.periode
+      ? normalizePeriode(activePeriode.periode, tanggal)
+      : "";
     const targetPeriode =
-      activePeriode && periodeTanggal === activePeriode.periode
-        ? activePeriode.periode
+      activePeriodeNorm && periodeTanggal === activePeriodeNorm
+        ? activePeriodeNorm
         : periodeTanggal;
 
     setLoading(true);
@@ -1021,7 +1060,9 @@ export default function AdminDashboard() {
 
     const nom = Math.abs(parseNominal(reclassNominal));
     const alasan = reclassAlasan.trim();
-    const tgl = (reclassTanggal || getTodayJakartaIso()).trim();
+    const tgl = normalizeDateIso(reclassTanggal || getTodayJakartaIso(), {
+      fallbackToday: true,
+    });
 
     if (reclassPosAsal === reclassPosTujuan) {
       alert("Pos Dana asal dan Pos Dana tujuan tidak boleh sama.");
@@ -1058,10 +1099,15 @@ export default function AdminDashboard() {
 
     setSavingReclass(true);
     try {
-      const periodeTanggal = tgl.slice(0, 7);
+      const periodeTanggal = normalizePeriode(tgl.slice(0, 7), tgl, {
+        fallbackToday: true,
+      });
+      const activePeriodeNorm = activePeriode?.periode
+        ? normalizePeriode(activePeriode.periode, tgl)
+        : "";
       const targetPeriode =
-        activePeriode && periodeTanggal === activePeriode.periode
-          ? activePeriode.periode
+        activePeriodeNorm && periodeTanggal === activePeriodeNorm
+          ? activePeriodeNorm
           : periodeTanggal;
 
       const res = await postKasAction({
@@ -1098,14 +1144,19 @@ export default function AdminDashboard() {
       return;
     }
 
-    const tanggalClean = editingTx.tanggal ? String(editingTx.tanggal).split("T")[0].trim() : "";
+    const tanggalClean = normalizeDateIso(editingTx.tanggal, { fallbackToday: false });
     const ketClean = String(editingTx.keterangan || "").trim();
     const jenisNormalized = editingTx.jenis === "keluar" ? "Keluar" : "Masuk";
     const kategoriNormalized = normalizePosDanaLabel(editingTx.kategori, ketClean);
     const akunNormalized = normalizeAkunLabel(editingTx.akun, ketClean);
     const nominalNum = Math.abs(parseNominal(editingTx.nominal));
 
-    if (!tanggalClean || !ketClean || !Number.isFinite(nominalNum) || nominalNum <= 0) {
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(tanggalClean) ||
+      !ketClean ||
+      !Number.isFinite(nominalNum) ||
+      nominalNum <= 0
+    ) {
       alert("Isi tanggal, keterangan, dan nominal yang lebih besar dari 0.");
       return;
     }
@@ -1117,8 +1168,9 @@ export default function AdminDashboard() {
       if (!okKet) return;
     }
 
+    const originalTx = transaksiList.find((tx) => tx.id_transaksi === editingTx.id_transaksi);
+
     if (jenisNormalized === "Keluar") {
-      const originalTx = transaksiList.find((tx) => tx.id_transaksi === editingTx.id_transaksi);
       let availablePos = kpi.posSaldo[kategoriNormalized] ?? 0;
       let availableAkun = akunNormalized === "Bank / QRIS" ? kpi.saldoBank : kpi.saldoTunai;
 
@@ -1175,10 +1227,20 @@ export default function AdminDashboard() {
         updatedBuktiUrl = String(uploadRes.bukti_url || "");
       }
 
+      const originalTanggal = originalTx
+        ? normalizeDateIso(originalTx.tanggal, { fallbackToday: false })
+        : "";
+      const tanggalBerubah = Boolean(originalTanggal && tanggalClean !== originalTanggal);
+      const periodeClean =
+        !tanggalBerubah && editingTx.periode
+          ? normalizePeriode(editingTx.periode, tanggalClean, { fallbackToday: true })
+          : normalizePeriode(tanggalClean.slice(0, 7), tanggalClean, { fallbackToday: true });
+
       await postKasAction({
         action: "UPDATE_TRANSACTION",
         id_transaksi: editingTx.id_transaksi,
         tanggal: tanggalClean,
+        periode: periodeClean,
         keterangan: ketClean,
         jenis: jenisNormalized,
         kategori: kategoriNormalized,
@@ -1252,8 +1314,8 @@ export default function AdminDashboard() {
   };
 
   const filteredTransaksi = transaksiList.filter((item) => {
-    const tanggalItem = item.tanggal ? String(item.tanggal).split("T")[0] : "";
-    const bulanItem = item.periode || tanggalItem.slice(0, 7);
+    const tanggalItem = normalizeDateIso(item.tanggal, { fallbackToday: false });
+    const bulanItem = normalizePeriode(item.periode, tanggalItem);
     const jenisItem = String(item.jenis || "").toLowerCase();
     const posItem = normalizePosDanaLabel(item.kategori, String(item.keterangan || ""));
     const akunItem = normalizeAkunLabel(item.akun, String(item.keterangan || ""));
@@ -1326,10 +1388,8 @@ export default function AdminDashboard() {
   const daftarBulanUnik = Array.from(
     new Set(
       [
-        ...periodes.map((p) => p.periode),
-        ...transaksiList.map((item) =>
-          item.periode || (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "")
-        ),
+        ...periodes.map((p) => normalizePeriode(p.periode)),
+        ...transaksiList.map((item) => normalizePeriode(item.periode, item.tanggal)),
       ].filter((b) => Boolean(b))
     )
   )

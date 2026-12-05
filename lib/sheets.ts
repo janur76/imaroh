@@ -5,6 +5,7 @@ import {
   normalizeDateIso as normalizeDateIsoShared,
   normalizeJenisKas,
   normalizeKasStatusBuku,
+  normalizePeriode as normalizePeriodeShared,
   parseNominal as parseNominalShared,
 } from "@/lib/kas-parser";
 
@@ -178,8 +179,12 @@ export function parseNominal(value: unknown): number {
   return parseNominalShared(value);
 }
 
-export function normalizeDateIso(rawDate: string, periodeHint?: string): string {
+export function normalizeDateIso(rawDate: unknown, periodeHint?: string): string {
   return normalizeDateIsoShared(rawDate, { fallbackToday: true, periodeHint });
+}
+
+export function normalizePeriode(rawPeriode: unknown, fallbackDate?: unknown): string {
+  return normalizePeriodeShared(rawPeriode, fallbackDate, { fallbackToday: false });
 }
 
 export function derivePeriodeFromDate(dateIso: string): string {
@@ -187,7 +192,8 @@ export function derivePeriodeFromDate(dateIso: string): string {
 }
 
 export function getNextPeriode(periode: string): string {
-  const match = String(periode || "").match(/^(\d{4})-(\d{2})$/);
+  const normalized = normalizePeriodeShared(periode, undefined, { fallbackToday: false });
+  const match = normalized.match(/^(\d{4})-(\d{2})$/);
   if (!match) {
     const now = new Date();
     const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
@@ -232,8 +238,8 @@ export function isVoidedSheetTx(tx: { status_buku?: unknown; keterangan?: unknow
 }
 
 export async function getKasTransactions(): Promise<KasTransaction[]> {
-  const res = await sheetsRequest<{ values?: string[][] }>(
-    `/values/${encodeURIComponent("Kas!A2:L")}`
+  const res = await sheetsRequest<{ values?: Array<Array<string | number | boolean | null>> }>(
+    `/values/${encodeURIComponent("Kas!A2:L")}?valueRenderOption=UNFORMATTED_VALUE`
   );
   const rows = res.values || [];
   const items: KasTransaction[] = [];
@@ -241,12 +247,16 @@ export async function getKasTransactions(): Promise<KasTransaction[]> {
   rows.forEach((row, idx) => {
     const rowIndex = idx + 2;
     const id_transaksi = String(row[0] ?? "").trim();
-    const rawPeriode = String(row[8] ?? "").trim();
-    const rawTanggal = String(row[1] ?? "").trim();
-    const tanggal = rawTanggal
+    const rawPeriode = row[8];
+    const preNormalizedPeriode = normalizePeriodeShared(rawPeriode, undefined, {
+      fallbackToday: false,
+    });
+    const rawTanggal = row[1] ?? "";
+    const hasRawTanggal = String(rawTanggal).trim() !== "";
+    const tanggal = hasRawTanggal
       ? normalizeDateIsoShared(rawTanggal, {
           fallbackToday: false,
-          periodeHint: rawPeriode || id_transaksi,
+          periodeHint: preNormalizedPeriode || id_transaksi,
         })
       : "";
     const keterangan = String(row[2] ?? "").trim();
@@ -256,11 +266,8 @@ export async function getKasTransactions(): Promise<KasTransaction[]> {
     const nominal = Math.abs(parseNominal(row[5]));
     const pencatat = String(row[6] ?? "").trim();
     const bukti_url = String(row[7] ?? "").trim();
-    const periode = rawPeriode
-      ? derivePeriodeFromDateShared(tanggal, rawPeriode)
-      : tanggal
-      ? derivePeriodeFromDateShared(tanggal)
-      : "";
+    const periode =
+      preNormalizedPeriode || (tanggal ? derivePeriodeFromDateShared(tanggal) : "");
     const status_buku = normalizeKasStatusBuku(row[9]);
     const catatan_audit = String(row[10] ?? "").trim();
     const akun = normalizeAkunKas(row[11], keterangan);
@@ -288,16 +295,23 @@ export async function getKasTransactions(): Promise<KasTransaction[]> {
 }
 
 export async function getTutupBukuPeriodes(): Promise<TutupBukuPeriode[]> {
-  const res = await sheetsRequest<{ values?: string[][] }>(
-    `/values/${encodeURIComponent("Tutup_Buku!A2:I")}`
+  const res = await sheetsRequest<{ values?: Array<Array<string | number | boolean | null>> }>(
+    `/values/${encodeURIComponent("Tutup_Buku!A2:I")}?valueRenderOption=UNFORMATTED_VALUE`
   );
   const rows = res.values || [];
   const periodes: TutupBukuPeriode[] = [];
 
   rows.forEach((row, idx) => {
     const rowIndex = idx + 2;
-    const periode = String(row[0] ?? "").trim();
-    if (!periode) return;
+    const rawPeriode = String(row[0] ?? "").trim();
+    if (!rawPeriode) return;
+    const periode =
+      normalizePeriodeShared(row[0], undefined, { fallbackToday: false }) || rawPeriode;
+    const rawTglTutup = row[7];
+    const tgl_tutup =
+      rawTglTutup !== undefined && rawTglTutup !== null && String(rawTglTutup).trim() !== ""
+        ? normalizeDateIsoShared(rawTglTutup, { fallbackToday: false })
+        : "";
 
     periodes.push({
       rowIndex,
@@ -308,7 +322,7 @@ export async function getTutupBukuPeriodes(): Promise<TutupBukuPeriode[]> {
       total_keluar: parseNominal(row[4]),
       saldo_akhir: parseNominal(row[5]),
       ditutup_oleh: String(row[6] ?? "").trim(),
-      tgl_tutup: String(row[7] ?? "").trim(),
+      tgl_tutup,
       catatan_dkm: String(row[8] ?? "").trim(),
     });
   });
@@ -320,19 +334,20 @@ export async function ensurePeriodeRow(
   periode: string,
   defaultSaldoAwal = 0
 ): Promise<TutupBukuPeriode> {
+  const normalizedPeriode = normalizePeriodeShared(periode, undefined, { fallbackToday: true });
   const list = await getTutupBukuPeriodes();
-  const existing = list.find((p) => p.periode === periode);
+  const existing = list.find((p) => p.periode === normalizedPeriode);
   if (existing) return existing;
 
   const sorted = [...list].sort((a, b) => a.periode.localeCompare(b.periode));
   const prev = sorted
     .slice()
     .reverse()
-    .find((p) => p.periode < periode);
+    .find((p) => p.periode < normalizedPeriode);
 
   const saldoAwal = prev ? prev.saldo_akhir : defaultSaldoAwal;
   const newRow = [
-    periode,
+    normalizedPeriode,
     "OPEN",
     saldoAwal,
     0,
@@ -344,7 +359,7 @@ export async function ensurePeriodeRow(
   ];
 
   await sheetsRequest(
-    `/values/${encodeURIComponent("Tutup_Buku!A:I")}:append?valueInputOption=USER_ENTERED`,
+    `/values/${encodeURIComponent("Tutup_Buku!A:I")}:append?valueInputOption=RAW`,
     {
       method: "POST",
       body: JSON.stringify({ values: [newRow] }),
@@ -352,20 +367,21 @@ export async function ensurePeriodeRow(
   );
 
   const updated = await getTutupBukuPeriodes();
-  const created = updated.find((p) => p.periode === periode);
+  const created = updated.find((p) => p.periode === normalizedPeriode);
   if (!created) {
-    throw new Error(`Gagal membuat baris periode Tutup_Buku untuk ${periode}.`);
+    throw new Error(`Gagal membuat baris periode Tutup_Buku untuk ${normalizedPeriode}.`);
   }
   return created;
 }
 
 export async function recalculatePeriodeSummary(periode: string): Promise<TutupBukuPeriode> {
+  const normalizedPeriode = normalizePeriodeShared(periode, undefined, { fallbackToday: true });
   const [transactions, periodRow] = await Promise.all([
     getKasTransactions(),
-    ensurePeriodeRow(periode),
+    ensurePeriodeRow(normalizedPeriode),
   ]);
 
-  const matchingTx = transactions.filter((tx) => tx.periode === periode);
+  const matchingTx = transactions.filter((tx) => tx.periode === normalizedPeriode);
   let totalMasuk = 0;
   let totalKeluar = 0;
 
@@ -384,7 +400,7 @@ export async function recalculatePeriodeSummary(periode: string): Promise<TutupB
   const targetRange = `Tutup_Buku!C${periodRow.rowIndex}:F${periodRow.rowIndex}`;
 
   await sheetsRequest(
-    `/values/${encodeURIComponent(targetRange)}?valueInputOption=USER_ENTERED`,
+    `/values/${encodeURIComponent(targetRange)}?valueInputOption=RAW`,
     {
       method: "PUT",
       body: JSON.stringify({
@@ -407,9 +423,11 @@ export async function createKasTransaction(input: CreateKasInput): Promise<{
   targetPeriode: string;
 }> {
   const tanggalIso = normalizeDateIso(input.tanggal);
-  const rawInputPeriode = String(input.periode || "").trim();
-  const requestedPeriode = /^\d{4}-\d{2}$/.test(rawInputPeriode)
-    ? rawInputPeriode
+  const normalizedInputPeriode = input.periode
+    ? normalizePeriodeShared(input.periode, tanggalIso, { fallbackToday: false })
+    : "";
+  const requestedPeriode = /^\d{4}-\d{2}$/.test(normalizedInputPeriode)
+    ? normalizedInputPeriode
     : derivePeriodeFromDate(tanggalIso);
   const jenis = normalizeJenis(input.jenis);
   const nominal = Math.abs(parseNominal(input.nominal));
@@ -506,7 +524,7 @@ export async function createKasTransaction(input: CreateKasInput): Promise<{
   const appendRange = `Kas!A${lastOccupiedRow}:L${lastOccupiedRow}`;
 
   await sheetsRequest(
-    `/values/${encodeURIComponent(appendRange)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    `/values/${encodeURIComponent(appendRange)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     {
       method: "POST",
       body: JSON.stringify({ values: [rowValues] }),
@@ -537,6 +555,7 @@ export async function updateKasTransaction(input: {
   pencatat: string;
   bukti_url?: string;
   hapus_bukti?: boolean;
+  periode?: string;
   akun?: AkunKas;
 }): Promise<KasTransaction> {
   const idTarget = String(input.id_transaksi || "").trim();
@@ -556,8 +575,31 @@ export async function updateKasTransaction(input: {
     throw new Error(`Transaksi ${idTarget} sudah berstatus VOID dan tidak dapat diubah.`);
   }
 
-  const tanggalIso = normalizeDateIso(input.tanggal || existing.tanggal);
-  const newPeriode = derivePeriodeFromDate(tanggalIso);
+  const tanggalIso = normalizeDateIso(
+    input.tanggal || existing.tanggal,
+    existing.periode || existing.id_transaksi
+  );
+  const explicitPeriode = input.periode
+    ? normalizePeriodeShared(input.periode, tanggalIso, { fallbackToday: false })
+    : "";
+  const newPeriode = /^\d{4}-\d{2}$/.test(explicitPeriode)
+    ? explicitPeriode
+    : tanggalIso !== existing.tanggal
+    ? derivePeriodeFromDate(tanggalIso)
+    : normalizePeriodeShared(existing.periode, tanggalIso, { fallbackToday: true });
+
+  if (newPeriode !== existing.periode) {
+    const targetPeriodeRecord = await ensurePeriodeRow(newPeriode);
+    if (targetPeriodeRecord.status === "CLOSED") {
+      const err = new Error(
+        `Periode buku ${newPeriode} sudah berstatus CLOSED (Tutup Buku). Transaksi tidak dapat dipindahkan ke periode yang sudah ditutup.`
+      ) as Error & { code?: string; periode?: string };
+      err.code = "PERIOD_CLOSED";
+      err.periode = newPeriode;
+      throw err;
+    }
+  }
+
   const jenis = normalizeJenis(input.jenis);
   const nominal = Math.abs(parseNominal(input.nominal));
   const akun = normalizeAkunKas(input.akun || existing.akun, input.keterangan || existing.keterangan);
@@ -591,7 +633,7 @@ export async function updateKasTransaction(input: {
   ];
 
   await sheetsRequest(
-    `/values/${encodeURIComponent(`Kas!A${existing.rowIndex}:L${existing.rowIndex}`)}?valueInputOption=USER_ENTERED`,
+    `/values/${encodeURIComponent(`Kas!A${existing.rowIndex}:L${existing.rowIndex}`)}?valueInputOption=RAW`,
     {
       method: "PUT",
       body: JSON.stringify({ values: [updatedRow] }),
@@ -613,7 +655,9 @@ export async function executeTutupBukuAction(
   closedOrUpdatedPeriode: TutupBukuPeriode;
   nextPeriode?: TutupBukuPeriode;
 }> {
-  const periode = String(payload.periode || "").trim();
+  const periode =
+    normalizePeriodeShared(payload.periode, undefined, { fallbackToday: false }) ||
+    String(payload.periode || "").trim();
   const actor = String(payload.actor || "").trim();
 
   if (!/^\d{4}-\d{2}$/.test(periode)) {
@@ -636,7 +680,7 @@ export async function executeTutupBukuAction(
       `Tutup buku periode ${periode} disahkan oleh ${actor}`;
 
     await sheetsRequest(
-      `/values/${encodeURIComponent(`Tutup_Buku!B${currentSummary.rowIndex}:I${currentSummary.rowIndex}`)}?valueInputOption=USER_ENTERED`,
+      `/values/${encodeURIComponent(`Tutup_Buku!B${currentSummary.rowIndex}:I${currentSummary.rowIndex}`)}?valueInputOption=RAW`,
       {
         method: "PUT",
         body: JSON.stringify({
@@ -671,7 +715,7 @@ export async function executeTutupBukuAction(
       await sheetsRequest("/values:batchUpdate", {
         method: "POST",
         body: JSON.stringify({
-          valueInputOption: "USER_ENTERED",
+          valueInputOption: "RAW",
           data: updates,
         }),
       });
@@ -680,7 +724,7 @@ export async function executeTutupBukuAction(
     const nextPeriodeCode = getNextPeriode(periode);
     const nextRow = await ensurePeriodeRow(nextPeriodeCode, currentSummary.saldo_akhir);
     await sheetsRequest(
-      `/values/${encodeURIComponent(`Tutup_Buku!B${nextRow.rowIndex}:C${nextRow.rowIndex}`)}?valueInputOption=USER_ENTERED`,
+      `/values/${encodeURIComponent(`Tutup_Buku!B${nextRow.rowIndex}:C${nextRow.rowIndex}`)}?valueInputOption=RAW`,
       {
         method: "PUT",
         body: JSON.stringify({
@@ -715,7 +759,7 @@ export async function executeTutupBukuAction(
     `Periode ${periode} dibuka kembali oleh ${actor}`;
 
   await sheetsRequest(
-    `/values/${encodeURIComponent(`Tutup_Buku!B${currentSummary.rowIndex}:I${currentSummary.rowIndex}`)}?valueInputOption=USER_ENTERED`,
+    `/values/${encodeURIComponent(`Tutup_Buku!B${currentSummary.rowIndex}:I${currentSummary.rowIndex}`)}?valueInputOption=RAW`,
     {
       method: "PUT",
       body: JSON.stringify({
@@ -750,7 +794,7 @@ export async function executeTutupBukuAction(
     await sheetsRequest("/values:batchUpdate", {
       method: "POST",
       body: JSON.stringify({
-        valueInputOption: "USER_ENTERED",
+        valueInputOption: "RAW",
         data: reopenUpdates,
       }),
     });
@@ -778,7 +822,7 @@ export async function voidKasTransactionRow(
 ): Promise<void> {
   const targetRange = `Kas!A${rowIndex}:L${rowIndex}`;
   await sheetsRequest(
-    `/values/${encodeURIComponent(targetRange)}?valueInputOption=USER_ENTERED`,
+    `/values/${encodeURIComponent(targetRange)}?valueInputOption=RAW`,
     {
       method: "PUT",
       body: JSON.stringify({ values: [rowValues] }),
@@ -786,6 +830,9 @@ export async function voidKasTransactionRow(
   );
 
   if (periode) {
-    await recalculatePeriodeSummary(periode).catch(() => null);
+    const normalizedPeriode = normalizePeriodeShared(periode, undefined, { fallbackToday: false });
+    if (normalizedPeriode) {
+      await recalculatePeriodeSummary(normalizedPeriode).catch(() => null);
+    }
   }
 }

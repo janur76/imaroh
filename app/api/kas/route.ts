@@ -2,7 +2,14 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { ADMIN_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
 import { clearImarohServerCache } from "@/lib/imaroh-server-cache";
-import { normalizeJenisKas, parseNominal } from "@/lib/kas-parser";
+import {
+  derivePeriodeFromDate,
+  getJakartaDateIso,
+  normalizeDateIso,
+  normalizeJenisKas,
+  normalizePeriode,
+  parseNominal,
+} from "@/lib/kas-parser";
 import {
   createKasTransaction,
   executeTutupBukuAction,
@@ -230,7 +237,10 @@ function validateOutflowForUpdate(params: {
 export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
-    const periodeFilter = (searchParams.get("periode") || "").trim();
+    const rawPeriodeFilter = (searchParams.get("periode") || "").trim();
+    const periodeFilter = rawPeriodeFilter
+      ? normalizePeriode(rawPeriodeFilter) || rawPeriodeFilter
+      : "";
 
     const [transactions, periodes] = await Promise.all([
       getKasTransactions(),
@@ -283,9 +293,11 @@ export async function POST(request: Request) {
     const actorDefault = session.email || String(body.pencatat || "Admin DKM").trim() || "Admin DKM";
 
     if (action === "CLOSE_PERIOD" || action === "REOPEN_PERIOD") {
+      const normalizedPeriode =
+        normalizePeriode(body.periode) || String(body.periode || "").trim();
       const result = await executeTutupBukuAction({
         action,
-        periode: String(body.periode || ""),
+        periode: normalizedPeriode,
         actor: session.email || String(body.actor || body.ditutup_oleh || ""),
         catatan_dkm: String(body.catatan_dkm || body.catatan || ""),
       });
@@ -300,7 +312,7 @@ export async function POST(request: Request) {
     }
 
     if (action === "RECLASSIFY_POS") {
-      const tanggal = String(body.tanggal || "").trim();
+      const tanggal = normalizeDateIso(body.tanggal, { fallbackToday: false });
       const posAsal = normalizePosDana(body.pos_asal);
       const posTujuan = normalizePosDana(body.pos_tujuan);
       const akun = VALID_AKUN_KAS.has(String(body.akun || "").trim())
@@ -310,9 +322,9 @@ export async function POST(request: Request) {
       const alasan = String(body.alasan || "").trim();
       const pencatat = actorDefault;
 
-      if (!tanggal) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
         return NextResponse.json(
-          { ok: false, error: "Tanggal reklasifikasi wajib diisi." },
+          { ok: false, error: "Tanggal reklasifikasi wajib diisi dengan format YYYY-MM-DD." },
           { status: 400 }
         );
       }
@@ -373,7 +385,9 @@ export async function POST(request: Request) {
       }
 
       const auditStamp = `REKLASIFIKASI ISAK 35 (${posAsal} -> ${posTujuan}) oleh ${pencatat}: ${alasan}`;
-      const periodeParam = body.periode ? String(body.periode) : undefined;
+      const periodeParam = body.periode
+        ? normalizePeriode(body.periode, tanggal) || derivePeriodeFromDate(tanggal)
+        : derivePeriodeFromDate(tanggal);
 
       const outTx = await createKasTransaction({
         tanggal,
@@ -521,22 +535,30 @@ export async function POST(request: Request) {
         ? `${target.catatan_audit} | ${auditVoid}`
         : auditVoid;
 
+      const tanggalVoid =
+        normalizeDateIso(target.tanggal, {
+          fallbackToday: false,
+          periodeHint: target.periode || target.id_transaksi,
+        }) || getJakartaDateIso();
+      const periodeVoid =
+        normalizePeriode(target.periode, tanggalVoid) || derivePeriodeFromDate(tanggalVoid);
+
       const voidRow = [
         target.id_transaksi,
-        String(target.tanggal || "").split("T")[0],
+        tanggalVoid,
         ketVoid,
         String(target.jenis || "Masuk"),
         normalizePosDana(target.kategori, ketClean),
         0,
         pencatat || target.pencatat || "Admin DKM",
         target.bukti_url || "",
-        target.periode || "",
+        periodeVoid,
         "VOID",
         catatanGabungan,
         normalizeAkunKas(target.akun, ketClean),
       ];
 
-      await voidKasTransactionRow(target.rowIndex, voidRow, target.periode);
+      await voidKasTransactionRow(target.rowIndex, voidRow, periodeVoid);
       clearImarohServerCache();
 
       return NextResponse.json({
@@ -606,9 +628,35 @@ export async function POST(request: Request) {
         );
       }
 
+      const hasRawTanggal =
+        body.tanggal !== undefined && body.tanggal !== null && String(body.tanggal).trim() !== "";
+      const tanggalNormalized = hasRawTanggal
+        ? normalizeDateIso(body.tanggal, { fallbackToday: false })
+        : "";
+
+      if (hasRawTanggal && !/^\d{4}-\d{2}-\d{2}$/.test(tanggalNormalized)) {
+        return NextResponse.json(
+          { ok: false, error: "Format tanggal tidak valid. Gunakan YYYY-MM-DD." },
+          { status: 400 }
+        );
+      }
+
+      const hasRawPeriode =
+        body.periode !== undefined && body.periode !== null && String(body.periode).trim() !== "";
+      const periodeNormalized = hasRawPeriode
+        ? normalizePeriode(body.periode, tanggalNormalized || undefined)
+        : undefined;
+
+      if (hasRawPeriode && (!periodeNormalized || !/^\d{4}-\d{2}$/.test(periodeNormalized))) {
+        return NextResponse.json(
+          { ok: false, error: "Format periode tidak valid. Gunakan YYYY-MM." },
+          { status: 400 }
+        );
+      }
+
       const updated = await updateKasTransaction({
         id_transaksi: idTransaksi,
-        tanggal: String(body.tanggal || ""),
+        tanggal: tanggalNormalized,
         keterangan: keteranganClean,
         jenis: jenisNormalized,
         kategori: kategoriNormalized,
@@ -616,6 +664,7 @@ export async function POST(request: Request) {
         pencatat: actorDefault,
         bukti_url: body.bukti_url !== undefined ? String(body.bukti_url) : undefined,
         hapus_bukti: Boolean(body.hapus_bukti),
+        periode: periodeNormalized,
         akun: akunNormalized,
       });
 
@@ -685,16 +734,36 @@ export async function POST(request: Request) {
       );
     }
 
+    const hasRawTanggal =
+      body.tanggal !== undefined && body.tanggal !== null && String(body.tanggal).trim() !== "";
+    const tanggalNormalized = hasRawTanggal
+      ? normalizeDateIso(body.tanggal, { fallbackToday: false })
+      : getJakartaDateIso();
+
+    if (hasRawTanggal && !/^\d{4}-\d{2}-\d{2}$/.test(tanggalNormalized)) {
+      return NextResponse.json(
+        { ok: false, error: "Format tanggal tidak valid. Gunakan YYYY-MM-DD." },
+        { status: 400 }
+      );
+    }
+
+    const hasRawPeriode =
+      body.periode !== undefined && body.periode !== null && String(body.periode).trim() !== "";
+    const periodeNormalized = hasRawPeriode
+      ? normalizePeriode(body.periode, tanggalNormalized) ||
+        derivePeriodeFromDate(tanggalNormalized)
+      : derivePeriodeFromDate(tanggalNormalized);
+
     const created = await createKasTransaction({
       id_transaksi: String(body.id_transaksi || "").trim() || undefined,
-      tanggal: String(body.tanggal || ""),
+      tanggal: tanggalNormalized,
       keterangan: keteranganClean,
       jenis: jenisNormalized,
       kategori: kategoriNormalized,
       nominal: nominalNum,
       pencatat: actorDefault,
       bukti_url: body.bukti_url ? String(body.bukti_url) : "",
-      periode: body.periode ? String(body.periode) : undefined,
+      periode: periodeNormalized,
       catatan_audit: body.catatan_audit ? String(body.catatan_audit) : "",
       akun: akunNormalized,
       allowRollForwardIfClosed: Boolean(body.allowRollForwardIfClosed),

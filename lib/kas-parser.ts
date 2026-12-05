@@ -121,6 +121,15 @@ function extractHintYearMonth(hint?: unknown): { year?: number; month?: number }
   return {};
 }
 
+function serialToYmd(serial: number): string {
+  if (!Number.isFinite(serial) || serial < 20000 || serial > 80000) return "";
+  const wholeDays = Math.floor(serial);
+  const utcMs = Math.round((wholeDays - 25569) * 86400 * 1000);
+  const dt = new Date(utcMs);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toISOString().slice(0, 10);
+}
+
 /**
  * Parser nominal toleran terhadap format Google Sheets / Excel / input manual HP:
  * "Rp. 10.424.237", "Rp10.424.237", "Rp 10.424.237,-", "10.424.237,50",
@@ -149,6 +158,16 @@ export function parseNominal(value: unknown): number {
   const withoutCurrency = unwrapped.replace(/(?:rp\.?|idr|rupiah)/gi, "").trim();
   const isMinusNegative = /^[-−]/.test(withoutCurrency);
   const isNegative = isParenthesesNegative || isMinusNegative;
+
+  const compactSci = withoutCurrency.replace(/\s+/g, "");
+  if (/^[+-]?\d+(?:\.\d+)?e[+-]?\d+$/i.test(compactSci)) {
+    const sci = Number(compactSci);
+    if (Number.isFinite(sci)) {
+      const rounded = Math.round(Math.abs(sci));
+      if (rounded === 0) return 0;
+      return isNegative ? -rounded : rounded;
+    }
+  }
 
   const digitsAndSeps = withoutCurrency
     .replace(/\s+/g, "")
@@ -223,11 +242,8 @@ export function normalizeDateIso(
 
   if (typeof rawDate === "number" && Number.isFinite(rawDate)) {
     // Google Sheets / Excel serial date number (epoch 1899-12-30)
-    if (rawDate >= 20000 && rawDate <= 80000) {
-      const utcMs = Math.round((rawDate - 25569) * 86400 * 1000);
-      const formatted = formatDateInJakarta(new Date(utcMs));
-      if (formatted) return formatted;
-    }
+    const formatted = serialToYmd(rawDate);
+    if (formatted) return formatted;
   }
 
   const trimmed = String(rawDate ?? "")
@@ -240,12 +256,8 @@ export function normalizeDateIso(
 
   // Serial date dalam bentuk string angka
   if (/^\d{5}(?:\.\d+)?$/.test(trimmed)) {
-    const serial = Number(trimmed);
-    if (serial >= 20000 && serial <= 80000) {
-      const utcMs = Math.round((serial - 25569) * 86400 * 1000);
-      const formatted = formatDateInJakarta(new Date(utcMs));
-      if (formatted) return formatted;
-    }
+    const formatted = serialToYmd(Number(trimmed));
+    if (formatted) return formatted;
   }
 
   // ISO dengan timezone (mis. "2026-12-05T17:00:00.000Z" dari Apps Script)
@@ -337,33 +349,106 @@ export function normalizeDateIso(
     }
   }
 
-  const parsed = new Date(trimmed);
-  if (!Number.isNaN(parsed.getTime())) {
-    const formatted = formatDateInJakarta(parsed);
-    if (formatted) return formatted;
+  if (!/^\d+(?:[.,]\d+)?$/.test(trimmed)) {
+    const parsed = new Date(trimmed);
+    if (!Number.isNaN(parsed.getTime())) {
+      const formatted = formatDateInJakarta(parsed);
+      if (formatted) return formatted;
+    }
   }
 
-  return trimmed;
+  return fallbackToday ? getJakartaDateIso() : "";
+}
+
+export interface NormalizePeriodeOptions {
+  fallbackToday?: boolean;
+}
+
+/**
+ * Normalisasi periode ke format YYYY-MM dari string periode, nama bulan,
+ * tanggal lengkap, maupun angka serial Google Sheets / Excel.
+ */
+export function normalizePeriode(
+  rawPeriode: unknown,
+  fallbackDate?: unknown,
+  options: NormalizePeriodeOptions = {}
+): string {
+  const { fallbackToday = false } = options;
+
+  if (typeof rawPeriode === "number" && Number.isFinite(rawPeriode)) {
+    const fromSerial = serialToYmd(rawPeriode);
+    if (fromSerial) return fromSerial.slice(0, 7);
+  }
+
+  const str = String(rawPeriode ?? "")
+    .replace(/[\u00A0\u200B-\u200D\u202F\uFEFF]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  if (str && str !== "-") {
+    const ymMatch = str.match(/^(\d{4})[-/.](\d{1,2})$/);
+    if (ymMatch) {
+      const y = Number(ymMatch[1]);
+      const m = Number(ymMatch[2]);
+      if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12) {
+        return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
+      }
+    }
+
+    const myMatch = str.match(/^(\d{1,2})[-/.](\d{4})$/);
+    if (myMatch) {
+      const m = Number(myMatch[1]);
+      const y = Number(myMatch[2]);
+      if (y >= 1900 && y <= 2100 && m >= 1 && m <= 12) {
+        return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
+      }
+    }
+
+    const compactMatch = str.match(/^(19\d{2}|20\d{2})(\d{2})$/);
+    if (compactMatch) {
+      const y = Number(compactMatch[1]);
+      const m = Number(compactMatch[2]);
+      if (m >= 1 && m <= 12) {
+        return `${y}-${String(m).padStart(2, "0")}`;
+      }
+    }
+
+    const namedMy = str.match(/^([a-zA-Z]+)[\s/.-]+(\d{2,4})$/);
+    if (namedMy) {
+      const m = MONTH_NAME_MAP[namedMy[1].toLowerCase()];
+      const y = expandTwoDigitYear(Number(namedMy[2]));
+      if (m && y >= 1900 && y <= 2100) {
+        return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
+      }
+    }
+
+    const namedYm = str.match(/^(\d{4})[\s/.-]+([a-zA-Z]+)$/);
+    if (namedYm) {
+      const y = Number(namedYm[1]);
+      const m = MONTH_NAME_MAP[namedYm[2].toLowerCase()];
+      if (m && y >= 1900 && y <= 2100) {
+        return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`;
+      }
+    }
+
+    const asDate = normalizeDateIso(str, { fallbackToday: false });
+    if (/^\d{4}-\d{2}-\d{2}$/.test(asDate)) {
+      return asDate.slice(0, 7);
+    }
+  }
+
+  if (fallbackDate !== undefined && fallbackDate !== null && String(fallbackDate).trim() !== "") {
+    const fromDate = normalizeDateIso(fallbackDate, { fallbackToday: false });
+    if (/^\d{4}-\d{2}-\d{2}$/.test(fromDate)) {
+      return fromDate.slice(0, 7);
+    }
+  }
+
+  return fallbackToday ? getJakartaDateIso().slice(0, 7) : "";
 }
 
 export function derivePeriodeFromDate(rawDate: unknown, fallbackPeriode?: unknown): string {
-  const explicit = String(fallbackPeriode ?? "").trim();
-  if (/^\d{4}-\d{2}$/.test(explicit)) return explicit;
-
-  const slashExplicit = explicit.match(/^(\d{4})\/(\d{2})$/);
-  if (slashExplicit) return `${slashExplicit[1]}-${slashExplicit[2]}`;
-
-  const normalized = normalizeDateIso(rawDate, { fallbackToday: false, periodeHint: explicit });
-  const match = normalized.match(/^(\d{4}-\d{2})/);
-  if (match) return match[1];
-
-  if (explicit) {
-    const explicitAsDate = normalizeDateIso(explicit, { fallbackToday: false });
-    const explicitMatch = explicitAsDate.match(/^(\d{4}-\d{2})/);
-    if (explicitMatch) return explicitMatch[1];
-  }
-
-  return getJakartaDateIso().slice(0, 7);
+  return normalizePeriode(fallbackPeriode, rawDate, { fallbackToday: true });
 }
 
 export function normalizeJenisKas(raw: unknown): JenisTransaksi {
@@ -430,17 +515,14 @@ export function normalizeKasRecord<T extends Record<string, unknown>>(
 } {
   const rawId = String(pickField(raw, ["id_transaksi", "id", "id_kas"]) ?? "").trim();
   const id_transaksi = rawId || (rowIndexFallback ? `KAS-${rowIndexFallback}` : "");
-  const explicitPeriode = String(pickField(raw, ["periode", "bulan"]) ?? "").trim();
+  const rawPeriode = pickField(raw, ["periode", "bulan"]);
+  const explicitPeriodeStr = String(rawPeriode ?? "").trim();
   const rawTanggal = pickField(raw, ["tanggal", "tgl", "date"]) ?? "";
   const tanggal = normalizeDateIso(rawTanggal, {
     fallbackToday: false,
-    periodeHint: explicitPeriode || id_transaksi,
+    periodeHint: explicitPeriodeStr || id_transaksi,
   });
-  const periode = explicitPeriode
-    ? derivePeriodeFromDate(tanggal, explicitPeriode)
-    : tanggal
-    ? derivePeriodeFromDate(tanggal)
-    : "";
+  const periode = normalizePeriode(rawPeriode, tanggal, { fallbackToday: false });
   const keterangan = String(
     pickField(raw, ["keterangan", "uraian", "deskripsi", "keterangan_uraian"]) ?? ""
   ).trim();
