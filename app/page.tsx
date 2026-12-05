@@ -752,7 +752,7 @@ export default function PublicPortal() {
         {/* Transparansi Saldo per Pos Dana (ISAK 35) */}
         <div
           id="pos-dana"
-          className="scroll-mt-24 relative overflow-hidden bg-gradient-to-br from-[#a7f3d0] via-[#d1fae5] to-[#6ee7b7]/75 p-5 md:p-7 rounded-3xl shadow-[0_12px_30px_-8px_rgba(6,78,59,0.16)] border border-emerald-300/80 space-y-4"
+          className="scroll-mt-24 relative overflow-hidden bg-gradient-to-br from-[#a7f3d0] via-[#d1fae5] to-[#6ee7b7]/75 p-4 sm:p-5 md:p-7 rounded-3xl shadow-[0_12px_30px_-8px_rgba(6,78,59,0.16)] border border-emerald-300/80 space-y-4"
         >
           <div className="pointer-events-none absolute -right-12 -top-12 w-52 h-52 rounded-full bg-emerald-400/25 blur-2xl" />
           <div className="pointer-events-none absolute -left-10 -bottom-14 w-48 h-48 rounded-full bg-teal-400/25 blur-2xl" />
@@ -780,7 +780,7 @@ export default function PublicPortal() {
             )}
           </div>
 
-          <div className="relative z-10 grid grid-rows-2 grid-flow-col auto-cols-[minmax(220px,74%)] sm:auto-cols-[minmax(240px,46%)] md:auto-cols-auto md:grid-flow-row md:grid-rows-none md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-3.5 pt-1 overflow-x-auto md:overflow-visible snap-x snap-mandatory pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0">
+          <div className="relative z-10 grid grid-rows-2 grid-flow-col auto-cols-[minmax(210px,72%)] sm:auto-cols-[minmax(240px,46%)] md:auto-cols-auto md:grid-flow-row md:grid-rows-none md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-3.5 pt-1 overflow-x-auto md:overflow-visible snap-x snap-mandatory touch-pan-x pb-2 md:pb-0 -mx-1 px-1 md:mx-0 md:px-0">
             {POS_DANA_LIST.map((posName) => {
               const active = filterPosPublik === posName;
               const val = posBalances[posName] || 0;
@@ -789,7 +789,7 @@ export default function PublicPortal() {
                   key={posName}
                   type="button"
                   onClick={() => setFilterPosPublik(active ? "semua" : posName)}
-                  className={`snap-start group p-3.5 md:p-4 rounded-2xl text-left transition-all duration-200 backdrop-blur-md ${
+                  className={`h-full flex flex-col justify-between min-w-0 snap-start group p-3.5 md:p-4 rounded-2xl text-left transition-all duration-200 backdrop-blur-md ${
                     active
                       ? "bg-white/95 border-2 border-[#047857] shadow-[0_12px_24px_-6px_rgba(4,120,87,0.25)] ring-2 ring-emerald-500/25 -translate-y-0.5"
                       : "bg-white/75 hover:bg-white/90 border border-white/95 shadow-[0_8px_20px_-6px_rgba(6,78,59,0.16),0_2px_6px_-1px_rgba(6,78,59,0.08)] hover:shadow-[0_12px_24px_-6px_rgba(6,78,59,0.22)] hover:-translate-y-0.5"
@@ -824,7 +824,7 @@ export default function PublicPortal() {
 
         {/* Tabel Mutasi Kas Publik & Sidebar */}
         <div id="mutasi" className="scroll-mt-24 grid grid-cols-1 lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 bg-white p-6 md:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-5">
+          <div className="lg:col-span-2 bg-white p-4 sm:p-6 md:p-8 rounded-3xl shadow-sm border border-slate-200 space-y-5">
             <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
               <div>
                 <h3 className="font-extrabold text-lg text-[#0b1c30]">Mutasi Kas Terbaru</h3>
@@ -928,19 +928,19 @@ export default function PublicPortal() {
 
             {/* Tampilan Tabel Mobile Menyerupai Admin (md:hidden, Scroll Horizontal & Vertikal ~10 Baris) */}
             <div className="md:hidden space-y-2">
-              <div className="max-h-[450px] overflow-y-auto overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+              <div className="max-h-[465px] overflow-y-auto overflow-x-auto rounded-2xl border border-slate-200 bg-white">
                 <table className="w-full min-w-[880px] text-left text-xs text-slate-600">
                   <thead className="sticky top-0 z-10 bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                     <tr>
-                      <th className="p-2.5 whitespace-nowrap">ID Transaksi</th>
-                      <th className="p-2.5 whitespace-nowrap">Tanggal</th>
-                      <th className="p-2.5 whitespace-nowrap">Jenis</th>
-                      <th className="p-2.5 whitespace-nowrap">Pos Dana</th>
-                      <th className="p-2.5 whitespace-nowrap">Akun Kas</th>
-                      <th className="p-2.5 min-w-[200px]">Keterangan / Uraian</th>
-                      <th className="p-2.5 whitespace-nowrap">Nota</th>
-                      <th className="p-2.5 text-right whitespace-nowrap">Nominal (Rp)</th>
-                      <th className="p-2.5 whitespace-nowrap">Periode &amp; Buku</th>
+                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">ID Transaksi</th>
+                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Tanggal</th>
+                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Jenis</th>
+                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Pos Dana</th>
+                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Akun Kas</th>
+                      <th className="p-2.5 bg-slate-50 min-w-[200px]">Keterangan / Uraian</th>
+                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Nota</th>
+                      <th className="p-2.5 bg-slate-50 text-right whitespace-nowrap">Nominal (Rp)</th>
+                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Periode &amp; Buku</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">

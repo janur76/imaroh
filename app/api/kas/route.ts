@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { ADMIN_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
+import { clearImarohServerCache } from "@/lib/imaroh-server-cache";
 import { normalizeJenisKas, parseNominal } from "@/lib/kas-parser";
 import {
   createKasTransaction,
@@ -245,12 +246,19 @@ export async function GET(request: Request) {
       periodes[periodes.length - 1] ||
       null;
 
-    return NextResponse.json({
-      ok: true,
-      activePeriode,
-      periodes,
-      transactions: filteredTransactions,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        activePeriode,
+        periodes,
+        transactions: filteredTransactions,
+      },
+      {
+        headers: {
+          "Cache-Control": "no-store",
+        },
+      }
+    );
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Gagal memuat data kas dan tutup buku.";
@@ -281,6 +289,8 @@ export async function POST(request: Request) {
         actor: session.email || String(body.actor || body.ditutup_oleh || ""),
         catatan_dkm: String(body.catatan_dkm || body.catatan || ""),
       });
+
+      clearImarohServerCache();
 
       return NextResponse.json({
         ok: true,
@@ -391,6 +401,8 @@ export async function POST(request: Request) {
         allowRollForwardIfClosed: Boolean(body.allowRollForwardIfClosed),
       });
 
+      clearImarohServerCache();
+
       return NextResponse.json(
         {
           ok: true,
@@ -404,7 +416,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (action === "VOID_TRANSACTION") {
+    if (action === "VOID_TRANSACTION" || action === "HAPUSKAS") {
       const idTransaksi = String(body.id_transaksi || "").trim();
       const alasanVoid = String(body.alasan || "").trim();
       const pencatat = actorDefault;
@@ -525,6 +537,7 @@ export async function POST(request: Request) {
       ];
 
       await voidKasTransactionRow(target.rowIndex, voidRow, target.periode);
+      clearImarohServerCache();
 
       return NextResponse.json({
         ok: true,
@@ -532,7 +545,7 @@ export async function POST(request: Request) {
       });
     }
 
-    if (action === "UPDATE_TRANSACTION") {
+    if (action === "UPDATE_TRANSACTION" || action === "EDITKAS") {
       const idTransaksi = String(body.id_transaksi || "").trim();
       if (!idTransaksi) {
         return NextResponse.json(
@@ -606,10 +619,19 @@ export async function POST(request: Request) {
         akun: akunNormalized,
       });
 
+      clearImarohServerCache();
+
       return NextResponse.json({
         ok: true,
         transaction: updated,
       });
+    }
+
+    if (action !== "CREATE_TRANSACTION" && action !== "TAMBAHKAS") {
+      return NextResponse.json(
+        { ok: false, error: "Action tidak dikenali atau tidak diizinkan." },
+        { status: 400 }
+      );
     }
 
     const jenisNormalized: "Masuk" | "Keluar" = String(body.jenis || "")
@@ -664,7 +686,7 @@ export async function POST(request: Request) {
     }
 
     const created = await createKasTransaction({
-      id_transaksi: body.id_transaksi ? String(body.id_transaksi) : undefined,
+      id_transaksi: String(body.id_transaksi || "").trim() || undefined,
       tanggal: String(body.tanggal || ""),
       keterangan: keteranganClean,
       jenis: jenisNormalized,
@@ -677,6 +699,8 @@ export async function POST(request: Request) {
       akun: akunNormalized,
       allowRollForwardIfClosed: Boolean(body.allowRollForwardIfClosed),
     });
+
+    clearImarohServerCache();
 
     return NextResponse.json(
       {

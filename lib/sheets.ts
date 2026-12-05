@@ -8,7 +8,7 @@ import {
   parseNominal as parseNominalShared,
 } from "@/lib/kas-parser";
 
-export type BukuStatus = "OPEN" | "CLOSED";
+export type BukuStatus = "OPEN" | "CLOSED" | "VOID";
 export type JenisTransaksi = "Masuk" | "Keluar";
 export type AkunKas = "Tunai / Brankas" | "Bank / QRIS" | string;
 
@@ -31,7 +31,7 @@ export interface KasTransaction {
 export interface TutupBukuPeriode {
   rowIndex: number;
   periode: string;
-  status: BukuStatus;
+  status: "OPEN" | "CLOSED";
   saldo_awal: number;
   total_masuk: number;
   total_keluar: number;
@@ -200,7 +200,7 @@ export function getNextPeriode(periode: string): string {
   return `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function normalizeBukuStatus(raw: unknown): BukuStatus {
+function normalizeBukuStatus(raw: unknown): "OPEN" | "CLOSED" {
   const status = normalizeKasStatusBuku(raw);
   return status === "CLOSED" ? "CLOSED" : "OPEN";
 }
@@ -261,8 +261,7 @@ export async function getKasTransactions(): Promise<KasTransaction[]> {
       : tanggal
       ? derivePeriodeFromDateShared(tanggal)
       : "";
-    const rawStatus = String(row[9] ?? "").trim().toUpperCase();
-    const status_buku = (rawStatus === "CLOSED" ? "CLOSED" : "OPEN") as BukuStatus;
+    const status_buku = normalizeKasStatusBuku(row[9]);
     const catatan_audit = String(row[10] ?? "").trim();
     const akun = normalizeAkunKas(row[11], keterangan);
 
@@ -408,7 +407,10 @@ export async function createKasTransaction(input: CreateKasInput): Promise<{
   targetPeriode: string;
 }> {
   const tanggalIso = normalizeDateIso(input.tanggal);
-  const requestedPeriode = (input.periode || derivePeriodeFromDate(tanggalIso)).trim();
+  const rawInputPeriode = String(input.periode || "").trim();
+  const requestedPeriode = /^\d{4}-\d{2}$/.test(rawInputPeriode)
+    ? rawInputPeriode
+    : derivePeriodeFromDate(tanggalIso);
   const jenis = normalizeJenis(input.jenis);
   const nominal = Math.abs(parseNominal(input.nominal));
   const akun = normalizeAkunKas(input.akun, input.keterangan);
@@ -451,11 +453,36 @@ export async function createKasTransaction(input: CreateKasInput): Promise<{
   }
 
   const allTransactions = await getKasTransactions();
-  const nextNumber = allTransactions.length + 1;
+  const existingIds = new Set(
+    allTransactions
+      .map((tx) => String(tx.id_transaksi || "").trim().toUpperCase())
+      .filter(Boolean)
+  );
+  const requestedId = String(input.id_transaksi || "").trim();
+  if (requestedId && existingIds.has(requestedId.toUpperCase())) {
+    throw new Error(`ID transaksi ${requestedId} sudah ada. Gunakan ID baru.`);
+  }
+
   const prefix = jenis === "Keluar" ? "OUT-" : "IN-";
-  const id_transaksi =
-    (input.id_transaksi || "").trim() ||
-    `${prefix}${targetPeriode.replace("-", "")}-${String(nextNumber).padStart(3, "0")}`;
+  const ym = targetPeriode.replace("-", "");
+  const basePrefix = `${prefix}${ym}-`;
+  let maxSeq = allTransactions.length;
+  for (const tx of allTransactions) {
+    const txId = String(tx.id_transaksi || "").trim().toUpperCase();
+    if (txId.startsWith(basePrefix)) {
+      const seqPart = Number(txId.slice(basePrefix.length));
+      if (Number.isInteger(seqPart) && seqPart > maxSeq) {
+        maxSeq = seqPart;
+      }
+    }
+  }
+
+  let nextNumber = maxSeq + 1;
+  let id_transaksi = requestedId || `${basePrefix}${String(nextNumber).padStart(3, "0")}`;
+  while (!requestedId && existingIds.has(id_transaksi.toUpperCase())) {
+    nextNumber += 1;
+    id_transaksi = `${basePrefix}${String(nextNumber).padStart(3, "0")}`;
+  }
 
   const rowValues = [
     id_transaksi,
@@ -472,8 +499,14 @@ export async function createKasTransaction(input: CreateKasInput): Promise<{
     akun,
   ];
 
+  const lastOccupiedRow = allTransactions.reduce(
+    (max, tx) => Math.max(max, tx.rowIndex),
+    1
+  );
+  const appendRange = `Kas!A${lastOccupiedRow}:L${lastOccupiedRow}`;
+
   await sheetsRequest(
-    `/values/${encodeURIComponent("Kas!A:L")}:append?valueInputOption=USER_ENTERED`,
+    `/values/${encodeURIComponent(appendRange)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
     {
       method: "POST",
       body: JSON.stringify({ values: [rowValues] }),
@@ -518,6 +551,9 @@ export async function updateKasTransaction(input: {
   }
   if (existing.status_buku === "CLOSED") {
     throw new Error(`Transaksi ${idTarget} berada pada periode CLOSED dan terkunci.`);
+  }
+  if (isVoidedSheetTx(existing)) {
+    throw new Error(`Transaksi ${idTarget} sudah berstatus VOID dan tidak dapat diubah.`);
   }
 
   const tanggalIso = normalizeDateIso(input.tanggal || existing.tanggal);

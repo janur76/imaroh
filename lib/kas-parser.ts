@@ -132,7 +132,8 @@ export function parseNominal(value: unknown): number {
   }
 
   const rawStr = String(value ?? "")
-    .replace(/\u00A0/g, " ")
+    .replace(/[\u00A0\u200B-\u200D\u202F\uFEFF]/g, " ")
+    .replace(/\s+/g, " ")
     .trim();
   if (!rawStr) return 0;
 
@@ -145,7 +146,7 @@ export function parseNominal(value: unknown): number {
     ? withoutTrailingDash.slice(1, -1).trim()
     : withoutTrailingDash;
 
-  const withoutCurrency = unwrapped.replace(/\b(?:rp\.?|idr|rupiah)\b|rp\.?/gi, "").trim();
+  const withoutCurrency = unwrapped.replace(/(?:rp\.?|idr|rupiah)/gi, "").trim();
   const isMinusNegative = /^[-−]/.test(withoutCurrency);
   const isNegative = isParenthesesNegative || isMinusNegative;
 
@@ -172,8 +173,12 @@ export function parseNominal(value: unknown): number {
     }
   } else if (hasDot) {
     const dotCount = (digitsAndSeps.match(/\./g) || []).length;
-    if (/^\d{1,3}(\.\d{3})+$/.test(digitsAndSeps) || dotCount > 1) {
-      // Pemisah ribuan titik (mis. 10.424.237 atau 500.000)
+    if (
+      /^\d{1,3}(\.\d{3})+$/.test(digitsAndSeps) ||
+      dotCount > 1 ||
+      /^[1-9]\d*\.\d{3}$/.test(digitsAndSeps)
+    ) {
+      // Pemisah ribuan titik (mis. 10.424.237, 500.000, atau 1600.000)
       normalized = digitsAndSeps.replace(/\./g, "");
     } else {
       // Titik desimal tunggal non-ribuan (mis. 10000.00 atau 10000.5)
@@ -181,7 +186,11 @@ export function parseNominal(value: unknown): number {
     }
   } else if (hasComma) {
     const commaCount = (digitsAndSeps.match(/,/g) || []).length;
-    if (/^\d{1,3}(,\d{3})+$/.test(digitsAndSeps) || commaCount > 1) {
+    if (
+      /^\d{1,3}(,\d{3})+$/.test(digitsAndSeps) ||
+      commaCount > 1 ||
+      /^[1-9]\d*,\d{3}$/.test(digitsAndSeps)
+    ) {
       // Pemisah ribuan koma (mis. 10,424,237)
       normalized = digitsAndSeps.replace(/,/g, "");
     } else {
@@ -221,7 +230,10 @@ export function normalizeDateIso(
     }
   }
 
-  const trimmed = String(rawDate ?? "").trim();
+  const trimmed = String(rawDate ?? "")
+    .replace(/[\u00A0\u200B-\u200D\u202F\uFEFF]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   if (!trimmed || trimmed === "-") {
     return fallbackToday ? getJakartaDateIso() : "";
   }
@@ -243,7 +255,7 @@ export function normalizeDateIso(
   }
 
   // ISO YYYY-MM-DD (dengan atau tanpa jam lokal)
-  const isoPrefix = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
+  const isoPrefix = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s,].*)?$/);
   if (isoPrefix) {
     const y = Number(isoPrefix[1]);
     const m = Number(isoPrefix[2]);
@@ -251,8 +263,10 @@ export function normalizeDateIso(
     if (isValidYmd(y, m, d)) return formatYmd(y, m, d);
   }
 
-  // YYYY/MM/DD atau YYYY.MM.DD
-  const ymdSlash = trimmed.match(/^(\d{4})[/.](\d{1,2})[/.](\d{1,2})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/);
+  // YYYY/MM/DD atau YYYY.MM.DD (opsional jam & AM/PM)
+  const ymdSlash = trimmed.match(
+    /^(\d{4})[/.](\d{1,2})[/.](\d{1,2})(?:(?:\s*,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?$/i
+  );
   if (ymdSlash) {
     const y = Number(ymdSlash[1]);
     const m = Number(ymdSlash[2]);
@@ -260,9 +274,9 @@ export function normalizeDateIso(
     if (isValidYmd(y, m, d)) return formatYmd(y, m, d);
   }
 
-  // DD/MM/YYYY, MM/DD/YYYY, DD-MM-YYYY, DD.MM.YYYY (opsional jam & tahun 2 digit)
+  // DD/MM/YYYY, MM/DD/YYYY, DD-MM-YYYY, DD.MM.YYYY (opsional spasi sekitar pemisah, jam & AM/PM, tahun 2 digit)
   const dmyMatch = trimmed.match(
-    /^(\d{1,2})([/.-])(\d{1,2})\2(\d{2,4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/
+    /^(\d{1,2})\s*([/.-])\s*(\d{1,2})\s*\2\s*(\d{2,4})(?:(?:\s*,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?$/i
   );
   if (dmyMatch) {
     const first = Number(dmyMatch[1]);
@@ -299,7 +313,7 @@ export function normalizeDateIso(
 
   // Format nama bulan Indonesia / Inggris: "5 Des 2026", "05 Desember 2026", "5-Des-2026"
   const namedDmy = trimmed.match(
-    /^(\d{1,2})[\s/.-]+([a-zA-Z]+)[\s/,.-]+(\d{2,4})(?:\s+\d{1,2}:\d{2}(?::\d{2})?)?$/
+    /^(\d{1,2})[\s/.-]+([a-zA-Z]+)[\s/,.-]+(\d{2,4})(?:(?:\s*,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?$/i
   );
   if (namedDmy) {
     const day = Number(namedDmy[1]);
@@ -311,7 +325,9 @@ export function normalizeDateIso(
   }
 
   // Format "Des 5, 2026" / "December 05 2026"
-  const namedMdy = trimmed.match(/^([a-zA-Z]+)[\s/.-]+(\d{1,2})[\s,.-]+(\d{2,4})$/);
+  const namedMdy = trimmed.match(
+    /^([a-zA-Z]+)[\s/.-]+(\d{1,2})[\s,.-]+(\d{2,4})(?:(?:\s*,\s*|\s+)\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?$/i
+  );
   if (namedMdy) {
     const month = MONTH_NAME_MAP[namedMdy[1].toLowerCase()];
     const day = Number(namedMdy[2]);
@@ -339,7 +355,15 @@ export function derivePeriodeFromDate(rawDate: unknown, fallbackPeriode?: unknow
 
   const normalized = normalizeDateIso(rawDate, { fallbackToday: false, periodeHint: explicit });
   const match = normalized.match(/^(\d{4}-\d{2})/);
-  return match ? match[1] : getJakartaDateIso().slice(0, 7);
+  if (match) return match[1];
+
+  if (explicit) {
+    const explicitAsDate = normalizeDateIso(explicit, { fallbackToday: false });
+    const explicitMatch = explicitAsDate.match(/^(\d{4}-\d{2})/);
+    if (explicitMatch) return explicitMatch[1];
+  }
+
+  return getJakartaDateIso().slice(0, 7);
 }
 
 export function normalizeJenisKas(raw: unknown): JenisTransaksi {
@@ -365,6 +389,28 @@ export function normalizeKasStatusBuku(raw: unknown): BukuStatus {
   return "OPEN";
 }
 
+function pickField(raw: Record<string, unknown>, keys: string[]): unknown {
+  for (const key of keys) {
+    if (raw[key] !== undefined && raw[key] !== null && String(raw[key]).trim() !== "") {
+      return raw[key];
+    }
+  }
+  const lowerEntries = new Map<string, unknown>();
+  for (const [k, v] of Object.entries(raw)) {
+    const normKey = k.trim().toLowerCase().replace(/[\s-]+/g, "_");
+    if (!lowerEntries.has(normKey)) {
+      lowerEntries.set(normKey, v);
+    }
+  }
+  for (const key of keys) {
+    const val = lowerEntries.get(key.toLowerCase());
+    if (val !== undefined && val !== null && String(val).trim() !== "") {
+      return val;
+    }
+  }
+  return undefined;
+}
+
 export function normalizeKasRecord<T extends Record<string, unknown>>(
   raw: T,
   rowIndexFallback?: number
@@ -382,10 +428,10 @@ export function normalizeKasRecord<T extends Record<string, unknown>>(
   catatan_audit: string;
   akun: string;
 } {
-  const rawId = String(raw?.id_transaksi ?? raw?.id ?? "").trim();
+  const rawId = String(pickField(raw, ["id_transaksi", "id", "id_kas"]) ?? "").trim();
   const id_transaksi = rawId || (rowIndexFallback ? `KAS-${rowIndexFallback}` : "");
-  const explicitPeriode = String(raw?.periode ?? "").trim();
-  const rawTanggal = raw?.tanggal ?? raw?.tgl ?? raw?.date ?? "";
+  const explicitPeriode = String(pickField(raw, ["periode", "bulan"]) ?? "").trim();
+  const rawTanggal = pickField(raw, ["tanggal", "tgl", "date"]) ?? "";
   const tanggal = normalizeDateIso(rawTanggal, {
     fallbackToday: false,
     periodeHint: explicitPeriode || id_transaksi,
@@ -395,19 +441,25 @@ export function normalizeKasRecord<T extends Record<string, unknown>>(
     : tanggal
     ? derivePeriodeFromDate(tanggal)
     : "";
-  const keterangan = String(raw?.keterangan ?? raw?.uraian ?? raw?.deskripsi ?? "").trim();
-  const jenis = normalizeJenisKas(raw?.jenis ?? raw?.tipe ?? raw?.type ?? "");
+  const keterangan = String(
+    pickField(raw, ["keterangan", "uraian", "deskripsi", "keterangan_uraian"]) ?? ""
+  ).trim();
+  const jenis = normalizeJenisKas(pickField(raw, ["jenis", "tipe", "type"]) ?? "");
   const kategori =
-    String(raw?.kategori ?? raw?.pos_dana ?? raw?.pos ?? "").trim() ||
+    String(pickField(raw, ["kategori", "pos_dana", "pos"]) ?? "").trim() ||
     "Operasional & Infak Umum";
   const nominal = Math.abs(
-    parseNominal(raw?.nominal ?? raw?.jumlah ?? raw?.amount ?? raw?.nilai ?? 0)
+    parseNominal(pickField(raw, ["nominal", "jumlah", "amount", "nilai", "nominal_rp"]) ?? 0)
   );
-  const pencatat = String(raw?.pencatat ?? "").trim();
-  const bukti_url = String(raw?.bukti_url ?? raw?.nota_url ?? raw?.bukti ?? "").trim();
-  const status_buku = normalizeKasStatusBuku(raw?.status_buku ?? raw?.status);
-  const catatan_audit = String(raw?.catatan_audit ?? "").trim();
-  const akun = String(raw?.akun ?? raw?.akun_kas ?? "").trim();
+  const pencatat = String(pickField(raw, ["pencatat", "petugas", "admin"]) ?? "").trim();
+  const bukti_url = String(
+    pickField(raw, ["bukti_url", "nota_url", "bukti", "nota"]) ?? ""
+  ).trim();
+  const status_buku = normalizeKasStatusBuku(
+    pickField(raw, ["status_buku", "status"]) ?? "OPEN"
+  );
+  const catatan_audit = String(pickField(raw, ["catatan_audit", "audit"]) ?? "").trim();
+  const akun = String(pickField(raw, ["akun", "akun_kas", "simpanan"]) ?? "").trim();
 
   return {
     ...raw,

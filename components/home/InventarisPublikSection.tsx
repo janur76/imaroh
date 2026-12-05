@@ -222,7 +222,7 @@ export default function InventarisPublikSection({
 
   return (
     <div id="inventaris-masjid" className="scroll-mt-24 relative pt-8 md:pt-10">
-      <section className="relative overflow-visible bg-gradient-to-br from-[#e0f2fe] via-[#eff6ff] to-[#bae6fd]/80 p-6 md:p-8 rounded-3xl shadow-[0_16px_38px_-10px_rgba(3,105,161,0.18)] border border-sky-200/90 space-y-5">
+      <section className="relative overflow-visible bg-gradient-to-br from-[#e0f2fe] via-[#eff6ff] to-[#bae6fd]/80 p-4 sm:p-6 md:p-8 rounded-3xl shadow-[0_16px_38px_-10px_rgba(3,105,161,0.18)] border border-sky-200/90 space-y-5">
         {/* Dekorasi Cahaya Halus */}
         <div className="pointer-events-none overflow-hidden rounded-3xl absolute inset-0">
           <div className="pointer-events-none absolute -right-14 -top-14 w-56 h-56 rounded-full bg-sky-400/20 blur-3xl" />
@@ -432,15 +432,15 @@ export default function InventarisPublikSection({
         </div>
 
         {/* Tabel Laporan Inventaris Mobile & Desktop (Scroll Horizontal di HP & Scroll Vertikal ~10 Baris) */}
-        <div className="relative z-10 max-h-[450px] md:max-h-[460px] overflow-y-auto overflow-x-auto rounded-2xl bg-white/95 backdrop-blur-md border border-white shadow-[0_10px_28px_-8px_rgba(3,105,161,0.16)]">
+        <div className="relative z-10 max-h-[465px] overflow-y-auto overflow-x-auto rounded-2xl bg-white border border-white shadow-[0_10px_28px_-8px_rgba(3,105,161,0.16)]">
           <table className="w-full min-w-[640px] md:min-w-full text-left text-xs text-slate-600">
             <thead className="sticky top-0 z-10 bg-sky-50 text-[#0c4a6e] uppercase font-bold border-b border-sky-100 shadow-[0_1px_0_0_rgba(224,242,254,1)]">
               <tr>
-                <th className="p-2.5 md:p-3.5 whitespace-nowrap">Kode Aset</th>
-                <th className="p-2.5 md:p-3.5 min-w-[200px]">Nama Barang / Perlengkapan</th>
-                <th className="p-2.5 md:p-3.5 whitespace-nowrap">Lokasi</th>
-                <th className="p-2.5 md:p-3.5 text-center whitespace-nowrap">Jumlah</th>
-                <th className="p-2.5 md:p-3.5 text-center whitespace-nowrap">Kondisi</th>
+                <th className="p-2.5 md:p-3.5 bg-sky-50 whitespace-nowrap">Kode Aset</th>
+                <th className="p-2.5 md:p-3.5 bg-sky-50 min-w-[200px]">Nama Barang / Perlengkapan</th>
+                <th className="p-2.5 md:p-3.5 bg-sky-50 whitespace-nowrap">Lokasi</th>
+                <th className="p-2.5 md:p-3.5 bg-sky-50 text-center whitespace-nowrap">Jumlah</th>
+                <th className="p-2.5 md:p-3.5 bg-sky-50 text-center whitespace-nowrap">Kondisi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">

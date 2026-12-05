@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { fetchImarohData } from "@/lib/api";
+import { clearImarohCache, fetchImarohData } from "@/lib/api";
 import { normalizeDateIso, normalizeJenisKas, parseNominal } from "@/lib/kas-parser";
 import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
 
@@ -492,8 +492,9 @@ export default function AdminDashboard() {
   const loadDataKas = async () => {
     try {
       setLoadingData(true);
+      clearImarohCache("all");
       const [result, kasRes]: [any, any] = await Promise.all([
-        fetchImarohData("all").catch(() => null),
+        fetchImarohData("all", { forceRefresh: true }).catch(() => null),
         fetch("/api/kas", { cache: "no-store" })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null),
@@ -550,10 +551,13 @@ export default function AdminDashboard() {
           : undefined;
         const alt = originalId ? fallbackById.get(originalId) : undefined;
 
-        const mergedNominal =
-          parseNominal(item.nominal ?? 0) !== 0
-            ? Math.abs(parseNominal(item.nominal ?? 0))
-            : Math.abs(parseNominal(alt?.nominal ?? meta?.nominal ?? 0));
+        const itemVoided = isVoidedTx(item);
+        const parsedNominal = Math.abs(parseNominal(item.nominal ?? 0));
+        const mergedNominal = itemVoided
+          ? 0
+          : parsedNominal !== 0
+          ? parsedNominal
+          : Math.abs(parseNominal(alt?.nominal ?? meta?.nominal ?? 0));
 
         const mergedTanggal = normalizeDateIso(String(item.tanggal || alt?.tanggal || ""), {
           fallbackToday: false,
@@ -828,6 +832,7 @@ export default function AdminDashboard() {
     }
     setEditingTx({
       ...item,
+      nominal: Math.abs(parseNominal(item.nominal)),
       jenis: String(item.jenis || "").toLowerCase().includes("keluar") ? "keluar" : "masuk",
       kategori: normalizePosDanaLabel(item.kategori, String(item.keterangan || "")),
       akun: normalizeAkunLabel(item.akun, String(item.keterangan || "")),
@@ -898,7 +903,7 @@ export default function AdminDashboard() {
       return;
     }
 
-    const nilaiNominal = Number(nominal);
+    const nilaiNominal = Math.abs(parseNominal(nominal));
     const ket = keterangan.trim();
     const tanggal = (tanggalInput || getTodayJakartaIso()).trim();
 
@@ -1014,7 +1019,7 @@ export default function AdminDashboard() {
   const handleSaveReclass = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const nom = Number(reclassNominal);
+    const nom = Math.abs(parseNominal(reclassNominal));
     const alasan = reclassAlasan.trim();
     const tgl = (reclassTanggal || getTodayJakartaIso()).trim();
 
@@ -1098,7 +1103,7 @@ export default function AdminDashboard() {
     const jenisNormalized = editingTx.jenis === "keluar" ? "Keluar" : "Masuk";
     const kategoriNormalized = normalizePosDanaLabel(editingTx.kategori, ketClean);
     const akunNormalized = normalizeAkunLabel(editingTx.akun, ketClean);
-    const nominalNum = Number(editingTx.nominal);
+    const nominalNum = Math.abs(parseNominal(editingTx.nominal));
 
     if (!tanggalClean || !ketClean || !Number.isFinite(nominalNum) || nominalNum <= 0) {
       alert("Isi tanggal, keterangan, dan nominal yang lebih besar dari 0.");
@@ -1118,7 +1123,7 @@ export default function AdminDashboard() {
       let availableAkun = akunNormalized === "Bank / QRIS" ? kpi.saldoBank : kpi.saldoTunai;
 
       if (originalTx && !isVoidedTx(originalTx)) {
-        const origNominal = Number(originalTx.nominal || 0);
+        const origNominal = Math.abs(parseNominal(originalTx.nominal || 0));
         const origIsKeluar = String(originalTx.jenis || "").toLowerCase().includes("keluar");
         const origPos = normalizePosDanaLabel(
           originalTx.kategori,
@@ -1307,13 +1312,13 @@ export default function AdminDashboard() {
   const totalMasukFilter = filteredTransaksi.reduce((acc, item) => {
     if (isVoidedTx(item)) return acc;
     const j = String(item.jenis || "").toLowerCase();
-    return j.includes("masuk") ? acc + Number(item.nominal || 0) : acc;
+    return j.includes("masuk") ? acc + Math.abs(parseNominal(item.nominal || 0)) : acc;
   }, 0);
 
   const totalKeluarFilter = filteredTransaksi.reduce((acc, item) => {
     if (isVoidedTx(item)) return acc;
     const j = String(item.jenis || "").toLowerCase();
-    return j.includes("keluar") ? acc + Number(item.nominal || 0) : acc;
+    return j.includes("keluar") ? acc + Math.abs(parseNominal(item.nominal || 0)) : acc;
   }, 0);
 
   const saldoFilter = totalMasukFilter - totalKeluarFilter;
@@ -1612,7 +1617,7 @@ export default function AdminDashboard() {
               <div className="text-xs bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5 text-emerald-950">
                 Periode Aktif: <strong>{activePeriode.periode}</strong> &bull; Status:{" "}
                 <strong>{activePeriode.status}</strong> &bull; Saldo Awal:{" "}
-                <strong>Rp {Number(activePeriode.saldo_awal || 0).toLocaleString("id-ID")}</strong>
+                <strong>Rp {parseNominal(activePeriode.saldo_awal || 0).toLocaleString("id-ID")}</strong>
               </div>
             )}
           </div>
@@ -1678,7 +1683,7 @@ export default function AdminDashboard() {
                     <p className="text-slate-600">
                       Saldo Akhir:{" "}
                       <strong className="text-slate-900">
-                        Rp {Number(p.saldo_akhir || 0).toLocaleString("id-ID")}
+                        Rp {parseNominal(p.saldo_akhir || 0).toLocaleString("id-ID")}
                       </strong>
                     </p>
                     <p className="text-[11px] text-slate-500">
@@ -1773,10 +1778,11 @@ export default function AdminDashboard() {
                   Nominal (Rp)
                 </label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   value={nominal}
                   onChange={(e) => setNominal(e.target.value)}
-                  placeholder="Contoh: 500000"
+                  placeholder="Contoh: 500000 atau 1.600.000"
                   className="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm"
                   required
                 />
@@ -2236,7 +2242,7 @@ export default function AdminDashboard() {
                             : "text-rose-700"
                         }`}
                       >
-                        Rp {Number(item.nominal || 0).toLocaleString("id-ID")}
+                        Rp {Math.abs(parseNominal(item.nominal || 0)).toLocaleString("id-ID")}
                       </strong>
                     </div>
 
@@ -2418,7 +2424,7 @@ export default function AdminDashboard() {
                             voided ? "line-through text-slate-400" : "text-slate-800"
                           }`}
                         >
-                          Rp {Number(item.nominal || 0).toLocaleString("id-ID")}
+                          Rp {Math.abs(parseNominal(item.nominal || 0)).toLocaleString("id-ID")}
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
@@ -2629,10 +2635,11 @@ export default function AdminDashboard() {
                   Nominal Dialihkan (Rp)
                 </label>
                 <input
-                  type="number"
+                  type="text"
+                  inputMode="numeric"
                   value={reclassNominal}
                   onChange={(e) => setReclassNominal(e.target.value)}
-                  placeholder="Contoh: 250000"
+                  placeholder="Contoh: 250000 atau 1.000.000"
                   className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                   required
                 />
@@ -2756,10 +2763,11 @@ export default function AdminDashboard() {
                     Nominal (Rp)
                   </label>
                   <input
-                    type="number"
-                    value={editingTx.nominal || 0}
+                    type="text"
+                    inputMode="numeric"
+                    value={editingTx.nominal ?? ""}
                     onChange={(e) =>
-                      setEditingTx({ ...editingTx, nominal: Number(e.target.value) })
+                      setEditingTx({ ...editingTx, nominal: e.target.value })
                     }
                     className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
                     required
@@ -2918,7 +2926,7 @@ export default function AdminDashboard() {
                   {normalizePosDanaLabel(voidingTx.kategori, String(voidingTx.keterangan || ""))}
                 </span>
                 <strong className="text-slate-900">
-                  Rp {Number(voidingTx.nominal || 0).toLocaleString("id-ID")}
+                  Rp {Math.abs(parseNominal(voidingTx.nominal || 0)).toLocaleString("id-ID")}
                 </strong>
               </div>
             </div>

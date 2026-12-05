@@ -2,13 +2,24 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { IMAROH_APPS_SCRIPT_URL } from "@/lib/api";
 import { ADMIN_COOKIE_NAME, verifySessionToken } from "@/lib/auth";
-import { normalizeKasRecord } from "@/lib/kas-parser";
+import {
+  clearImarohServerCache,
+  getImarohServerCache,
+  setImarohServerCache,
+} from "@/lib/imaroh-server-cache";
+import {
+  normalizeDateIso,
+  normalizeJenisKas,
+  normalizeKasRecord,
+  parseNominal,
+} from "@/lib/kas-parser";
 import { getKasTransactions } from "@/lib/sheets";
 
 const ALLOWED_ACTIONS = new Set([
   "tambahKas",
   "editKas",
   "hapusKas",
+  "uploadNotaOnly",
   "tambahInventaris",
   "editInventaris",
   "hapusInventaris",
@@ -55,13 +66,6 @@ function parseStrictNonNegativeInt(value: unknown): number {
   return NaN;
 }
 
-interface ServerCacheEntry {
-  expiresAt: number;
-  staleUntil: number;
-  payload: Record<string, unknown>;
-}
-
-const SERVER_GET_CACHE = new Map<string, ServerCacheEntry>();
 const IN_FLIGHT_GET = new Map<string, Promise<Record<string, unknown>>>();
 const SERVER_CACHE_TTL_MS = 30_000; // 30 detik fresh
 const SERVER_STALE_WINDOW_MS = 90_000; // 90 detik toleransi stale saat revalidasi
@@ -170,7 +174,7 @@ export async function GET(request: Request) {
   const forceRefresh = searchParams.get("refresh") === "1";
 
   const now = Date.now();
-  const cached = forceRefresh ? undefined : SERVER_GET_CACHE.get(action);
+  const cached = forceRefresh ? undefined : getImarohServerCache(action);
 
   if (cached && now < cached.expiresAt) {
     return NextResponse.json(cached.payload, {
@@ -187,7 +191,7 @@ export async function GET(request: Request) {
       .then((fresh) => {
         if (fresh.status !== "error") {
           const ts = Date.now();
-          SERVER_GET_CACHE.set(action, {
+          setImarohServerCache(action, {
             expiresAt: ts + SERVER_CACHE_TTL_MS,
             staleUntil: ts + SERVER_CACHE_TTL_MS + SERVER_STALE_WINDOW_MS,
             payload: fresh,
@@ -208,7 +212,7 @@ export async function GET(request: Request) {
   const fresh = await fetchFromAppsScriptGet(action);
   if (fresh.status !== "error") {
     const ts = Date.now();
-    SERVER_GET_CACHE.set(action, {
+    setImarohServerCache(action, {
       expiresAt: ts + SERVER_CACHE_TTL_MS,
       staleUntil: ts + SERVER_CACHE_TTL_MS + SERVER_STALE_WINDOW_MS,
       payload: fresh,
@@ -396,10 +400,25 @@ export async function POST(request: Request) {
       }
       forwardPayload.lokasi_lama = lokasiLama;
       forwardPayload.lokasi_baru = lokasiBaru;
+    } else if (action === "uploadNotaOnly") {
+      const buktiBase64 = String(body?.bukti_base64 || body?.base64 || "").trim();
+      if (!buktiBase64) {
+        return NextResponse.json(
+          { ok: false, error: "Data foto nota (bukti_base64) wajib disertakan." },
+          { status: 400 }
+        );
+      }
+      forwardPayload.bukti_base64 = buktiBase64;
+      forwardPayload.tanggal = normalizeDateIso(body?.tanggal || "", { fallbackToday: true });
+      forwardPayload.keterangan = normalizeTextField(body?.keterangan);
     }
 
     if (action === "tambahKas" || action === "editKas") {
       forwardPayload.pencatat = resolvedPencatat;
+      forwardPayload.nominal = Math.abs(parseNominal(body?.nominal));
+      forwardPayload.tanggal = normalizeDateIso(body?.tanggal || "", { fallbackToday: true });
+      forwardPayload.jenis = normalizeJenisKas(body?.jenis);
+      forwardPayload.keterangan = normalizeTextField(body?.keterangan);
     }
 
     const gasResponse = await fetch(scriptUrl, {
@@ -411,7 +430,16 @@ export async function POST(request: Request) {
     });
 
     const rawText = await gasResponse.text();
-    let parsed: { status?: string; message?: string; id?: string } | null = null;
+    let parsed: {
+      status?: string;
+      message?: string;
+      id?: string;
+      bukti_url?: string;
+      url?: string;
+      lh3Url?: string;
+      fileUrl?: string;
+      fileId?: string;
+    } | null = null;
     try {
       parsed = JSON.parse(rawText);
     } catch {
@@ -435,12 +463,22 @@ export async function POST(request: Request) {
       );
     }
 
-    SERVER_GET_CACHE.clear();
+    clearImarohServerCache();
+
+    const resolvedBuktiUrl =
+      String(
+        parsed.bukti_url ||
+          parsed.url ||
+          parsed.lh3Url ||
+          parsed.fileUrl ||
+          (parsed.fileId ? `https://lh3.googleusercontent.com/d/${parsed.fileId}` : "")
+      ).trim() || undefined;
 
     return NextResponse.json({
       ok: true,
       message: parsed.message || "Berhasil disimpan ke Google Sheets.",
       id: parsed.id,
+      bukti_url: resolvedBuktiUrl,
       pencatat: resolvedPencatat,
     });
   } catch (err) {
