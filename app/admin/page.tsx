@@ -422,14 +422,17 @@ export default function AdminDashboard() {
   const [filterPos, setFilterPos] = useState("semua");
   const [filterAkun, setFilterAkun] = useState("semua");
   const [filterStatus, setFilterStatus] = useState("semua");
+  const [showVoid, setShowVoid] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(20);
   const [isPrinting, setIsPrinting] = useState(false);
 
-  // State untuk Modal VOID Transaksi
+  // State untuk Modal VOID Transaksi & Hapus Permanen VOID
   const [voidingTx, setVoidingTx] = useState<Transaction | null>(null);
   const [voidAlasan, setVoidAlasan] = useState("");
   const [savingVoid, setSavingVoid] = useState(false);
+  const [deletingVoidTx, setDeletingVoidTx] = useState<Transaction | null>(null);
+  const [deletingVoidLoading, setDeletingVoidLoading] = useState(false);
 
   // State untuk Modal Edit Transaksi & Nota Edit
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
@@ -1313,6 +1316,52 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleOpenDeleteVoidModal = (item: Transaction) => {
+    if (isTxClosed(item)) {
+      alert("Transaksi pada periode CLOSED terkunci dan tidak dapat dihapus permanen.");
+      return;
+    }
+    if (!isVoidedTx(item)) {
+      alert("Hanya transaksi yang sudah berstatus VOID yang dapat dihapus permanen.");
+      return;
+    }
+    setDeletingVoidTx(item);
+  };
+
+  const handleCloseDeleteVoidModal = () => {
+    if (deletingVoidLoading) return;
+    setDeletingVoidTx(null);
+  };
+
+  const handleConfirmDeleteVoid = async () => {
+    if (!deletingVoidTx) return;
+    const id_transaksi = String(deletingVoidTx.id_transaksi || "").trim();
+    if (!id_transaksi) return;
+
+    setDeletingVoidLoading(true);
+    try {
+      const res = await postKasAction({
+        action: "DELETE_VOID_TRANSACTION",
+        id_transaksi,
+      });
+      alert(res.message || `Baris VOID ${id_transaksi} berhasil dihapus permanen.`);
+      setDeletingVoidTx(null);
+      await loadDataKas();
+    } catch (error) {
+      console.error("Gagal menghapus permanen baris VOID:", error);
+      alert(
+        error instanceof Error
+          ? error.message
+          : "Gagal menghapus permanen baris transaksi VOID."
+      );
+    } finally {
+      setDeletingVoidLoading(false);
+    }
+  };
+
+  const voidCount = transaksiList.filter((item) => isVoidedTx(item)).length;
+  const isVoidVisible = showVoid || filterStatus === "void";
+
   const filteredTransaksi = transaksiList.filter((item) => {
     const tanggalItem = normalizeDateIso(item.tanggal, { fallbackToday: false });
     const bulanItem = normalizePeriode(item.periode, tanggalItem);
@@ -1321,6 +1370,10 @@ export default function AdminDashboard() {
     const akunItem = normalizeAkunLabel(item.akun, String(item.keterangan || ""));
     const voided = isVoidedTx(item);
     const closed = isTxClosed(item);
+
+    if (voided && !isVoidVisible) {
+      return false;
+    }
 
     const matchBulan = filterBulan === "semua" || bulanItem === filterBulan;
 
@@ -1357,7 +1410,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     setVisibleCount(20);
-  }, [filterBulan, filterJenis, filterPos, filterAkun, filterStatus, searchQuery]);
+  }, [filterBulan, filterJenis, filterPos, filterAkun, filterStatus, showVoid, searchQuery]);
 
   const visibleTransaksi = isPrinting
     ? filteredTransaksi
@@ -1369,6 +1422,7 @@ export default function AdminDashboard() {
     filterPos !== "semua" ||
     filterAkun !== "semua" ||
     filterStatus !== "semua" ||
+    showVoid ||
     searchQuery.trim() !== "";
 
   const totalMasukFilter = filteredTransaksi.reduce((acc, item) => {
@@ -2076,6 +2130,7 @@ export default function AdminDashboard() {
                       setFilterPos("semua");
                       setFilterAkun("semua");
                       setFilterStatus("semua");
+                      setShowVoid(false);
                       setSearchQuery("");
                     }}
                     className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition"
@@ -2154,7 +2209,13 @@ export default function AdminDashboard() {
 
                 <select
                   value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
+                  onChange={(e) => {
+                    const nextStatus = e.target.value;
+                    setFilterStatus(nextStatus);
+                    if (nextStatus === "void") {
+                      setShowVoid(true);
+                    }
+                  }}
                   className="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold text-slate-700"
                 >
                   <option value="semua">Semua Status</option>
@@ -2163,6 +2224,39 @@ export default function AdminDashboard() {
                   <option value="void">VOID</option>
                 </select>
               </div>
+            </div>
+
+            <div className="print:hidden flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !isVoidVisible;
+                  setShowVoid(next);
+                  if (!next && filterStatus === "void") {
+                    setFilterStatus("semua");
+                  }
+                }}
+                aria-pressed={isVoidVisible}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition ${
+                  isVoidVisible
+                    ? "bg-rose-600 hover:bg-rose-700 text-white border-rose-600 shadow-sm"
+                    : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300"
+                }`}
+              >
+                <span>
+                  {isVoidVisible ? "Sembunyikan VOID" : `Tampilkan VOID (${voidCount})`}
+                </span>
+                {isVoidVisible && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-white/20 text-white text-[10px] font-bold">
+                    {voidCount}
+                  </span>
+                )}
+              </button>
+              <span className="text-[11px] text-slate-500">
+                {isVoidVisible
+                  ? "Menampilkan transaksi berstatus VOID (Audit & hapus permanen)."
+                  : "Transaksi VOID disembunyikan secara default agar daftar ringkas."}
+              </span>
             </div>
           </div>
 
@@ -2202,348 +2296,198 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Tampilan Kartu Mobile (md:hidden print:hidden) */}
-          <div className="md:hidden print:hidden space-y-3">
-            {loadingData ? (
-              <div className="p-6 text-center text-xs text-slate-400 rounded-2xl border border-slate-100 bg-slate-50/50">
-                Memuat data transaksi dari Google Sheets...
-              </div>
-            ) : visibleTransaksi.length > 0 ? (
-              visibleTransaksi.map((item, idx) => {
-                const closed = isTxClosed(item);
-                const voided = isVoidedTx(item);
-                const isMasuk = String(item.jenis).toLowerCase().includes("masuk");
-                const periodeLabel =
-                  item.periode ||
-                  (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "-");
-                const posLabel = normalizePosDanaLabel(
-                  item.kategori,
-                  String(item.keterangan || "")
-                );
-                const akunLabel = normalizeAkunLabel(
-                  item.akun,
-                  String(item.keterangan || "")
-                );
-
-                return (
-                  <div
-                    key={`${item.id_transaksi || "tx-m"}-${idx}`}
-                    className={`p-4 rounded-2xl border space-y-2.5 ${
-                      voided
-                        ? "bg-rose-50/50 border-rose-200 opacity-80"
-                        : "bg-slate-50/60 border-slate-200"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="font-mono text-[11px] font-bold text-emerald-700 block truncate">
-                          {item.id_transaksi || "-"}
-                        </span>
-                        <span className="text-[11px] text-slate-500">
-                          {item.tanggal ? String(item.tanggal).split("T")[0] : "-"} &bull;{" "}
-                          {periodeLabel}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-semibold text-[10px] ${
-                            voided
-                              ? "bg-slate-200 text-slate-600"
-                              : isMasuk
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-rose-100 text-rose-800"
-                          }`}
-                        >
-                          {voided ? "Dibatalkan" : item.jenis || "Masuk"}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            voided
-                              ? "bg-rose-700 text-white"
-                              : closed
-                              ? "bg-slate-800 text-white"
-                              : "bg-emerald-100 text-emerald-800"
-                          }`}
-                        >
-                          {voided ? "VOID" : closed ? "CLOSED" : "OPEN"}
-                        </span>
-                      </div>
-                    </div>
-
-                    <p
-                      className={`text-xs font-semibold leading-relaxed ${
-                        voided ? "line-through text-slate-500" : "text-slate-900"
-                      }`}
-                    >
-                      {item.keterangan || "-"}
-                    </p>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-[10px] font-semibold text-slate-700">
-                          {posLabel}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                            akunLabel === "Bank / QRIS"
-                              ? "bg-sky-50 text-sky-800 border border-sky-200"
-                              : "bg-amber-50 text-amber-800 border border-amber-200"
-                          }`}
-                        >
-                          {akunLabel}
-                        </span>
-                      </div>
-                      <strong
-                        className={`text-sm font-extrabold whitespace-nowrap ${
-                          voided
-                            ? "line-through text-slate-400"
-                            : isMasuk
-                            ? "text-[#047857]"
-                            : "text-rose-700"
-                        }`}
-                      >
-                        Rp {Math.abs(parseNominal(item.nominal || 0)).toLocaleString("id-ID")}
-                      </strong>
-                    </div>
-
-                    <div className="pt-2.5 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        {item.bukti_url ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setViewingNota({
-                                url: String(item.bukti_url),
-                                title: String(item.keterangan || "Bukti Nota"),
-                                id: String(item.id_transaksi || "-"),
-                              })
-                            }
-                            className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-xs font-semibold transition"
-                          >
-                            🧾 Lihat Nota
-                          </button>
-                        ) : (
-                          <span className="text-[11px] text-slate-400">Tanpa nota</span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {closed ? (
-                          <span className="text-[11px] font-semibold text-slate-400">
-                            🔒 Terkunci
-                          </span>
-                        ) : voided ? (
-                          <span className="text-[11px] font-semibold text-rose-600">
-                            Audit VOID
-                          </span>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditModal(item)}
-                              className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-semibold transition shadow-sm"
-                            >
-                              Edit
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenVoidModal(item)}
-                              className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold transition shadow-sm"
-                            >
-                              Hapus (VOID)
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            ) : (
-              <div className="p-6 text-center text-xs text-slate-400 rounded-2xl border border-slate-100 bg-slate-50/50">
-                Tidak ada data transaksi.
-              </div>
-            )}
-          </div>
-
-          {/* Tampilan Tabel Desktop & Cetak */}
-          <div className="hidden md:block print:block overflow-x-auto print:overflow-visible">
-            <table className="w-full text-left text-xs text-slate-600">
-              <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200 print:bg-slate-100 print:text-slate-800">
-                <tr>
-                  <th className="p-3">ID Transaksi</th>
-                  <th className="p-3">Tanggal</th>
-                  <th className="p-3">Jenis</th>
-                  <th className="p-3">Pos Dana</th>
-                  <th className="p-3">Akun Kas</th>
-                  <th className="p-3">Keterangan / Uraian</th>
-                  <th className="p-3">Nota</th>
-                  <th className="p-3 text-right">Nominal (Rp)</th>
-                  <th className="p-3">Periode &amp; Buku</th>
-                  <th className="print:hidden p-3 text-center">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 print:divide-slate-200">
-                {loadingData ? (
+          {/* Tabel Riwayat Mutasi Kas Menyamping (Konsisten di HP & Desktop) */}
+          <div className="space-y-2">
+            <div className="overflow-x-auto max-h-[480px] overflow-y-auto rounded-2xl border border-slate-200 bg-white print:overflow-visible print:max-h-none print:border-0 print:rounded-none">
+              <table className="w-full min-w-[980px] print:min-w-0 text-left text-xs text-slate-600">
+                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)] print:static print:shadow-none print:bg-slate-100 print:text-slate-800">
                   <tr>
-                    <td colSpan={10} className="p-8 text-center text-slate-400">
-                      Memuat data transaksi dari Google Sheets...
-                    </td>
+                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">ID Transaksi</th>
+                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Tanggal</th>
+                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Jenis</th>
+                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Pos Dana</th>
+                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Akun Kas</th>
+                    <th className="p-3 bg-slate-50 print:bg-slate-100 min-w-[200px]">Keterangan / Uraian</th>
+                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Nota</th>
+                    <th className="p-3 bg-slate-50 print:bg-slate-100 text-right whitespace-nowrap">Nominal (Rp)</th>
+                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Periode &amp; Buku</th>
+                    <th className="print:hidden p-3 bg-slate-50 text-center whitespace-nowrap">Aksi</th>
                   </tr>
-                ) : visibleTransaksi.length > 0 ? (
-                  visibleTransaksi.map((item, idx) => {
-                    const closed = isTxClosed(item);
-                    const voided = isVoidedTx(item);
-                    const periodeLabel =
-                      item.periode ||
-                      (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "-");
-                    const posLabel = normalizePosDanaLabel(
-                      item.kategori,
-                      String(item.keterangan || "")
-                    );
-                    const akunLabel = normalizeAkunLabel(
-                      item.akun,
-                      String(item.keterangan || "")
-                    );
+                </thead>
+                <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                  {loadingData ? (
+                    <tr>
+                      <td colSpan={10} className="p-8 text-center text-slate-400">
+                        Memuat data transaksi dari Google Sheets...
+                      </td>
+                    </tr>
+                  ) : visibleTransaksi.length > 0 ? (
+                    visibleTransaksi.map((item, idx) => {
+                      const closed = isTxClosed(item);
+                      const voided = isVoidedTx(item);
+                      const periodeLabel =
+                        item.periode ||
+                        (item.tanggal ? String(item.tanggal).split("T")[0].slice(0, 7) : "-");
+                      const posLabel = normalizePosDanaLabel(
+                        item.kategori,
+                        String(item.keterangan || "")
+                      );
+                      const akunLabel = normalizeAkunLabel(
+                        item.akun,
+                        String(item.keterangan || "")
+                      );
 
-                    return (
-                      <tr
-                        key={`${item.id_transaksi || "tx"}-${idx}`}
-                        className={`transition ${
-                          voided ? "bg-rose-50/40 opacity-70" : "hover:bg-slate-50"
-                        }`}
-                      >
-                        <td className="p-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">
-                          {item.id_transaksi || "-"}
-                        </td>
-                        <td className="p-3 whitespace-nowrap">
-                          {item.tanggal ? String(item.tanggal).split("T")[0] : "-"}
-                        </td>
-                        <td className="p-3 whitespace-nowrap">
-                          <span
-                            className={`px-2.5 py-1 rounded-full font-semibold text-[10px] print:px-0 print:py-0 print:bg-transparent ${
-                              voided
-                                ? "bg-slate-200 text-slate-600"
-                                : String(item.jenis).toLowerCase().includes("masuk")
-                                ? "bg-emerald-100 text-emerald-800 print:text-emerald-800"
-                                : "bg-rose-100 text-rose-800 print:text-rose-700"
-                            }`}
-                          >
-                            {voided ? "Dibatalkan" : item.jenis || "Masuk"}
-                          </span>
-                        </td>
-                        <td className="p-3 whitespace-nowrap">
-                          <span className="font-semibold text-slate-700">{posLabel}</span>
-                        </td>
-                        <td className="p-3 whitespace-nowrap">
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                              akunLabel === "Bank / QRIS"
-                                ? "bg-sky-50 text-sky-800 border border-sky-200"
-                                : "bg-amber-50 text-amber-800 border border-amber-200"
-                            }`}
-                          >
-                            {akunLabel}
-                          </span>
-                        </td>
-                        <td className="p-3">
-                          <div
-                            className={`font-medium ${
-                              voided ? "line-through text-slate-500" : "text-slate-800"
-                            }`}
-                          >
-                            {item.keterangan || "-"}
-                          </div>
-                        </td>
-                        <td className="p-3 whitespace-nowrap">
-                          {item.bukti_url ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setViewingNota({
-                                    url: String(item.bukti_url),
-                                    title: String(item.keterangan || "Bukti Nota"),
-                                    id: String(item.id_transaksi || "-"),
-                                  })
-                                }
-                                className="print:hidden px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[11px] font-semibold transition"
-                              >
-                                🧾 Lihat Nota
-                              </button>
-                              <span className="hidden print:inline text-[11px] font-medium text-slate-700">
-                                Terlampir
-                              </span>
-                            </>
-                          ) : (
-                            <span className="text-[11px] text-slate-400">-</span>
-                          )}
-                        </td>
-                        <td
-                          className={`p-3 text-right font-bold whitespace-nowrap ${
-                            voided ? "line-through text-slate-400" : "text-slate-800"
+                      return (
+                        <tr
+                          key={`${item.id_transaksi || "tx"}-${idx}`}
+                          className={`transition ${
+                            voided ? "bg-rose-50/40 opacity-80" : "hover:bg-slate-50"
                           }`}
                         >
-                          Rp {Math.abs(parseNominal(item.nominal || 0)).toLocaleString("id-ID")}
-                        </td>
-                        <td className="p-3 whitespace-nowrap">
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-mono text-[11px] text-slate-700">
-                              {periodeLabel}
-                            </span>
+                          <td className="p-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                            {item.id_transaksi || "-"}
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            {item.tanggal ? String(item.tanggal).split("T")[0] : "-"}
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
                             <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              className={`px-2.5 py-1 rounded-full font-semibold text-[10px] print:px-0 print:py-0 print:bg-transparent ${
                                 voided
-                                  ? "bg-rose-700 text-white"
-                                  : closed
-                                  ? "bg-slate-800 text-white"
-                                  : "bg-emerald-100 text-emerald-800"
+                                  ? "bg-slate-200 text-slate-600"
+                                  : String(item.jenis).toLowerCase().includes("masuk")
+                                  ? "bg-emerald-100 text-emerald-800 print:text-emerald-800"
+                                  : "bg-rose-100 text-rose-800 print:text-rose-700"
                               }`}
                             >
-                              {voided ? "VOID" : closed ? "CLOSED" : "OPEN"}
+                              {voided ? "Dibatalkan" : item.jenis || "Masuk"}
                             </span>
-                          </div>
-                        </td>
-                        <td className="print:hidden p-3 text-center space-x-2 whitespace-nowrap">
-                          {closed ? (
-                            <span className="text-[11px] font-semibold text-slate-400">
-                              🔒 Terkunci
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            <span className="font-semibold text-slate-700">{posLabel}</span>
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            <span
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                                akunLabel === "Bank / QRIS"
+                                  ? "bg-sky-50 text-sky-800 border border-sky-200"
+                                  : "bg-amber-50 text-amber-800 border border-amber-200"
+                              }`}
+                            >
+                              {akunLabel}
                             </span>
-                          ) : voided ? (
-                            <span className="text-[11px] font-semibold text-rose-600">
-                              Audit VOID
-                            </span>
-                          ) : (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEditModal(item)}
-                                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold transition shadow-sm"
+                          </td>
+                          <td className="p-3 min-w-[200px] max-w-[300px]">
+                            <div
+                              className={`font-medium leading-snug ${
+                                voided ? "line-through text-slate-500" : "text-slate-800"
+                              }`}
+                            >
+                              {item.keterangan || "-"}
+                            </div>
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            {item.bukti_url ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setViewingNota({
+                                      url: String(item.bukti_url),
+                                      title: String(item.keterangan || "Bukti Nota"),
+                                      id: String(item.id_transaksi || "-"),
+                                    })
+                                  }
+                                  className="print:hidden px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-[#047857] border border-emerald-200 text-[11px] font-semibold transition"
+                                >
+                                  🧾 Lihat Nota
+                                </button>
+                                <span className="hidden print:inline text-[11px] font-medium text-slate-700">
+                                  Terlampir
+                                </span>
+                              </>
+                            ) : (
+                              <span className="text-[11px] text-slate-400">-</span>
+                            )}
+                          </td>
+                          <td
+                            className={`p-3 text-right font-bold whitespace-nowrap ${
+                              voided ? "line-through text-slate-400" : "text-slate-800"
+                            }`}
+                          >
+                            Rp {Math.abs(parseNominal(item.nominal || 0)).toLocaleString("id-ID")}
+                          </td>
+                          <td className="p-3 whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-[11px] text-slate-700">
+                                {periodeLabel}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                  voided
+                                    ? "bg-rose-700 text-white"
+                                    : closed
+                                    ? "bg-slate-800 text-white"
+                                    : "bg-emerald-100 text-emerald-800"
+                                }`}
                               >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleOpenVoidModal(item)}
-                                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition shadow-sm"
-                              >
-                                Hapus
-                              </button>
-                            </>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                ) : (
-                  <tr>
-                    <td colSpan={10} className="p-8 text-center text-slate-400">
-                      Tidak ada data transaksi.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
+                                {voided ? "VOID" : closed ? "CLOSED" : "OPEN"}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="print:hidden p-3 text-center whitespace-nowrap">
+                            {closed ? (
+                              <span className="text-[11px] font-semibold text-slate-400">
+                                🔒 Terkunci
+                              </span>
+                            ) : voided ? (
+                              <div className="inline-flex items-center justify-center gap-2">
+                                <span className="text-[11px] font-semibold text-rose-600">
+                                  Audit VOID
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenDeleteVoidModal(item)}
+                                  className="px-2.5 py-1 bg-rose-700 hover:bg-rose-800 text-white rounded-lg text-[11px] font-semibold transition shadow-sm"
+                                >
+                                  Hapus Permanen
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="inline-flex items-center justify-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditModal(item)}
+                                  className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-semibold transition shadow-sm"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenVoidModal(item)}
+                                  className="px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition shadow-sm"
+                                >
+                                  Hapus
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr>
+                      <td colSpan={10} className="p-8 text-center text-slate-400">
+                        Tidak ada data transaksi.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="md:hidden print:hidden text-[11px] text-slate-500 text-center">
+              Geser tabel ke kiri/kanan untuk melihat seluruh kolom, atau gulir atas/bawah di dalam kotak.
+            </p>
           </div>
 
           {filteredTransaksi.length > 20 && (
@@ -3033,6 +2977,82 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL KONFIRMASI HAPUS PERMANEN TRANSAKSI VOID */}
+      {deletingVoidTx && (
+        <div
+          className="print:hidden fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-sm p-4 overflow-y-auto"
+          onClick={handleCloseDeleteVoidModal}
+        >
+          <div
+            className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-rose-200 text-slate-800 my-auto space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div>
+              <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-rose-800 bg-rose-100 border border-rose-300 px-2.5 py-0.5 rounded-full">
+                Tindakan Permanen • Tidak Dapat Dibatalkan
+              </span>
+              <h3 className="text-lg font-bold text-[#0b1c30] mt-2">
+                Hapus Permanen Transaksi VOID?
+              </h3>
+              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                Anda akan menghapus baris fisik transaksi{" "}
+                <strong className="font-mono text-rose-700">
+                  {deletingVoidTx.id_transaksi || "-"}
+                </strong>{" "}
+                dari sheet <strong className="text-slate-900">Kas</strong> di Google Sheets. Data
+                audit VOID pada baris ini akan hilang permanen dan tidak dapat dipulihkan.
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200 text-xs space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono font-bold text-rose-800">
+                  {deletingVoidTx.id_transaksi || "-"}
+                </span>
+                <span className="text-slate-600">
+                  {deletingVoidTx.tanggal ? String(deletingVoidTx.tanggal).split("T")[0] : "-"} &bull;{" "}
+                  {deletingVoidTx.periode || "-"}
+                </span>
+              </div>
+              <p className="font-semibold text-slate-900 line-through">
+                {deletingVoidTx.keterangan || "-"}
+              </p>
+              <p className="text-[11px] text-slate-600">
+                Pos:{" "}
+                {normalizePosDanaLabel(
+                  deletingVoidTx.kategori,
+                  String(deletingVoidTx.keterangan || "")
+                )}{" "}
+                &bull;{" "}
+                {normalizeAkunLabel(
+                  deletingVoidTx.akun,
+                  String(deletingVoidTx.keterangan || "")
+                )}
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={handleCloseDeleteVoidModal}
+                disabled={deletingVoidLoading}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium transition disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDeleteVoid}
+                disabled={deletingVoidLoading}
+                className="px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold transition shadow-sm disabled:opacity-50"
+              >
+                {deletingVoidLoading ? "Menghapus Permanen..." : "Ya, Hapus Permanen"}
+              </button>
+            </div>
           </div>
         </div>
       )}

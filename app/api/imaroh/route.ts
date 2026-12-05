@@ -15,7 +15,12 @@ import {
   normalizePeriode,
   parseNominal,
 } from "@/lib/kas-parser";
-import { getKasTransactions } from "@/lib/sheets";
+import {
+  getKasTransactions,
+  getTutupBukuPeriodes,
+  isVoidedSheetTx,
+  recalculatePeriodeSummary,
+} from "@/lib/sheets";
 
 const ALLOWED_ACTIONS = new Set([
   "tambahKas",
@@ -437,6 +442,55 @@ export async function POST(request: Request) {
       forwardPayload.keterangan = normalizeTextField(body?.keterangan);
     }
 
+    let hapusKasPeriode: string | undefined;
+    if (action === "hapusKas") {
+      const idTransaksi = normalizeTextField(body?.id_transaksi || body?.id);
+      if (!idTransaksi) {
+        return NextResponse.json(
+          { ok: false, error: "ID transaksi wajib disertakan untuk menghapus baris kas." },
+          { status: 400 }
+        );
+      }
+      forwardPayload.id_transaksi = idTransaksi;
+
+      const [existingKas, periodes] = await Promise.all([
+        getKasTransactions().catch(() => null),
+        getTutupBukuPeriodes().catch(() => null),
+      ]);
+      if (Array.isArray(existingKas)) {
+        const target = existingKas.find(
+          (tx) => String(tx.id_transaksi || "").trim() === idTransaksi
+        );
+        if (!target) {
+          return NextResponse.json(
+            { ok: false, error: `Transaksi ${idTransaksi} tidak ditemukan.` },
+            { status: 404 }
+          );
+        }
+        if (!isVoidedSheetTx(target)) {
+          return NextResponse.json(
+            {
+              ok: false,
+              error: `Transaksi ${idTransaksi} belum berstatus VOID. Hanya baris VOID yang dapat dihapus permanen.`,
+            },
+            { status: 409 }
+          );
+        }
+        const targetPeriode =
+          normalizePeriode(target.periode, target.tanggal) || String(target.periode || "").trim();
+        const targetPeriodeRecord = Array.isArray(periodes)
+          ? periodes.find((p) => p.periode === targetPeriode)
+          : undefined;
+        if (target.status_buku === "CLOSED" || targetPeriodeRecord?.status === "CLOSED") {
+          return NextResponse.json(
+            { ok: false, error: `Transaksi ${idTransaksi} berada pada periode CLOSED dan terkunci.` },
+            { status: 409 }
+          );
+        }
+        hapusKasPeriode = targetPeriode || undefined;
+      }
+    }
+
     const gasResponse = await fetch(scriptUrl, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=UTF-8" },
@@ -477,6 +531,10 @@ export async function POST(request: Request) {
         },
         { status: 400 }
       );
+    }
+
+    if (action === "hapusKas" && hapusKasPeriode) {
+      await recalculatePeriodeSummary(hapusKasPeriode).catch(() => null);
     }
 
     clearImarohServerCache();

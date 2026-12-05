@@ -836,3 +836,77 @@ export async function voidKasTransactionRow(
     }
   }
 }
+
+async function getKasSheetId(): Promise<number> {
+  const meta = await sheetsRequest<{
+    sheets?: Array<{ properties?: { sheetId?: number; title?: string } }>;
+  }>("/?fields=sheets(properties(sheetId,title))");
+
+  const kasSheet = meta.sheets?.find((s) => s.properties?.title === "Kas");
+  const sheetId = kasSheet?.properties?.sheetId;
+  if (typeof sheetId !== "number" || !Number.isInteger(sheetId)) {
+    throw new Error('Sheet "Kas" tidak ditemukan pada spreadsheet.');
+  }
+  return sheetId;
+}
+
+export async function deleteVoidKasTransactionRow(input: {
+  rowIndex: number;
+  idTransaksi: string;
+  periode?: string;
+}): Promise<void> {
+  const { rowIndex, idTransaksi, periode } = input;
+  if (!Number.isInteger(rowIndex) || rowIndex < 2) {
+    throw new Error("Nomor baris transaksi tidak valid untuk penghapusan permanen.");
+  }
+
+  // Verifikasi ulang baris target tepat sebelum deleteDimension agar aman dari pergeseran baris
+  const rowRes = await sheetsRequest<{
+    values?: Array<Array<string | number | boolean | null>>;
+  }>(`/values/${encodeURIComponent(`Kas!A${rowIndex}:J${rowIndex}`)}?valueRenderOption=UNFORMATTED_VALUE`);
+  const row = rowRes.values?.[0];
+  if (!row) {
+    throw new Error(`Baris transaksi ${idTransaksi} pada baris ${rowIndex} tidak ditemukan.`);
+  }
+
+  const rowId = String(row[0] ?? "").trim();
+  const rowKet = String(row[2] ?? "").trim();
+  const rowStatus = normalizeKasStatusBuku(row[9]);
+  if (rowId && rowId !== idTransaksi) {
+    throw new Error(
+      `Baris Google Sheets bergeser (ditemukan ${rowId}, diharapkan ${idTransaksi}). Silakan sinkronkan ulang data.`
+    );
+  }
+  if (!isVoidedSheetTx({ status_buku: rowStatus, keterangan: rowKet })) {
+    throw new Error(`Transaksi ${idTransaksi} belum berstatus VOID sehingga tidak dapat dihapus permanen.`);
+  }
+  if (rowStatus === "CLOSED") {
+    throw new Error(`Transaksi ${idTransaksi} berstatus CLOSED dan terkunci.`);
+  }
+
+  const sheetId = await getKasSheetId();
+  await sheetsRequest(":batchUpdate", {
+    method: "POST",
+    body: JSON.stringify({
+      requests: [
+        {
+          deleteDimension: {
+            range: {
+              sheetId,
+              dimension: "ROWS",
+              startIndex: rowIndex - 1,
+              endIndex: rowIndex,
+            },
+          },
+        },
+      ],
+    }),
+  });
+
+  if (periode) {
+    const normalizedPeriode = normalizePeriodeShared(periode, undefined, { fallbackToday: false });
+    if (normalizedPeriode) {
+      await recalculatePeriodeSummary(normalizedPeriode).catch(() => null);
+    }
+  }
+}

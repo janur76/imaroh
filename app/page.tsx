@@ -926,21 +926,21 @@ export default function PublicPortal() {
               </div>
             </div>
 
-            {/* Tampilan Tabel Mobile Menyerupai Admin (md:hidden, Scroll Horizontal & Vertikal ~10 Baris) */}
-            <div className="md:hidden space-y-2">
-              <div className="max-h-[465px] overflow-y-auto overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-                <table className="w-full min-w-[880px] text-left text-xs text-slate-600">
+            {/* Tampilan Tabel Mutasi Kas Terbaru (Identik di HP & Desktop, 9 Kolom tanpa Aksi) */}
+            <div className="space-y-2">
+              <div className="overflow-x-auto max-h-[480px] overflow-y-auto rounded-2xl border border-slate-200 bg-white">
+                <table className="w-full min-w-[920px] text-left text-xs text-slate-600">
                   <thead className="sticky top-0 z-10 bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)]">
                     <tr>
-                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">ID Transaksi</th>
-                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Tanggal</th>
-                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Jenis</th>
-                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Pos Dana</th>
-                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Akun Kas</th>
-                      <th className="p-2.5 bg-slate-50 min-w-[200px]">Keterangan / Uraian</th>
-                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Nota</th>
-                      <th className="p-2.5 bg-slate-50 text-right whitespace-nowrap">Nominal (Rp)</th>
-                      <th className="p-2.5 bg-slate-50 whitespace-nowrap">Periode &amp; Buku</th>
+                      <th className="p-3 bg-slate-50 whitespace-nowrap">ID Transaksi</th>
+                      <th className="p-3 bg-slate-50 whitespace-nowrap">Tanggal</th>
+                      <th className="p-3 bg-slate-50 whitespace-nowrap">Jenis</th>
+                      <th className="p-3 bg-slate-50 whitespace-nowrap">Pos Dana</th>
+                      <th className="p-3 bg-slate-50 whitespace-nowrap">Akun Kas</th>
+                      <th className="p-3 bg-slate-50 min-w-[200px]">Keterangan / Uraian</th>
+                      <th className="p-3 bg-slate-50 whitespace-nowrap">Nota</th>
+                      <th className="p-3 bg-slate-50 text-right whitespace-nowrap">Nominal (Rp)</th>
+                      <th className="p-3 bg-slate-50 whitespace-nowrap">Periode &amp; Buku</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -965,18 +965,18 @@ export default function PublicPortal() {
 
                         return (
                           <tr
-                            key={item.id_transaksi || item.id || `m-${idx}`}
+                            key={item.id_transaksi || item.id || `kas-${idx}`}
                             className="hover:bg-slate-50 transition"
                           >
-                            <td className="p-2.5 font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                            <td className="p-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">
                               {item.id_transaksi || item.id || "-"}
                             </td>
-                            <td className="p-2.5 whitespace-nowrap font-medium text-slate-700">
+                            <td className="p-3 whitespace-nowrap font-medium text-slate-700">
                               {tglLabel}
                             </td>
-                            <td className="p-2.5 whitespace-nowrap">
+                            <td className="p-3 whitespace-nowrap">
                               <span
-                                className={`px-2.5 py-0.5 rounded-full font-semibold text-[10px] ${
+                                className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${
                                   isMasuk
                                     ? "bg-emerald-100 text-emerald-800"
                                     : "bg-rose-100 text-rose-800"
@@ -985,10 +985,10 @@ export default function PublicPortal() {
                                 {jenisNorm}
                               </span>
                             </td>
-                            <td className="p-2.5 whitespace-nowrap">
+                            <td className="p-3 whitespace-nowrap">
                               <span className="font-semibold text-slate-700">{posDana}</span>
                             </td>
-                            <td className="p-2.5 whitespace-nowrap">
+                            <td className="p-3 whitespace-nowrap">
                               <span
                                 className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
                                   akunKas === "Bank / QRIS"
@@ -999,12 +999,12 @@ export default function PublicPortal() {
                                 {akunKas}
                               </span>
                             </td>
-                            <td className="p-2.5 min-w-[200px] max-w-[280px]">
+                            <td className="p-3 min-w-[200px] max-w-[300px]">
                               <div className="font-medium text-slate-800 leading-snug">
                                 {item.keterangan || "-"}
                               </div>
                             </td>
-                            <td className="p-2.5 whitespace-nowrap">
+                            <td className="p-3 whitespace-nowrap">
                               {item.bukti_url ? (
                                 <button
                                   type="button"
@@ -1025,13 +1025,13 @@ export default function PublicPortal() {
                               )}
                             </td>
                             <td
-                              className={`p-2.5 text-right font-bold whitespace-nowrap ${
+                              className={`p-3 text-right font-bold whitespace-nowrap ${
                                 isMasuk ? "text-[#047857]" : "text-rose-700"
                               }`}
                             >
                               Rp {getItemNominal(item).toLocaleString("id-ID")}
                             </td>
-                            <td className="p-2.5 whitespace-nowrap">
+                            <td className="p-3 whitespace-nowrap">
                               <div className="flex items-center gap-1.5">
                                 <span className="font-mono text-[11px] text-slate-700">
                                   {periodeLabel}
@@ -1060,79 +1060,9 @@ export default function PublicPortal() {
                   </tbody>
                 </table>
               </div>
-              <p className="text-[11px] text-slate-500 text-center">
+              <p className="md:hidden text-[11px] text-slate-500 text-center">
                 Geser tabel ke kiri/kanan untuk melihat seluruh kolom, atau gulir atas/bawah di dalam kotak.
               </p>
-            </div>
-
-            {/* Tampilan Tabel Desktop (hidden md:block) */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left text-xs text-slate-600">
-                <thead className="bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200">
-                  <tr>
-                    <th className="p-3 whitespace-nowrap">ID Transaksi</th>
-                    <th className="p-3 whitespace-nowrap">Tanggal</th>
-                    <th className="p-3">Keterangan &amp; Pos Dana</th>
-                    <th className="p-3 whitespace-nowrap">Jenis</th>
-                    <th className="p-3 text-right whitespace-nowrap">Nominal (Rp)</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {loading && kasList.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="p-8 text-center text-slate-400">
-                        Memuat data mutasi kas...
-                      </td>
-                    </tr>
-                  ) : visibleKasList.length > 0 ? (
-                    visibleKasList.map((item, idx) => {
-                      const jenisNorm = normalizeJenisKas(item.jenis);
-                      const isMasuk = jenisNorm === "Masuk";
-                      return (
-                      <tr
-                        key={item.id_transaksi || item.id || idx}
-                        className="hover:bg-slate-50 transition"
-                      >
-                        <td className="p-3 whitespace-nowrap font-mono font-semibold text-emerald-700">
-                          {item.id_transaksi || item.id || "-"}
-                        </td>
-                        <td className="p-3 whitespace-nowrap font-medium text-slate-700">
-                          {getItemDateDisplay(item)}
-                        </td>
-                        <td className="p-3">
-                          <div className="font-semibold text-slate-900">
-                            {item.keterangan || "-"}
-                          </div>
-                          <span className="inline-block mt-0.5 text-[10px] font-medium text-slate-500">
-                            Pos: {resolvePosDana(item)} &bull; {resolveAkunKas(item)}
-                          </span>
-                        </td>
-                        <td className="p-3 whitespace-nowrap">
-                          <span
-                            className={`px-2.5 py-1 rounded-full font-semibold text-[10px] ${
-                              isMasuk
-                                ? "bg-emerald-100 text-emerald-800"
-                                : "bg-rose-100 text-rose-800"
-                            }`}
-                          >
-                            {jenisNorm}
-                          </span>
-                        </td>
-                        <td className="p-3 text-right font-bold text-slate-900 whitespace-nowrap">
-                          Rp {getItemNominal(item).toLocaleString("id-ID")}
-                        </td>
-                      </tr>
-                    );
-                    })
-                  ) : (
-                    <tr>
-                      <td colSpan={5} className="p-8 text-center text-slate-400">
-                        Belum ada data kas yang sesuai dengan filter ini.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
             </div>
 
             {filteredKasList.length > 20 && (

@@ -12,6 +12,7 @@ import {
 } from "@/lib/kas-parser";
 import {
   createKasTransaction,
+  deleteVoidKasTransactionRow,
   executeTutupBukuAction,
   getKasTransactions,
   getTutupBukuPeriodes,
@@ -564,6 +565,63 @@ export async function POST(request: Request) {
       return NextResponse.json({
         ok: true,
         message: `Transaksi ${idTransaksi} dibatalkan (VOID) dengan jejak audit tercatat.`,
+      });
+    }
+
+    if (action === "DELETE_VOID_TRANSACTION" || action === "PERMANENT_DELETE_VOID") {
+      const idTransaksi = String(body.id_transaksi || "").trim();
+      if (!idTransaksi) {
+        return NextResponse.json(
+          { ok: false, error: "ID transaksi wajib diisi." },
+          { status: 400 }
+        );
+      }
+
+      const [existingTransactions, periodes] = await Promise.all([
+        getKasTransactions(),
+        getTutupBukuPeriodes(),
+      ]);
+      const target = existingTransactions.find(
+        (tx) => String(tx.id_transaksi || "").trim() === idTransaksi
+      );
+
+      if (!target) {
+        return NextResponse.json(
+          { ok: false, error: `Transaksi ${idTransaksi} tidak ditemukan.` },
+          { status: 404 }
+        );
+      }
+
+      if (!isVoidedTransaction(target as unknown as Record<string, unknown>)) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: `Transaksi ${idTransaksi} bukan berstatus VOID. Batalkan (VOID) terlebih dahulu sebelum menghapus permanen.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      const targetPeriode =
+        normalizePeriode(target.periode, target.tanggal) || String(target.periode || "").trim();
+      const targetPeriodeRecord = periodes.find((p) => p.periode === targetPeriode);
+      if (target.status_buku === "CLOSED" || targetPeriodeRecord?.status === "CLOSED") {
+        return NextResponse.json(
+          { ok: false, error: `Transaksi ${idTransaksi} berada pada periode CLOSED dan terkunci.` },
+          { status: 409 }
+        );
+      }
+
+      await deleteVoidKasTransactionRow({
+        rowIndex: target.rowIndex,
+        idTransaksi,
+        periode: targetPeriode,
+      });
+      clearImarohServerCache();
+
+      return NextResponse.json({
+        ok: true,
+        message: `Baris transaksi VOID ${idTransaksi} berhasil dihapus permanen dari Google Sheets.`,
       });
     }
 
