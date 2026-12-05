@@ -45,11 +45,20 @@ function getPublicKondisiBadgeClass(kondisi?: string): string {
 }
 
 function normalizeWaPhone(raw?: string): string {
-  const digits = String(raw || "").replace(/\D/g, "");
+  const firstSegment = String(raw || "").split(/[/,;]+/)[0] || "";
+  const digits = firstSegment.replace(/\D/g, "");
   if (!digits) return "";
-  if (digits.startsWith("0")) return `62${digits.slice(1)}`;
-  if (digits.startsWith("62")) return digits;
-  return `62${digits}`;
+
+  const normalized = digits.startsWith("0")
+    ? `62${digits.slice(1)}`
+    : digits.startsWith("62")
+    ? digits
+    : `62${digits}`;
+
+  if (normalized.length < 9 || normalized.length > 15) {
+    return "";
+  }
+  return normalized;
 }
 
 export default function InventarisPublikSection({
@@ -194,7 +203,7 @@ export default function InventarisPublikSection({
       setCopiedPesan(true);
       setTimeout(() => setCopiedPesan(false), 2000);
     } catch {
-      // Abaikan jika clipboard tidak diizinkan browser
+      alert("Browser membatasi salin otomatis. Silakan klik Kirim via WhatsApp.");
     }
   };
 
@@ -382,7 +391,7 @@ export default function InventarisPublikSection({
 
         {/* Filter Lokasi & Pencarian */}
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-          <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto sm:overflow-visible pb-1 sm:pb-0">
+          <div className="w-full sm:w-auto min-w-0 flex flex-nowrap sm:flex-wrap items-center gap-1.5 overflow-x-auto sm:overflow-visible pb-1 sm:pb-0">
             <button
               type="button"
               onClick={() => setSelectedLokasi("semua")}
@@ -551,7 +560,7 @@ export default function InventarisPublikSection({
 
         {filteredItems.length > 10 && (
           <p className="relative z-10 text-center text-[11px] font-semibold text-[#0369a1]/85">
-            Menampilkan {filteredItems.length} aset — gulir tabel ke atas atau bawah untuk melihat seluruh baris.
+            Menampilkan {filteredItems.length} aset — gulir daftar ke atas atau bawah untuk melihat seluruh baris.
           </p>
         )}
       </section>

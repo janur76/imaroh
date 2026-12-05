@@ -27,17 +27,30 @@ const VALID_INVENTARIS_JENIS = new Set([
   "Inventaris Lainnya",
 ]);
 
-const VALID_INVENTARIS_KONDISI = new Set([
-  "Baik",
-  "Kurang Baik",
-  "Perbaikan",
-  "Rusak",
+const VALID_INVENTARIS_KONDISI_MAP = new Map<string, string>([
+  ["baik", "Baik"],
+  ["kurang baik", "Kurang Baik"],
+  ["perbaikan", "Perbaikan"],
+  ["rusak", "Rusak"],
 ]);
 
 function normalizeTextField(value: unknown): string {
   return String(value ?? "")
     .trim()
     .replace(/\s+/g, " ");
+}
+
+function parseStrictNonNegativeInt(value: unknown): number {
+  if (typeof value === "number") {
+    return Number.isInteger(value) && value >= 0 ? value : NaN;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!/^\d+$/.test(trimmed)) return NaN;
+    const parsed = Number(trimmed);
+    return Number.isSafeInteger(parsed) ? parsed : NaN;
+  }
+  return NaN;
 }
 
 interface ServerCacheEntry {
@@ -199,7 +212,24 @@ export async function POST(request: Request) {
     }
     const sessionEmail = session.email.trim().toLowerCase();
 
-    const body = (await request.json()) as Record<string, unknown>;
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return NextResponse.json(
+        { ok: false, error: "Format body JSON tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+      return NextResponse.json(
+        { ok: false, error: "Payload request harus berupa objek JSON." },
+        { status: 400 }
+      );
+    }
+
+    const body = rawBody as Record<string, unknown>;
     const action = String(body?.action || "").trim();
 
     if (!ALLOWED_ACTIONS.has(action)) {
@@ -246,9 +276,10 @@ export async function POST(request: Request) {
     if (action === "tambahInventaris" || action === "editInventaris") {
       const jenisBarang = normalizeTextField(body?.jenis_barang);
       const namaBarang = normalizeTextField(body?.nama_barang);
-      const kondisi = normalizeTextField(body?.kondisi);
+      const kondisiRaw = normalizeTextField(body?.kondisi);
+      const kondisiCanonical = VALID_INVENTARIS_KONDISI_MAP.get(kondisiRaw.toLowerCase());
       const lokasi = normalizeTextField(body?.lokasi);
-      const jumlahNum = Number(body?.jumlah);
+      const jumlahNum = parseStrictNonNegativeInt(body?.jumlah);
 
       if (action === "editInventaris") {
         const idBarang = normalizeTextField(body?.id_barang);
@@ -289,7 +320,7 @@ export async function POST(request: Request) {
         );
       }
 
-      if (!VALID_INVENTARIS_KONDISI.has(kondisi)) {
+      if (!kondisiCanonical) {
         return NextResponse.json(
           {
             ok: false,
@@ -309,7 +340,7 @@ export async function POST(request: Request) {
       forwardPayload.jenis_barang = jenisBarang;
       forwardPayload.nama_barang = namaBarang;
       forwardPayload.jumlah = jumlahNum;
-      forwardPayload.kondisi = kondisi;
+      forwardPayload.kondisi = kondisiCanonical;
       forwardPayload.lokasi = lokasi;
     } else if (action === "hapusInventaris") {
       const idBarang = normalizeTextField(body?.id_barang);

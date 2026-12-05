@@ -49,6 +49,16 @@ function normalizeSpaces(val: unknown): string {
     .replace(/\s+/g, " ");
 }
 
+function normalizeKondisiOption(val: unknown): (typeof KONDISI_OPTIONS)[number] {
+  const clean = normalizeSpaces(val).toLowerCase();
+  if (clean === "kurang baik") return "Kurang Baik";
+  if (clean === "perbaikan" || clean.includes("perbaikan") || clean.includes("rusak ringan")) {
+    return "Perbaikan";
+  }
+  if (clean === "rusak" || clean.includes("rusak")) return "Rusak";
+  return "Baik";
+}
+
 function getKondisiBadgeClass(kondisi?: string): string {
   const val = String(kondisi || "Baik").trim().toLowerCase();
   if (val === "baik") {
@@ -122,15 +132,27 @@ async function postImarohAction(payload: Record<string, unknown>) {
     body: JSON.stringify(payload),
   });
 
-  const data = (await res.json()) as {
+  const rawText = await res.text();
+  let data: {
     ok?: boolean;
     error?: string;
     message?: string;
     id?: string;
-  };
+  } = {};
+  try {
+    data = JSON.parse(rawText);
+  } catch {
+    data = {};
+  }
+
+  if (res.status === 401) {
+    throw new Error(data.error || "Sesi admin telah berakhir. Silakan login kembali.");
+  }
 
   if (!res.ok || !data.ok) {
-    throw new Error(data.error || "Gagal menyimpan perubahan inventaris ke Google Sheets.");
+    throw new Error(
+      data.error || `Gagal menyimpan perubahan inventaris (HTTP ${res.status}).`
+    );
   }
 
   return data;
@@ -193,7 +215,7 @@ export default function AdminInventaris() {
     setEditingItem({
       ...item,
       jumlah: Number.isFinite(parsedJumlah) ? parsedJumlah : 0,
-      kondisi: normalizeSpaces(item.kondisi) || "Baik",
+      kondisi: normalizeKondisiOption(item.kondisi),
       lokasi: normalizeSpaces(item.lokasi) || "Ruang Utama Masjid",
     });
     setEditJenisBarang(detectJenisFromIdOrName(item.id_barang, item.nama_barang));
@@ -231,10 +253,11 @@ export default function AdminInventaris() {
   }, [loadDataInventaris]);
 
   const persistLokasiChipsToSheet = async (nextChips: string[]) => {
+    const prevChips = lokasiChips;
     const deduped = Array.from(
       new Map(
         nextChips
-          .map((c) => c.trim())
+          .map((c) => normalizeSpaces(c))
           .filter(Boolean)
           .map((c) => [c.toLowerCase(), c])
       ).values()
@@ -254,6 +277,7 @@ export default function AdminInventaris() {
       });
       clearImarohCache("all");
     } catch (err) {
+      setLokasiChips(prevChips);
       alert(
         err instanceof Error
           ? `Gagal menyinkronkan chip lokasi ke Sheets: ${err.message}`
@@ -544,7 +568,9 @@ export default function AdminInventaris() {
       return;
     }
 
-    const shouldRegenerateId = !currentId.startsWith(selectedEditJenisObj.prefix);
+    const shouldRegenerateId = !currentId
+      .toUpperCase()
+      .startsWith(selectedEditJenisObj.prefix);
 
     setSavingEdit(true);
     try {
@@ -576,7 +602,10 @@ export default function AdminInventaris() {
 
   const handleDelete = async (id_barang: string) => {
     const cleanId = normalizeSpaces(id_barang);
-    if (!cleanId) return;
+    if (!cleanId) {
+      alert("Barang ini belum memiliki ID Barang yang valid di Google Sheets.");
+      return;
+    }
     if (!confirm(`Yakin ingin menghapus barang dengan ID ${cleanId}?`)) return;
 
     try {
@@ -902,7 +931,7 @@ export default function AdminInventaris() {
             {filteredInventaris.length > 0 ? (
               filteredInventaris.map((item, idx) => (
                 <div
-                  key={item.id_barang || idx}
+                  key={`${item.id_barang || "row"}-m-${idx}`}
                   className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -974,7 +1003,10 @@ export default function AdminInventaris() {
               <tbody className="divide-y divide-slate-100">
                 {filteredInventaris.length > 0 ? (
                   filteredInventaris.map((item, idx) => (
-                    <tr key={item.id_barang || idx} className="hover:bg-slate-50 transition">
+                    <tr
+                      key={`${item.id_barang || "row"}-d-${idx}`}
+                      className="hover:bg-slate-50 transition"
+                    >
                       <td className="p-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">
                         {item.id_barang || "-"}
                       </td>
@@ -1223,6 +1255,7 @@ export default function AdminInventaris() {
                 </select>
                 {!String(editingItem.id_barang || "")
                   .trim()
+                  .toUpperCase()
                   .startsWith(selectedEditJenisObj.prefix) && (
                   <p className="mt-1 text-[11px] text-amber-700">
                     Jenis berbeda dari ID saat ini — ID akan otomatis diperbarui ke prefix{" "}
