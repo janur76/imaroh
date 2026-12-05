@@ -1505,6 +1505,9 @@ export default function AdminDashboard() {
             print-color-adjust: exact;
             background: #ffffff !important;
           }
+          .print-logo-dark {
+            filter: brightness(0) !important;
+          }
         }
       `}</style>
 
@@ -2084,7 +2087,7 @@ export default function AdminDashboard() {
                 <img
                   src={logoMasjid}
                   alt="Logo Masjid"
-                  className="w-16 h-16 object-contain shrink-0"
+                  className="w-16 h-16 object-contain shrink-0 print-logo-dark print:brightness-0"
                 />
               </div>
 
