@@ -388,6 +388,10 @@ export default function AdminDashboard() {
   const [closingPeriode, setClosingPeriode] = useState(false);
   const [catatanTutupBuku, setCatatanTutupBuku] = useState("");
 
+  // State Tanda Tangan Cetak Laporan (Bendahara & Ketua Takmir)
+  const [showTtdBendahara, setShowTtdBendahara] = useState(false);
+  const [showTtdKetua, setShowTtdKetua] = useState(false);
+
   // State Modal Reklasifikasi Antar-Pos ISAK 35
   const [showReclassModal, setShowReclassModal] = useState(false);
   const [reclassTanggal, setReclassTanggal] = useState("");
@@ -1477,8 +1481,8 @@ export default function AdminDashboard() {
     profil.alamat ||
     "Perumahan Citra Mandiri Regency, Urangagung, Kec. Sidoarjo, Kab. Sidoarjo, 61234";
   const logoMasjid = profil.logo_url || "/logo_mbm.png";
-  const namaBendahara = (profil.bendahara || "").trim();
-  const namaKetuaDkm = (profil.ketua_dkm || "").trim();
+  const namaBendahara = (profil.bendahara || "").trim() || "Bp. Chotib";
+  const namaKetuaDkm = (profil.ketua_dkm || "").trim() || "Bp. Ahmadi";
 
   const activeEditNotaUrl = editNotaPreview
     ? editNotaPreview
@@ -2134,6 +2138,34 @@ export default function AdminDashboard() {
                 </p>
               </div>
               <div className="print:hidden flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setShowTtdBendahara((prev) => !prev)}
+                  aria-pressed={showTtdBendahara}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                    showTtdBendahara
+                      ? "bg-emerald-50 text-[#047857] border-emerald-300 shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300"
+                  }`}
+                  title="Bubuhkan atau sembunyikan tanda tangan Bendahara (Bp. Chotib) pada hasil cetak"
+                >
+                  {showTtdBendahara ? "✍️ TTD Bendahara: Aktif" : "+ TTD Bendahara"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowTtdKetua((prev) => !prev)}
+                  aria-pressed={showTtdKetua}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                    showTtdKetua
+                      ? "bg-emerald-50 text-[#047857] border-emerald-300 shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300"
+                  }`}
+                  title="Bubuhkan atau sembunyikan tanda tangan Ketua Takmir (Bp. Ahmadi) pada hasil cetak"
+                >
+                  {showTtdKetua ? "✍️ TTD Ketua Takmir: Aktif" : "+ TTD Ketua Takmir"}
+                </button>
+
                 {hasActiveAdminFilters && (
                   <button
                     type="button"
@@ -2536,14 +2568,24 @@ export default function AdminDashboard() {
             </div>
           )}
 
+          {/* Blok Tanda Tangan Cetak (1: Bendahara Kas • 2: Ketua Takmir / DKM) */}
           <div className="hidden print:grid grid-cols-2 gap-12 pt-8 mt-6 border-t border-slate-200 text-xs text-slate-700">
             <div className="text-center">
               <div>
                 <p className="font-semibold text-slate-800">Bendahara Kas</p>
                 <p className="text-[10px] text-slate-500">{namaMasjidJudul}</p>
               </div>
-              <div className="mt-14 border-t border-slate-400 w-48 mx-auto pt-1 text-xs font-semibold text-slate-800">
-                {namaBendahara || "( ................................. )"}
+              <div className="h-14 flex items-end justify-center mt-2 -mb-1">
+                {showTtdBendahara && (
+                  <img
+                    src="/ttd_chotib.png"
+                    alt={`Tanda Tangan ${namaBendahara}`}
+                    className="max-h-14 w-auto object-contain mix-blend-multiply"
+                  />
+                )}
+              </div>
+              <div className="border-t border-slate-400 w-48 mx-auto pt-1 text-xs font-semibold text-slate-800">
+                {namaBendahara}
               </div>
             </div>
 
@@ -2552,8 +2594,17 @@ export default function AdminDashboard() {
                 <p className="font-semibold text-slate-800">Ketua Takmir / DKM</p>
                 <p className="text-[10px] text-slate-500">{namaMasjidJudul}</p>
               </div>
-              <div className="mt-14 border-t border-slate-400 w-48 mx-auto pt-1 text-xs font-semibold text-slate-800">
-                {namaKetuaDkm || "( ................................. )"}
+              <div className="h-14 flex items-end justify-center mt-2 -mb-1">
+                {showTtdKetua && (
+                  <img
+                    src="/ttd_ahmadi.png"
+                    alt={`Tanda Tangan ${namaKetuaDkm}`}
+                    className="max-h-14 w-auto object-contain mix-blend-multiply"
+                  />
+                )}
+              </div>
+              <div className="border-t border-slate-400 w-48 mx-auto pt-1 text-xs font-semibold text-slate-800">
+                {namaKetuaDkm}
               </div>
             </div>
           </div>
