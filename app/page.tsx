@@ -870,10 +870,10 @@ export default function PublicPortal() {
               </div>
             )}
 
-            {/* Blok Filter Khusus — Bernuansa Biru Muda Harmoni agar Terpisah Jelas dari Lembar Tabel Kas */}
-            <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-blue-50/90 to-cyan-50/80 border border-sky-200/90 p-3.5 sm:p-4 shadow-[0_4px_14px_-4px_rgba(14,116,144,0.12)] space-y-3">
+            {/* Blok Filter Khusus — Biru Lebih Hidup & Tombol Berkedalaman Shadow */}
+            <div className="rounded-2xl bg-gradient-to-br from-sky-200/95 via-blue-100/95 to-cyan-200/90 border border-sky-300 p-3.5 sm:p-4 shadow-[0_10px_26px_-6px_rgba(3,105,161,0.22),inset_0_1px_0_0_rgba(255,255,255,0.85)] space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-900 bg-white/85 px-2.5 py-0.5 rounded-full border border-sky-200/80">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-950 bg-white px-2.5 py-0.5 rounded-full border border-sky-300/90 shadow-[0_3px_8px_-2px_rgba(2,132,199,0.2)]">
                   🔎 Filter &amp; Pencarian Mutasi Kas
                 </span>
                 {hasAnyMutasiFilter && (
@@ -885,7 +885,7 @@ export default function PublicPortal() {
                       setFilterPeriodePublik("semua");
                       setSearchMutasi("");
                     }}
-                    className="text-[11px] font-bold text-sky-800 hover:text-sky-950 hover:underline transition"
+                    className="text-[11px] font-bold text-sky-900 hover:text-sky-950 bg-white/85 hover:bg-white px-2.5 py-0.5 rounded-lg border border-sky-300/80 shadow-2xs transition"
                   >
                     Reset semua filter
                   </button>
@@ -893,7 +893,7 @@ export default function PublicPortal() {
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-2">
                   {(
                     [
                       { id: "semua", label: "Semua" },
@@ -910,10 +910,10 @@ export default function PublicPortal() {
                         key={tab.id}
                         type="button"
                         onClick={() => setFilterMutasi(tab.id)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all duration-150 border ${
                           active
-                            ? "bg-[#047857] text-white border-[#047857] shadow-sm"
-                            : "bg-white/90 text-sky-950 border-sky-200/90 hover:bg-white hover:border-sky-300"
+                            ? "bg-gradient-to-b from-[#059669] to-[#047857] text-white border-[#065f46] shadow-[0_6px_14px_-2px_rgba(4,120,87,0.48),inset_0_1px_0_0_rgba(255,255,255,0.25)] -translate-y-0.5"
+                            : "bg-white text-sky-950 border-sky-300/90 shadow-[0_4px_10px_-2px_rgba(2,132,199,0.24),0_2px_4px_-1px_rgba(15,23,42,0.08)] hover:bg-sky-50 hover:border-sky-400 hover:-translate-y-0.5 hover:shadow-[0_7px_14px_-2px_rgba(2,132,199,0.32)] active:translate-y-0 active:shadow-[0_2px_5px_-1px_rgba(2,132,199,0.2)]"
                         }`}
                       >
                         {tab.label}
@@ -928,7 +928,7 @@ export default function PublicPortal() {
                       value={filterPeriodePublik}
                       onChange={(e) => setFilterPeriodePublik(e.target.value)}
                       aria-label="Filter periode mutasi kas"
-                      className="px-3 py-1.5 rounded-xl bg-white/95 border border-sky-200 text-xs font-semibold text-sky-950 focus:outline-none focus:border-sky-500 shadow-2xs"
+                      className="px-3 py-1.5 rounded-xl bg-white border border-sky-300/90 text-xs font-bold text-sky-950 shadow-[0_4px_10px_-2px_rgba(2,132,199,0.22),0_2px_4px_-1px_rgba(15,23,42,0.06)] focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-400/30"
                     >
                       <option value="semua">Semua Bulan</option>
                       {periodeKasOptions.map((per) => (
@@ -944,7 +944,7 @@ export default function PublicPortal() {
                     value={searchMutasi}
                     onChange={(e) => setSearchMutasi(e.target.value)}
                     placeholder="Cari uraian / ID..."
-                    className="w-full sm:w-44 px-3 py-1.5 rounded-xl bg-white/95 border border-sky-200 text-xs text-slate-800 placeholder:text-sky-700/55 focus:outline-none focus:border-sky-500 shadow-2xs"
+                    className="w-full sm:w-44 px-3 py-1.5 rounded-xl bg-white border border-sky-300/90 text-xs text-slate-800 placeholder:text-sky-800/50 shadow-[0_4px_10px_-2px_rgba(2,132,199,0.22),0_2px_4px_-1px_rgba(15,23,42,0.06)] focus:outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-400/30"
                   />
                 </div>
               </div>
