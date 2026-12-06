@@ -1505,6 +1505,16 @@ export default function AdminDashboard() {
             print-color-adjust: exact;
             background: #ffffff !important;
           }
+          table {
+            width: 100% !important;
+            table-layout: auto !important;
+          }
+          th,
+          td {
+            overflow-wrap: normal !important;
+            word-break: keep-all !important;
+            hyphens: none !important;
+          }
           .print-logo-dark {
             filter: brightness(0) !important;
           }
@@ -2302,18 +2312,18 @@ export default function AdminDashboard() {
           {/* Tabel Riwayat Mutasi Kas Menyamping (Konsisten di HP & Desktop) */}
           <div className="space-y-2">
             <div className="overflow-x-auto max-h-[480px] overflow-y-auto rounded-2xl border border-slate-200 bg-white print:overflow-visible print:max-h-none print:border-0 print:rounded-none">
-              <table className="w-full min-w-[980px] print:min-w-0 text-left text-xs text-slate-600">
+              <table className="w-full min-w-[980px] print:min-w-0 text-left text-xs text-slate-600 print:text-[10.5px]">
                 <thead className="sticky top-0 z-10 bg-slate-50 text-slate-700 uppercase font-semibold border-b border-slate-200 shadow-[0_1px_0_0_rgba(226,232,240,1)] print:static print:shadow-none print:bg-slate-100 print:text-slate-800">
                   <tr>
-                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">ID Transaksi</th>
-                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Tanggal</th>
-                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Jenis</th>
-                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Pos Dana</th>
-                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Akun Kas</th>
-                    <th className="p-3 bg-slate-50 print:bg-slate-100 min-w-[200px]">Keterangan / Uraian</th>
-                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Nota</th>
-                    <th className="p-3 bg-slate-50 print:bg-slate-100 text-right whitespace-nowrap">Nominal (Rp)</th>
-                    <th className="p-3 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Periode &amp; Buku</th>
+                    <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 whitespace-nowrap print:whitespace-nowrap">ID Transaksi</th>
+                    <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 whitespace-nowrap print:whitespace-nowrap">Tanggal</th>
+                    <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 whitespace-nowrap print:whitespace-nowrap">Jenis</th>
+                    <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Pos Dana</th>
+                    <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Akun Kas</th>
+                    <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 min-w-[200px] print:min-w-0">Keterangan / Uraian</th>
+                    <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Nota</th>
+                    <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 text-right whitespace-nowrap print:whitespace-nowrap">Nominal (Rp)</th>
+                    <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 whitespace-nowrap print:whitespace-nowrap">Periode &amp; Buku</th>
                     <th className="print:hidden p-3 bg-slate-50 text-center whitespace-nowrap">Aksi</th>
                   </tr>
                 </thead>
@@ -2347,13 +2357,13 @@ export default function AdminDashboard() {
                             voided ? "bg-rose-50/40 opacity-80" : "hover:bg-slate-50"
                           }`}
                         >
-                          <td className="p-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">
+                          <td className="p-3 print:px-2 print:py-1.5 font-mono font-semibold text-emerald-700 whitespace-nowrap print:whitespace-nowrap">
                             {item.id_transaksi || "-"}
                           </td>
-                          <td className="p-3 whitespace-nowrap">
+                          <td className="p-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-nowrap">
                             {item.tanggal ? String(item.tanggal).split("T")[0] : "-"}
                           </td>
-                          <td className="p-3 whitespace-nowrap">
+                          <td className="p-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-nowrap">
                             <span
                               className={`px-2.5 py-1 rounded-full font-semibold text-[10px] print:px-0 print:py-0 print:bg-transparent ${
                                 voided
@@ -2366,10 +2376,10 @@ export default function AdminDashboard() {
                               {voided ? "Dibatalkan" : item.jenis || "Masuk"}
                             </span>
                           </td>
-                          <td className="p-3 whitespace-nowrap">
+                          <td className="p-3 print:px-2 print:py-1.5 whitespace-nowrap">
                             <span className="font-semibold text-slate-700">{posLabel}</span>
                           </td>
-                          <td className="p-3 whitespace-nowrap">
+                          <td className="p-3 print:px-2 print:py-1.5 whitespace-nowrap">
                             <span
                               className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
                                 akunLabel === "Bank / QRIS"
@@ -2380,7 +2390,7 @@ export default function AdminDashboard() {
                               {akunLabel}
                             </span>
                           </td>
-                          <td className="p-3 min-w-[200px] max-w-[300px]">
+                          <td className="p-3 print:px-2 print:py-1.5 min-w-[200px] max-w-[300px] print:min-w-0 print:max-w-none">
                             <div
                               className={`font-medium leading-snug ${
                                 voided ? "line-through text-slate-500" : "text-slate-800"
@@ -2389,7 +2399,7 @@ export default function AdminDashboard() {
                               {item.keterangan || "-"}
                             </div>
                           </td>
-                          <td className="p-3 whitespace-nowrap">
+                          <td className="p-3 print:px-2 print:py-1.5 whitespace-nowrap">
                             {item.bukti_url ? (
                               <>
                                 <button
@@ -2414,13 +2424,13 @@ export default function AdminDashboard() {
                             )}
                           </td>
                           <td
-                            className={`p-3 text-right font-bold whitespace-nowrap ${
+                            className={`p-3 print:px-2 print:py-1.5 text-right font-bold whitespace-nowrap print:whitespace-nowrap ${
                               voided ? "line-through text-slate-400" : "text-slate-800"
                             }`}
                           >
                             Rp {Math.abs(parseNominal(item.nominal || 0)).toLocaleString("id-ID")}
                           </td>
-                          <td className="p-3 whitespace-nowrap">
+                          <td className="p-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono text-[11px] text-slate-700">
                                 {periodeLabel}
