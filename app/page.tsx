@@ -29,7 +29,7 @@ import {
   saveProfilFastCache,
 } from "@/lib/imsakiyah-sidoarjo";
 
-type FilterMutasi = "semua" | "masuk" | "keluar" | "qris" | "phbi";
+type FilterMutasi = "semua" | "masuk" | "keluar" | "tunai" | "qris" | "phbi";
 
 interface KajianRecord {
   id_kajian?: string;
@@ -340,8 +340,6 @@ export default function PublicPortal() {
             setKasList(incomingKas);
           }
         } else if (hasAnyNominal) {
-          // Pertahankan daftar lengkap dari /api/kas (Kas!A2:L) agar baris baru di luar
-          // blok Apps Script tidak terhapus; hanya lengkapi field kosong jika cocok ID-nya.
           const incomingById = new Map(
             incomingKas
               .filter((tx) => String(tx?.id_transaksi || tx?.id || "").trim() !== "")
@@ -492,10 +490,12 @@ export default function PublicPortal() {
       const idTx = String(item.id_transaksi || item.id || "").toLowerCase();
       const pos = resolvePosDana(item);
       const periode = resolvePeriodeKas(item);
+      const akun = resolveAkunKas(item);
 
       if (filterMutasi === "masuk" && jenisNorm !== "Masuk") return false;
       if (filterMutasi === "keluar" && jenisNorm !== "Keluar") return false;
-      if (filterMutasi === "qris" && resolveAkunKas(item) !== "Bank / QRIS" && !ket.includes("qris")) {
+      if (filterMutasi === "tunai" && akun !== "Tunai / Brankas") return false;
+      if (filterMutasi === "qris" && akun !== "Bank / QRIS" && !ket.includes("qris")) {
         return false;
       }
       if (
@@ -870,59 +870,83 @@ export default function PublicPortal() {
               </div>
             )}
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {(
-                  [
-                    { id: "semua", label: "Semua" },
-                    { id: "masuk", label: "Kas Masuk" },
-                    { id: "keluar", label: "Kas Keluar" },
-                    { id: "qris", label: "Bank / QRIS" },
-                    { id: "phbi", label: "PHBI" },
-                  ] as { id: FilterMutasi; label: string }[]
-                ).map((tab) => {
-                  const active = filterMutasi === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setFilterMutasi(tab.id)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${
-                        active
-                          ? "bg-[#047857] text-white border-[#047857] shadow-sm"
-                          : "bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100"
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
+            {/* Blok Filter Khusus — Bernuansa Biru Muda Harmoni agar Terpisah Jelas dari Lembar Tabel Kas */}
+            <div className="rounded-2xl bg-gradient-to-br from-sky-50 via-blue-50/90 to-cyan-50/80 border border-sky-200/90 p-3.5 sm:p-4 shadow-[0_4px_14px_-4px_rgba(14,116,144,0.12)] space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-sky-900 bg-white/85 px-2.5 py-0.5 rounded-full border border-sky-200/80">
+                  🔎 Filter &amp; Pencarian Mutasi Kas
+                </span>
+                {hasAnyMutasiFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFilterMutasi("semua");
+                      setFilterPosPublik("semua");
+                      setFilterPeriodePublik("semua");
+                      setSearchMutasi("");
+                    }}
+                    className="text-[11px] font-bold text-sky-800 hover:text-sky-950 hover:underline transition"
+                  >
+                    Reset semua filter
+                  </button>
+                )}
               </div>
 
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                {periodeKasOptions.length > 0 && (
-                  <select
-                    value={filterPeriodePublik}
-                    onChange={(e) => setFilterPeriodePublik(e.target.value)}
-                    aria-label="Filter periode mutasi kas"
-                    className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:border-emerald-500"
-                  >
-                    <option value="semua">Semua Bulan</option>
-                    {periodeKasOptions.map((per) => (
-                      <option key={per} value={per}>
-                        {per}
-                      </option>
-                    ))}
-                  </select>
-                )}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: "semua", label: "Semua" },
+                      { id: "masuk", label: "Kas Masuk" },
+                      { id: "keluar", label: "Kas Keluar" },
+                      { id: "tunai", label: "Tunai / Brankas" },
+                      { id: "qris", label: "Bank / QRIS" },
+                      { id: "phbi", label: "PHBI" },
+                    ] as { id: FilterMutasi; label: string }[]
+                  ).map((tab) => {
+                    const active = filterMutasi === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setFilterMutasi(tab.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition border ${
+                          active
+                            ? "bg-[#047857] text-white border-[#047857] shadow-sm"
+                            : "bg-white/90 text-sky-950 border-sky-200/90 hover:bg-white hover:border-sky-300"
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
 
-                <input
-                  type="text"
-                  value={searchMutasi}
-                  onChange={(e) => setSearchMutasi(e.target.value)}
-                  placeholder="Cari uraian / ID..."
-                  className="w-full sm:w-44 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
-                />
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+                  {periodeKasOptions.length > 0 && (
+                    <select
+                      value={filterPeriodePublik}
+                      onChange={(e) => setFilterPeriodePublik(e.target.value)}
+                      aria-label="Filter periode mutasi kas"
+                      className="px-3 py-1.5 rounded-xl bg-white/95 border border-sky-200 text-xs font-semibold text-sky-950 focus:outline-none focus:border-sky-500 shadow-2xs"
+                    >
+                      <option value="semua">Semua Bulan</option>
+                      {periodeKasOptions.map((per) => (
+                        <option key={per} value={per}>
+                          {per}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+
+                  <input
+                    type="text"
+                    value={searchMutasi}
+                    onChange={(e) => setSearchMutasi(e.target.value)}
+                    placeholder="Cari uraian / ID..."
+                    className="w-full sm:w-44 px-3 py-1.5 rounded-xl bg-white/95 border border-sky-200 text-xs text-slate-800 placeholder:text-sky-700/55 focus:outline-none focus:border-sky-500 shadow-2xs"
+                  />
+                </div>
               </div>
             </div>
 
