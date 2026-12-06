@@ -388,9 +388,10 @@ export default function AdminDashboard() {
   const [closingPeriode, setClosingPeriode] = useState(false);
   const [catatanTutupBuku, setCatatanTutupBuku] = useState("");
 
-  // State Tanda Tangan Cetak Laporan (Bendahara & Ketua Takmir)
+  // State Tanda Tangan & Kolom Status Buku saat Cetak Laporan
   const [showTtdBendahara, setShowTtdBendahara] = useState(false);
   const [showTtdKetua, setShowTtdKetua] = useState(false);
+  const [showPeriodeInPrint, setShowPeriodeInPrint] = useState(false);
 
   // State Modal Reklasifikasi Antar-Pos ISAK 35
   const [showReclassModal, setShowReclassModal] = useState(false);
@@ -2166,6 +2167,22 @@ export default function AdminDashboard() {
                   {showTtdKetua ? "✍️ TTD Ketua Takmir: Aktif" : "+ TTD Ketua Takmir"}
                 </button>
 
+                <button
+                  type="button"
+                  onClick={() => setShowPeriodeInPrint((prev) => !prev)}
+                  aria-pressed={showPeriodeInPrint}
+                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                    showPeriodeInPrint
+                      ? "bg-emerald-50 text-[#047857] border-emerald-300 shadow-2xs"
+                      : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300"
+                  }`}
+                  title="Tampilkan atau sembunyikan kolom Periode & Buku saat cetak laporan"
+                >
+                  {showPeriodeInPrint
+                    ? "📋 Cetak Status Buku: Aktif"
+                    : "+ Cetak Status Buku"}
+                </button>
+
                 {hasActiveAdminFilters && (
                   <button
                     type="button"
@@ -2355,7 +2372,13 @@ export default function AdminDashboard() {
                     <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 min-w-[200px] print:min-w-0">Keterangan / Uraian</th>
                     <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 whitespace-nowrap">Nota</th>
                     <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 text-right whitespace-nowrap print:whitespace-nowrap">Nominal (Rp)</th>
-                    <th className="p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 whitespace-nowrap print:whitespace-nowrap">Periode &amp; Buku</th>
+                    <th
+                      className={`p-3 print:px-2 print:py-1.5 bg-slate-50 print:bg-slate-100 whitespace-nowrap print:whitespace-nowrap ${
+                        showPeriodeInPrint ? "" : "print:hidden"
+                      }`}
+                    >
+                      Periode &amp; Buku
+                    </th>
                     <th className="print:hidden p-3 bg-slate-50 text-center whitespace-nowrap">Aksi</th>
                   </tr>
                 </thead>
@@ -2462,7 +2485,11 @@ export default function AdminDashboard() {
                           >
                             Rp {Math.abs(parseNominal(item.nominal || 0)).toLocaleString("id-ID")}
                           </td>
-                          <td className="p-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-nowrap">
+                          <td
+                            className={`p-3 print:px-2 print:py-1.5 whitespace-nowrap print:whitespace-nowrap ${
+                              showPeriodeInPrint ? "" : "print:hidden"
+                            }`}
+                          >
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono text-[11px] text-slate-700">
                                 {periodeLabel}
