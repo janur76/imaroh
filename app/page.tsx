@@ -528,6 +528,50 @@ export default function PublicPortal() {
     });
   }, [activeKasList, filterMutasi, filterPosPublik, filterPeriodePublik, searchMutasi]);
 
+  const filteredSummary = useMemo(() => {
+    let masuk = 0;
+    let keluar = 0;
+    let bruto = 0;
+
+    filteredKasList.forEach((item) => {
+      const nom = getItemNominal(item);
+      const jenisNorm = normalizeJenisKas(item.jenis);
+      bruto += nom;
+      if (jenisNorm === "Masuk") masuk += nom;
+      if (jenisNorm === "Keluar") keluar += nom;
+    });
+
+    const net = masuk - keluar;
+    let headlineLabel = "Total Saldo Filter";
+    let headlineValue = net;
+
+    if (filterMutasi === "masuk") {
+      headlineLabel = "Total Kas Masuk";
+      headlineValue = masuk;
+    } else if (filterMutasi === "keluar") {
+      headlineLabel = "Total Kas Keluar";
+      headlineValue = keluar;
+    } else if (filterMutasi === "tunai") {
+      headlineLabel = "Saldo Tunai / Brankas (Filter)";
+      headlineValue = net;
+    } else if (filterMutasi === "qris") {
+      headlineLabel = "Saldo Bank / QRIS (Filter)";
+      headlineValue = net;
+    } else if (filterMutasi === "phbi") {
+      headlineLabel = "Saldo PHBI (Filter)";
+      headlineValue = net;
+    }
+
+    return {
+      masuk,
+      keluar,
+      bruto,
+      net,
+      headlineLabel,
+      headlineValue,
+    };
+  }, [filteredKasList, filterMutasi]);
+
   useEffect(() => {
     setVisibleMutasiCount(20);
   }, [filterMutasi, filterPosPublik, filterPeriodePublik, searchMutasi]);
@@ -962,6 +1006,50 @@ export default function PublicPortal() {
                   />
                 </div>
               </div>
+
+              {/* Ringkasan Nilai Total Sesuai Filter Aktif */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                <div className="rounded-xl bg-white/95 border border-sky-300/80 px-3 py-2 shadow-[0_3px_8px_-2px_rgba(2,132,199,0.16)] flex sm:flex-col items-center sm:items-start justify-between gap-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wide text-sky-800">
+                    {filteredSummary.headlineLabel}
+                  </span>
+                  <strong
+                    className={`text-sm font-black tabular-nums ${
+                      filterMutasi === "keluar"
+                        ? "text-rose-700"
+                        : filteredSummary.headlineValue < 0
+                        ? "text-rose-700"
+                        : "text-[#047857]"
+                    }`}
+                  >
+                    {loading && kasList.length === 0
+                      ? "..."
+                      : `Rp ${filteredSummary.headlineValue.toLocaleString("id-ID")}`}
+                  </strong>
+                </div>
+
+                <div className="rounded-xl bg-white/85 border border-sky-200/90 px-3 py-2 flex sm:flex-col items-center sm:items-start justify-between gap-1">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                    Total Masuk ({filteredKasList.length} tx)
+                  </span>
+                  <strong className="text-xs sm:text-sm font-extrabold text-[#047857] tabular-nums">
+                    {loading && kasList.length === 0
+                      ? "..."
+                      : `Rp ${filteredSummary.masuk.toLocaleString("id-ID")}`}
+                  </strong>
+                </div>
+
+                <div className="rounded-xl bg-white/85 border border-sky-200/90 px-3 py-2 flex sm:flex-col items-center sm:items-start justify-between gap-1">
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-600">
+                    Total Keluar ({filteredKasList.length} tx)
+                  </span>
+                  <strong className="text-xs sm:text-sm font-extrabold text-rose-700 tabular-nums">
+                    {loading && kasList.length === 0
+                      ? "..."
+                      : `Rp ${filteredSummary.keluar.toLocaleString("id-ID")}`}
+                  </strong>
+                </div>
+              </div>
             </div>
 
             {/* Tampilan Tabel Mutasi Kas Terbaru (Identik di HP & Desktop, 9 Kolom tanpa Aksi) */}
@@ -1299,7 +1387,9 @@ export default function PublicPortal() {
         </div>
 
         {/* Section Kalkulator Zakat Maal & Zakat Fitrah */}
-        <ZakatCalculatorSection />
+        <div id="kalkulator-zakat" className="scroll-mt-24">
+          <ZakatCalculatorSection />
+        </div>
 
         {/* Section Baitul Mu'minin News */}
         <div id="berita-mbm" className="scroll-mt-24">
@@ -1311,7 +1401,7 @@ export default function PublicPortal() {
           <PhbiSection />
         </div>
 
-        {/* Section Syiar & Informasi Masjid */}
+        {/* Section Syi'ar & Informasi Masjid */}
         <div id="syiar-masjid" className="scroll-mt-24">
           <SyiarMasjidSection
             items={syiarItemsWithPhotos}
@@ -1576,7 +1666,7 @@ export default function PublicPortal() {
       {/* Floating Dock Navigasi Melayang */}
       <nav
         aria-label="Navigasi cepat portal masjid"
-        className="fixed bottom-3 inset-x-0 z-40 mx-auto w-[calc(100%-1.5rem)] max-w-xl rounded-2xl bg-gradient-to-r from-[#022c22]/95 via-[#064e3b]/95 to-[#022c22]/95 backdrop-blur-md border border-emerald-500/40 px-1.5 py-1.5 shadow-[0_14px_32px_-8px_rgba(2,44,34,0.75)] flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-100"
+        className="fixed bottom-3 inset-x-0 z-40 mx-auto w-[calc(100%-1.25rem)] max-w-2xl rounded-2xl bg-gradient-to-r from-[#022c22]/95 via-[#064e3b]/95 to-[#022c22]/95 backdrop-blur-md border border-emerald-500/40 px-1.5 py-1.5 shadow-[0_14px_32px_-8px_rgba(2,44,34,0.75)] flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-100"
       >
         <a
           href="#ringkasan-kas"
@@ -1618,7 +1708,14 @@ export default function PublicPortal() {
           className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
         >
           <span className="text-sm leading-none">📡</span>
-          <span className="mt-0.5 truncate">Syiar</span>
+          <span className="mt-0.5 truncate">Syi&apos;ar</span>
+        </a>
+        <a
+          href="#kalkulator-zakat"
+          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
+        >
+          <span className="text-sm leading-none">🧮</span>
+          <span className="mt-0.5 truncate">Zakat</span>
         </a>
       </nav>
     </main>
