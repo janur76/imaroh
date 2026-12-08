@@ -309,6 +309,7 @@ export default function PublicPortal() {
   const [searchMutasi, setSearchMutasi] = useState<string>("");
   const [visibleMutasiCount, setVisibleMutasiCount] = useState<number>(20);
   const [copiedRek, setCopiedRek] = useState<boolean>(false);
+  const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
 
   const [selectedKajian, setSelectedKajian] = useState<KajianRecord | null>(null);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; judul: string } | null>(null);
@@ -422,6 +423,15 @@ export default function PublicPortal() {
       })
       .catch(() => {});
   }, [loadPublicData]);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      setShowScrollTop(window.scrollY > 280);
+    };
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   const activeKasList = useMemo(() => {
     return kasList.filter((item) => !isVoidedKas(item) && !isEmptyKasRow(item));
@@ -600,8 +610,12 @@ export default function PublicPortal() {
     }
   };
 
+  const handleScrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   return (
-    <main className="min-h-screen bg-gradient-to-b from-[#f0fdf4] via-[#f8f9ff] to-[#f0fdf4] text-[#0b1c30]">
+    <main className="min-h-screen pb-24 bg-gradient-to-b from-[#f0fdf4] via-[#f8f9ff] to-[#f0fdf4] text-[#0b1c30]">
       {/* Top Navbar Publik — Dark Emerald & Gold Accent untuk Logo Putih */}
       <header className="sticky top-0 z-50 bg-gradient-to-r from-[#022c22]/95 via-[#064e3b]/95 to-[#047857]/95 backdrop-blur-md border-b border-emerald-700/60 shadow-[0_10px_28px_-10px_rgba(2,44,34,0.55)]">
         <div className="h-1 w-full bg-gradient-to-r from-amber-400/90 via-emerald-400 to-amber-300/90" />
@@ -1280,16 +1294,22 @@ export default function PublicPortal() {
         </div>
 
         {/* Section Laporan Inventaris Publik (Transparansi Aset) */}
-        <InventarisPublikSection items={inventarisList} loading={loading} profil={profil} />
+        <div id="inventaris-publik" className="scroll-mt-24">
+          <InventarisPublikSection items={inventarisList} loading={loading} profil={profil} />
+        </div>
 
         {/* Section Kalkulator Zakat Maal & Zakat Fitrah */}
         <ZakatCalculatorSection />
 
         {/* Section Baitul Mu'minin News */}
-        <BaitulMumininNewsSection />
+        <div id="berita-mbm" className="scroll-mt-24">
+          <BaitulMumininNewsSection />
+        </div>
 
         {/* Section PHBI Terdekat (Isra Mi'raj 1448 H) */}
-        <PhbiSection />
+        <div id="phbi-section" className="scroll-mt-24">
+          <PhbiSection />
+        </div>
 
         {/* Section Syiar & Informasi Masjid */}
         <div id="syiar-masjid" className="scroll-mt-24">
@@ -1539,6 +1559,68 @@ export default function PublicPortal() {
           © 2026 {profil.nama_masjid || "Masjid Baitul Mu'minin"} • Powered by Imaroh SaaS (Kalibu ID)
         </p>
       </footer>
+
+      {/* Tombol Panah ke Atas Melayang */}
+      {showScrollTop && (
+        <button
+          type="button"
+          onClick={handleScrollToTop}
+          aria-label="Kembali ke atas halaman"
+          title="Kembali ke atas"
+          className="fixed bottom-20 right-4 md:bottom-24 md:right-8 z-40 w-11 h-11 rounded-full bg-gradient-to-b from-[#059669] to-[#022c22] hover:from-[#047857] hover:to-[#011f18] text-amber-300 border border-amber-300/60 shadow-[0_10px_24px_-4px_rgba(2,44,34,0.65)] flex items-center justify-center text-lg font-black transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0"
+        >
+          ↑
+        </button>
+      )}
+
+      {/* Floating Dock Navigasi Melayang */}
+      <nav
+        aria-label="Navigasi cepat portal masjid"
+        className="fixed bottom-3 inset-x-0 z-40 mx-auto w-[calc(100%-1.5rem)] max-w-xl rounded-2xl bg-gradient-to-r from-[#022c22]/95 via-[#064e3b]/95 to-[#022c22]/95 backdrop-blur-md border border-emerald-500/40 px-1.5 py-1.5 shadow-[0_14px_32px_-8px_rgba(2,44,34,0.75)] flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-100"
+      >
+        <a
+          href="#ringkasan-kas"
+          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
+        >
+          <span className="text-sm leading-none">🕌</span>
+          <span className="mt-0.5 truncate">Kas</span>
+        </a>
+        <a
+          href="#qris"
+          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-300/30 transition min-w-0"
+        >
+          <span className="text-sm leading-none">💳</span>
+          <span className="mt-0.5 truncate">QRIS</span>
+        </a>
+        <a
+          href="#inventaris-publik"
+          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
+        >
+          <span className="text-sm leading-none">📦</span>
+          <span className="mt-0.5 truncate">Inventaris</span>
+        </a>
+        <a
+          href="#berita-mbm"
+          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
+        >
+          <span className="text-sm leading-none">📰</span>
+          <span className="mt-0.5 truncate">News</span>
+        </a>
+        <a
+          href="#phbi-section"
+          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
+        >
+          <span className="text-sm leading-none">🌙</span>
+          <span className="mt-0.5 truncate">PHBI</span>
+        </a>
+        <a
+          href="#syiar-masjid"
+          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
+        >
+          <span className="text-sm leading-none">📡</span>
+          <span className="mt-0.5 truncate">Syiar</span>
+        </a>
+      </nav>
     </main>
   );
 }
