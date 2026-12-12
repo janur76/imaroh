@@ -28,18 +28,18 @@ function buildPhbiDetailUrl(agenda: PhbiAgendaRecord, origin: string): string {
 }
 
 function buildPhbiShareText(agenda: PhbiAgendaRecord, shareUrl: string): string {
-  const header = agenda.label_atas || "Syiar Masjid Baitul Mu'minin";
+  const header = agenda.label_atas || "Syi'ar Masjid Baitul Mu'minin";
   const lines = [
-    `🕌 *${header}*`,
+    `*${header}*`,
     `*${agenda.judul}*`,
     agenda.deskripsi ? String(agenda.deskripsi).trim() : "",
   ].filter(Boolean);
 
   if (agenda.waktu_utama) {
-    lines.push(`🗓️ Waktu: ${agenda.waktu_utama}`);
+    lines.push(`Waktu: ${agenda.waktu_utama}`);
   }
   if (agenda.lokasi_utama) {
-    lines.push(`📍 Lokasi: ${agenda.lokasi_utama}`);
+    lines.push(`Lokasi: ${agenda.lokasi_utama}`);
   }
   lines.push(`Info agenda: ${shareUrl}`);
 
