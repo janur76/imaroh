@@ -58,7 +58,7 @@ function buildAbsoluteShareUrl(href?: string, origin?: string): string {
 
 function buildShareText(item: SyiarItem, namaMasjid: string, shareUrl: string): string {
   const lines = [
-    `🕌 *${item.badge}* — ${namaMasjid}`,
+    `*${item.badge}* — ${namaMasjid}`,
     `*${item.judul}*`,
     item.ringkasan.trim(),
   ].filter(Boolean);
