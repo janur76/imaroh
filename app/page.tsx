@@ -1713,59 +1713,40 @@ export default function PublicPortal() {
       )}
 
       {/* Floating Dock Navigasi Melayang */}
+      {/* Floating Dock Navigasi Melayang */}
       <nav
         aria-label="Navigasi cepat portal masjid"
         className="fixed bottom-3 inset-x-0 z-40 mx-auto w-[calc(100%-1.25rem)] max-w-2xl rounded-2xl bg-gradient-to-r from-[#022c22]/95 via-[#064e3b]/95 to-[#022c22]/95 backdrop-blur-md border border-emerald-500/40 px-1.5 py-1.5 shadow-[0_14px_32px_-8px_rgba(2,44,34,0.75)] flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-100"
       >
-        <a
-          href="#ringkasan-kas"
-          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
-        >
-          <span className="text-sm leading-none">🕌</span>
-          <span className="mt-0.5 truncate">Kas</span>
-        </a>
-        <a
-          href="#qris"
-          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-300/30 transition min-w-0"
-        >
-          <span className="text-sm leading-none">💳</span>
-          <span className="mt-0.5 truncate">QRIS</span>
-        </a>
-        <a
-          href="#inventaris-publik"
-          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
-        >
-          <span className="text-sm leading-none">📦</span>
-          <span className="mt-0.5 truncate">Inventaris</span>
-        </a>
-        <a
-          href="#berita-mbm"
-          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
-        >
-          <span className="text-sm leading-none">📰</span>
-          <span className="mt-0.5 truncate">News</span>
-        </a>
-        <a
-          href="#phbi-section"
-          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
-        >
-          <span className="text-sm leading-none">🌙</span>
-          <span className="mt-0.5 truncate">PHBI</span>
-        </a>
-        <a
-          href="#syiar-masjid"
-          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
-        >
-          <span className="text-sm leading-none">📡</span>
-          <span className="mt-0.5 truncate">Syi&apos;ar</span>
-        </a>
-        <a
-          href="#kalkulator-zakat"
-          className="flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl hover:bg-white/10 hover:text-amber-300 transition min-w-0"
-        >
-          <span className="text-sm leading-none">🧮</span>
-          <span className="mt-0.5 truncate">Zakat</span>
-        </a>
+        {(
+          [
+            { id: "ringkasan-kas", href: "#ringkasan-kas", icon: "🕌", label: "Kas" },
+            { id: "qris", href: "#qris", icon: "💳", label: "QRIS" },
+            { id: "inventaris-publik", href: "#inventaris-publik", icon: "📦", label: "Inventaris" },
+            { id: "berita-mbm", href: "#berita-mbm", icon: "📰", label: "News" },
+            { id: "phbi-section", href: "#phbi-section", icon: "🌙", label: "PHBI" },
+            { id: "syiar-masjid", href: "#syiar-masjid", icon: "📡", label: "Syi'ar" },
+            { id: "kalkulator-zakat", href: "#kalkulator-zakat", icon: "🧮", label: "Zakat" },
+          ] as const
+        ).map((item) => {
+          const isActive = activeDock === item.id;
+          return (
+            <a
+              key={item.id}
+              href={item.href}
+              onClick={() => setActiveDock(item.id)}
+              aria-current={isActive ? "page" : undefined}
+              className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition min-w-0 ${
+                isActive
+                  ? "bg-amber-400/25 text-amber-200 border border-amber-300/40 shadow-[0_2px_10px_rgba(251,191,36,0.22)]"
+                  : "hover:bg-white/10 hover:text-amber-300 border border-transparent"
+              }`}
+            >
+              <span className="text-sm leading-none">{item.icon}</span>
+              <span className="mt-0.5 truncate">{item.label}</span>
+            </a>
+          );
+        })}
       </nav>
     </main>
   );
