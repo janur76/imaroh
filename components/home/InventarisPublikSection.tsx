@@ -294,6 +294,28 @@ export default function InventarisPublikSection({
                 ✕ Reset Kartu
               </button>
             )}
+            <a
+              href={buildInventarisWaHref({
+                namaMasjid: String(profil?.nama_masjid || "Masjid Baitul Mu'minin"),
+                totalJenis: stats.totalJenis,
+                totalUnit: stats.totalUnit,
+                unitBaik: stats.unitBaik,
+                unitPerhatian: stats.unitPerhatian,
+                filterLabel: [
+                  cardFilter !== "semua" ? `Kondisi: ${cardFilter}` : "",
+                  selectedLokasi !== "semua" ? `Lokasi: ${selectedLokasi}` : "",
+                  searchQuery.trim() ? `Cari: "${searchQuery.trim()}"` : "",
+                ]
+                  .filter(Boolean)
+                  .join(" • "),
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#047857] hover:bg-[#065f46] text-white text-xs font-bold shadow-2xs transition"
+            >
+              <span>📲</span>
+              <span>Share Inventaris ke WA</span>
+            </a>
             <span className="text-xs font-bold text-[#0369a1] bg-white/85 backdrop-blur-xs px-3.5 py-1.5 rounded-full border border-white shadow-[0_4px_12px_-2px_rgba(3,105,161,0.16)]">
               {filteredItems.length} Aset Ditampilkan
             </span>
