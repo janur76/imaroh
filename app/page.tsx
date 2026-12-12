@@ -312,6 +312,8 @@ export default function PublicPortal() {
   const [copiedRek, setCopiedRek] = useState<boolean>(false);
   const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
   const [activeDock, setActiveDock] = useState<string>("qris");
+  const dockLockUntilRef = useState<number>(0)[0] as unknown as { current: number };
+  const [activeDock, setActiveDock] = useState<string>("qris");
 
   useEffect(() => {
     const dockIds = [
