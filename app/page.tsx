@@ -311,6 +311,38 @@ export default function PublicPortal() {
   const [visibleMutasiCount, setVisibleMutasiCount] = useState<number>(20);
   const [copiedRek, setCopiedRek] = useState<boolean>(false);
   const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
+  const [activeDock, setActiveDock] = useState<string>("qris");
+
+  useEffect(() => {
+    const dockIds = [
+      "ringkasan-kas",
+      "qris",
+      "inventaris-publik",
+      "berita-mbm",
+      "phbi-section",
+      "syiar-masjid",
+      "kalkulator-zakat",
+    ];
+
+    const updateActiveByScroll = () => {
+      const markerY = window.scrollY + window.innerHeight * 0.35;
+      let current = "ringkasan-kas";
+
+      for (const id of dockIds) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const top = el.getBoundingClientRect().top + window.scrollY;
+        if (top <= markerY) {
+          current = id;
+        }
+      }
+      setActiveDock(current);
+    };
+
+    updateActiveByScroll();
+    window.addEventListener("scroll", updateActiveByScroll, { passive: true });
+    return () => window.removeEventListener("scroll", updateActiveByScroll);
+  }, []);
 
   const [selectedKajian, setSelectedKajian] = useState<KajianRecord | null>(null);
   const [zoomedPhoto, setZoomedPhoto] = useState<{ url: string; judul: string } | null>(null);
