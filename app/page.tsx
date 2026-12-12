@@ -18,6 +18,7 @@ import InventarisPublikSection, {
   InventarisPublicRecord,
 } from "@/components/home/InventarisPublikSection";
 import ImsakiyahSidoarjoModal from "@/components/ImsakiyahSidoarjoModal";
+import KasQrisShareActions from "@/components/KasQrisShareActions";
 import { DEFAULT_SYIAR_PROGRAMS, SyiarProgramRecord } from "@/lib/syiar";
 import {
   DEFAULT_JADWAL_IMSAKIYAH_SIDOARJO,
