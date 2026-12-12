@@ -312,10 +312,12 @@ export default function PublicPortal() {
   const [copiedRek, setCopiedRek] = useState<boolean>(false);
   const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
   const [activeDock, setActiveDock] = useState<string>("qris");
-  const dockLockUntilRef = useState<number>(0)[0] as unknown as { current: number };
-  const [activeDock, setActiveDock] = useState<string>("qris");
+  const dockLockUntilRef = useRef<number>(0);
 
-  useEffect(() => {
+  const handleSelectDock = useCallback((id: string) => {
+    setActiveDock(id);
+    dockLockUntilRef.current = Date.now() + 750;
+  }, []);
     const dockIds = [
       "ringkasan-kas",
       "qris",
