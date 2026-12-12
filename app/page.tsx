@@ -311,7 +311,7 @@ export default function PublicPortal() {
   const [visibleMutasiCount, setVisibleMutasiCount] = useState<number>(20);
   const [copiedRek, setCopiedRek] = useState<boolean>(false);
   const [showScrollTop, setShowScrollTop] = useState<boolean>(false);
-  const [activeDock, setActiveDock] = useState<string>("qris");
+  const [activeDock, setActiveDock] = useState<string>("ringkasan-kas");
   const dockLockUntilRef = useRef<number>(0);
 
   const handleSelectDock = useCallback((id: string) => {
@@ -324,32 +324,44 @@ export default function PublicPortal() {
       "ringkasan-kas",
       "qris",
       "inventaris-publik",
+      "kalkulator-zakat",
       "berita-mbm",
       "phbi-section",
       "syiar-masjid",
-      "kalkulator-zakat",
     ];
 
     const updateActiveByScroll = () => {
       if (Date.now() < dockLockUntilRef.current) return;
 
-      const markerY = window.scrollY + window.innerHeight * 0.35;
-      let current = "ringkasan-kas";
+      const nearBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 70;
+      if (nearBottom) {
+        setActiveDock("syiar-masjid");
+        return;
+      }
+
+      const anchorLine = window.innerHeight * 0.28;
+      let chosenId = "ringkasan-kas";
 
       for (const id of dockIds) {
         const el = document.getElementById(id);
         if (!el) continue;
-        const top = el.getBoundingClientRect().top + window.scrollY;
-        if (top <= markerY) {
-          current = id;
+        const rect = el.getBoundingClientRect();
+        if (rect.top <= anchorLine) {
+          chosenId = id;
         }
       }
-      setActiveDock(current);
+
+      setActiveDock(chosenId);
     };
 
     updateActiveByScroll();
     window.addEventListener("scroll", updateActiveByScroll, { passive: true });
-    return () => window.removeEventListener("scroll", updateActiveByScroll);
+    window.addEventListener("resize", updateActiveByScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", updateActiveByScroll);
+      window.removeEventListener("resize", updateActiveByScroll);
+    };
   }, []);
 
   const [selectedKajian, setSelectedKajian] = useState<KajianRecord | null>(null);
@@ -1727,10 +1739,10 @@ export default function PublicPortal() {
             { id: "ringkasan-kas", href: "#ringkasan-kas", icon: "🕌", label: "Kas" },
             { id: "qris", href: "#qris", icon: "💳", label: "QRIS" },
             { id: "inventaris-publik", href: "#inventaris-publik", icon: "📦", label: "Inventaris" },
+            { id: "kalkulator-zakat", href: "#kalkulator-zakat", icon: "🧮", label: "Zakat" },
             { id: "berita-mbm", href: "#berita-mbm", icon: "📰", label: "News" },
             { id: "phbi-section", href: "#phbi-section", icon: "🌙", label: "PHBI" },
             { id: "syiar-masjid", href: "#syiar-masjid", icon: "📡", label: "Syi'ar" },
-            { id: "kalkulator-zakat", href: "#kalkulator-zakat", icon: "🧮", label: "Zakat" },
           ] as const
         ).map((item) => {
           const isActive = activeDock === item.id;
