@@ -16,6 +16,34 @@ type CaraPenyerahan = "Diantar ke Masjid" | "Minta Dijemput Takmir";
 
 const DEFAULT_KETUA_TAKMIR_WA = "6285258965160";
 
+function buildInventarisWaHref(params: {
+  namaMasjid: string;
+  totalJenis: number;
+  totalUnit: number;
+  unitBaik: number;
+  unitPerhatian: number;
+  filterLabel: string;
+}) {
+  const baseUrl =
+    typeof window !== "undefined" && window.location.origin
+      ? window.location.origin
+      : "https://imaroh.kalibu.id";
+  const targetUrl = `${baseUrl}/#inventaris-masjid`;
+
+  const lines = [
+    `📦 *INVENTARIS & PERLENGKAPAN MASJID* — ${params.namaMasjid}`,
+    params.filterLabel ? `Filter aktif: *${params.filterLabel}*` : "",
+    `• Jenis Barang: *${params.totalJenis} Item*`,
+    `• Total Unit Fisik: *${params.totalUnit} Unit*`,
+    `• Kondisi Baik: ${params.unitBaik} Unit | Perlu Perhatian: ${params.unitPerhatian} Unit`,
+    `Cek daftar lengkap aset masjid: ${targetUrl}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return `https://wa.me/?text=${encodeURIComponent(lines)}`;
+}
+
 function normalizeKondisiKind(
   kondisi?: string
 ): "baik" | "kurang_baik" | "perbaikan" | "rusak" | "lainnya" {
