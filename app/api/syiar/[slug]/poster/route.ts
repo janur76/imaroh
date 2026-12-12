@@ -6,15 +6,12 @@ function extractGoogleDriveId(rawUrl: string): string | null {
   const trimmed = String(rawUrl || "").trim();
   if (!trimmed) return null;
 
-  // Format: https://drive.google.com/file/d/<ID>/view... atau /d/<ID>/
   const filePathMatch = trimmed.match(/\/file\/d\/([a-zA-Z0-9_-]{10,})/);
   if (filePathMatch?.[1]) return filePathMatch[1];
 
-  // Format: https://lh3.googleusercontent.com/d/<ID> atau /d/<ID>=...
   const lh3Match = trimmed.match(/googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,})/);
   if (lh3Match?.[1]) return lh3Match[1];
 
-  // Format: https://drive.google.com/open?id=<ID> atau ?id=<ID>
   try {
     const parsed = new URL(trimmed);
     const idParam = parsed.searchParams.get("id");
@@ -79,11 +76,11 @@ export async function GET(
   request: Request,
   context: { params: Promise<{ slug: string }> }
 ) {
+  const origin = new URL(request.url).origin;
+
   try {
     const { slug } = await context.params;
     const cleanSlug = decodeURIComponent(String(slug || "").trim());
-    const requestUrl = new URL(request.url);
-    const origin = requestUrl.origin;
 
     const rawPosterUrl = await resolvePosterUrlBySlug(cleanSlug);
     const candidates = buildFetchCandidates(rawPosterUrl, origin);
@@ -92,9 +89,8 @@ export async function GET(
       try {
         const res = await fetch(candidateUrl, {
           headers: {
-            "User-Agent":
-              "Mozilla/5.0 (compatible; ImarohPosterProxy/1.0; +https://imaroh.kalibu.id)",
-            Accept: "image/*,*/*;q=0.8",
+            "User-Agent": "WhatsApp/2.23.20.0 A",
+            Accept: "image/jpeg,image/png,image/webp,image/*,*/*;q=0.8",
           },
           cache: "no-store",
         });
@@ -119,6 +115,7 @@ export async function GET(
               "Content-Type": finalType,
               "Cache-Control":
                 "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+              "Access-Control-Allow-Origin": "*",
               "X-Content-Type-Options": "nosniff",
             },
           });
@@ -127,11 +124,15 @@ export async function GET(
         continue;
       }
     }
-
-    return NextResponse.redirect(`${origin}/kajian-rutin.jpg`, { status: 302 });
   } catch (error) {
     console.error("Error di proxy poster syiar:", error);
-    const origin = new URL(request.url).origin;
-    return NextResponse.redirect(`${origin}/kajian-rutin.jpg`, { status: 302 });
   }
+
+  return new NextResponse(null, {
+    status: 404,
+    headers: {
+      "Cache-Control": "no-store",
+      "Location": `${origin}/kajian-rutin.jpg`,
+    },
+  });
 }
