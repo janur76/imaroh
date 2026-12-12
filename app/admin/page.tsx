@@ -1632,6 +1632,17 @@ export default function AdminDashboard() {
             <p className="text-[11px] text-[#b0f0d6]/90 mt-2">
               Gabungan Tunai/Brankas &amp; Rekening Bank/QRIS
             </p>
+            <div className="mt-3">
+  <KasQrisShareActions
+    mode="kas"
+    namaMasjid={namaMasjidJudul}
+    saldoAkhir={kpi.saldoAkhir}
+    kasMasuk={kpi.kasMasuk}
+    kasKeluar={kpi.kasKeluar}
+    saldoTunai={kpi.saldoTunai}
+    saldoBank={kpi.saldoBank}
+  />
+</div>
           </div>
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
             <span className="text-xs text-slate-400 uppercase font-semibold">Total Kas Masuk</span>
