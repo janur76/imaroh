@@ -10,6 +10,8 @@ import {
 } from "@/lib/syiar";
 import SyiarShareActions from "@/components/SyiarShareActions";
 
+const BASE_URL = (SYIAR_SITE_URL || "https://imaroh.kalibu.id").replace(/\/+$/, "");
+
 interface InfoUtamaItem {
   label: string;
   nilai: string;
@@ -98,14 +100,14 @@ export async function generateMetadata({
 
   if (!data) {
     return {
-      title: "Program Syiar | Masjid Baitul Mu'minin",
+      title: "Program Syi'ar | Masjid Baitul Mu'minin",
       description:
-        "Informasi dan agenda syiar resmi Masjid Baitul Mu'minin, Citra Mandiri Regency, Sidoarjo.",
+        "Informasi dan agenda syi'ar resmi Masjid Baitul Mu'minin, Citra Mandiri Regency, Sidoarjo.",
     };
   }
 
-  const pageUrl = `${SYIAR_SITE_URL}/syiar/${data.slug}`;
-  const ogImageUrl = `${SYIAR_SITE_URL}/api/syiar/${encodeURIComponent(data.slug)}/poster`;
+  const pageUrl = `${BASE_URL}/syiar/${encodeURIComponent(data.slug)}`;
+  const ogImageUrl = `${BASE_URL}/api/syiar/${encodeURIComponent(data.slug)}/poster`;
   const cleanDescription =
     (data.subjudul || data.deskripsi || "Informasi resmi Takmir Masjid Baitul Mu'minin.")
       .replace(/\s+/g, " ")
@@ -120,6 +122,7 @@ export async function generateMetadata({
     },
     openGraph: {
       type: "article",
+      locale: "id_ID",
       url: pageUrl,
       siteName: "Masjid Baitul Mu'minin",
       title: data.judul,
@@ -158,7 +161,7 @@ async function SyiarDetailContent({
             Informasi Tidak Ditemukan
           </span>
           <h1 className="text-xl font-extrabold text-[#0b1c30]">
-            Halaman Syiar Belum Tersedia
+            Halaman Syi&apos;ar Belum Tersedia
           </h1>
           <p className="text-xs text-slate-500">
             Program atau informasi yang Anda cari tidak ditemukan atau sudah diperbarui.
@@ -350,7 +353,7 @@ export default function SyiarDetailPage({
       fallback={
         <main className="min-h-screen bg-[#f8f9ff] flex items-center justify-center px-4">
           <p className="text-xs font-semibold text-slate-500">
-            Memuat informasi syiar masjid...
+            Memuat informasi syi&apos;ar masjid...
           </p>
         </main>
       }
