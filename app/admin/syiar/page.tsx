@@ -13,6 +13,24 @@ import {
   SyiarProgramRecord,
 } from "@/lib/syiar";
 
+type KategoriFormMode = "infaq_syiar" | "pendaftaran_paket" | "umum" | "universal";
+
+function detectInitialFormMode(item: SyiarProgramRecord): KategoriFormMode {
+  const hasPaket = Array.isArray(item.paket_list) && item.paket_list.length > 0;
+  const hay = `${item.badge || ""} ${item.judul || ""} ${item.slug || ""}`.toLowerCase();
+
+  if (hasPaket || /\b(daftar|pendaftaran|qurban|tabungan|angsuran)\b/.test(hay)) {
+    return "pendaftaran_paket";
+  }
+  if (/jum['’]?at|infaq|donasi|ramadhan|phbi|syiar/.test(hay)) {
+    return "infaq_syiar";
+  }
+  if (/kajian|rutin|majelis|info/.test(hay)) {
+    return "umum";
+  }
+  return "universal";
+}
+
 async function compressImageFile(file: File, maxWidth = 1280, quality = 0.8): Promise<File> {
   if (!file.type.startsWith("image/")) return file;
 
@@ -60,6 +78,8 @@ export default function AdminSyiarPage() {
   const [uploadStatusText, setUploadStatusText] = useState("");
 
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [kategoriMode, setKategoriMode] = useState<KategoriFormMode>("pendaftaran_paket");
+  const [showPaketInUniversal, setShowPaketInUniversal] = useState(false);
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
   const [badge, setBadge] = useState("Syiar Qurban");
@@ -103,8 +123,35 @@ export default function AdminSyiarPage() {
     loadSyiar();
   }, []);
 
+  const handleKategoriModeChange = (nextMode: KategoriFormMode) => {
+    setKategoriMode(nextMode);
+
+    if (nextMode === "infaq_syiar") {
+      if (!badge.trim() || badge === "Syiar Qurban" || badge === "Kajian Rutin") {
+        setBadge("Syiar Jum'at");
+      }
+      setPaketList([]);
+      setShowPaketInUniversal(false);
+    } else if (nextMode === "pendaftaran_paket") {
+      if (!badge.trim() || badge === "Syiar Jum'at" || badge === "Kajian Rutin") {
+        setBadge("Syiar Qurban");
+      }
+      setShowPaketInUniversal(true);
+    } else if (nextMode === "umum") {
+      if (!badge.trim() || badge === "Syiar Jum'at" || badge === "Syiar Qurban") {
+        setBadge("Kajian Rutin");
+      }
+      setPaketList([]);
+      setShowPaketInUniversal(false);
+    } else {
+      setShowPaketInUniversal(paketList.length > 0);
+    }
+  };
+
   const resetForm = () => {
     setEditingId(null);
+    setKategoriMode("pendaftaran_paket");
+    setShowPaketInUniversal(false);
     setSlug("");
     setSlugTouched(false);
     setBadge("Syiar Qurban");
@@ -127,7 +174,11 @@ export default function AdminSyiarPage() {
   };
 
   const handleStartEdit = (item: SyiarProgramRecord) => {
+    const detectedMode = detectInitialFormMode(item);
+    const loadedPaket = Array.isArray(item.paket_list) ? item.paket_list : [];
     setEditingId(item.id || null);
+    setKategoriMode(detectedMode);
+    setShowPaketInUniversal(loadedPaket.length > 0);
     setSlug(item.slug || "");
     setSlugTouched(true);
     setBadge(item.badge || "Syiar Masjid");
@@ -145,7 +196,7 @@ export default function AdminSyiarPage() {
     setTampilPublik(item.tampil_publik !== false);
     setUploadStatusText("");
     setInfoUtama(Array.isArray(item.info_utama) && item.info_utama.length > 0 ? item.info_utama : []);
-    setPaketList(Array.isArray(item.paket_list) ? item.paket_list : []);
+    setPaketList(loadedPaket);
     setKontakWa(Array.isArray(item.kontak_wa) && item.kontak_wa.length > 0 ? item.kontak_wa : []);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -278,6 +329,12 @@ export default function AdminSyiarPage() {
         ])
       );
 
+      const finalPaketList =
+        kategoriMode === "pendaftaran_paket" ||
+        (kategoriMode === "universal" && showPaketInUniversal)
+          ? paketList
+          : [];
+
       const res = await fetch("/api/syiar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -294,7 +351,7 @@ export default function AdminSyiarPage() {
           dalil_teks: dalilTeks,
           dalil_sumber: dalilSumber,
           info_utama: infoUtama,
-          paket_list: paketList,
+          paket_list: finalPaketList,
           kontak_wa: kontakWa,
           urutan,
           tampil_publik: tampilPublik,
@@ -339,6 +396,9 @@ export default function AdminSyiarPage() {
     posterFallbackIdx < posterCandidates.length ? posterCandidates[posterFallbackIdx] : "";
 
   const isAnyUploading = uploadingPoster || uploadingGallery;
+  const showPaketSection =
+    kategoriMode === "pendaftaran_paket" ||
+    (kategoriMode === "universal" && showPaketInUniversal);
 
   return (
     <main className="min-h-screen bg-[#f8f9ff] text-[#0b1c30] p-4 md:p-8">
@@ -406,6 +466,46 @@ export default function AdminSyiarPage() {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
+            {/* Dropdown Kategori Program + Opsi Universal */}
+            <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200/80 grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+              <div>
+                <label className="block text-xs font-bold text-emerald-950 mb-1">
+                  Kategori Program (Menyesuaikan Form &amp; CTA Detail)
+                </label>
+                <select
+                  value={kategoriMode}
+                  onChange={(e) => handleKategoriModeChange(e.target.value as KategoriFormMode)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-emerald-300 bg-white text-xs font-bold text-slate-800"
+                >
+                  <option value="infaq_syiar">Syiar &amp; Infaq (Sholat Jum&apos;at / PHBI / Donasi)</option>
+                  <option value="pendaftaran_paket">Paket / Tabungan / Pendaftaran (Qurban)</option>
+                  <option value="umum">Kajian &amp; Informasi Rutin</option>
+                  <option value="universal">Universal / Kategori Bebas (Custom)</option>
+                </select>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                <span>
+                  {kategoriMode === "infaq_syiar" &&
+                    "Fokus infaq/QRIS & kontak takmir tanpa blok paket angsuran."}
+                  {kategoriMode === "pendaftaran_paket" &&
+                    "Menampilkan blok paket/angsuran & alur pendaftaran/WA."}
+                  {kategoriMode === "umum" &&
+                    "Mode informasi kajian/agenda rutin tanpa paket angsuran."}
+                  {kategoriMode === "universal" &&
+                    "Bebas atur label/badge & opsi paket untuk program baru."}
+                </span>
+                {kategoriMode === "universal" && (
+                  <button
+                    type="button"
+                    onClick={() => setShowPaketInUniversal((prev) => !prev)}
+                    className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 font-bold"
+                  >
+                    {showPaketInUniversal ? "Sembunyikan Paket" : "+ Tampilkan Paket"}
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -415,7 +515,7 @@ export default function AdminSyiarPage() {
                   type="text"
                   value={badge}
                   onChange={(e) => setBadge(e.target.value)}
-                  placeholder="Kajian Rutin / Syiar Qurban"
+                  placeholder="Syiar Jum'at / Kajian Rutin / Syiar Qurban"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm"
                   required
                 />
@@ -431,7 +531,7 @@ export default function AdminSyiarPage() {
                     setSlugTouched(true);
                     setSlug(slugifySyiar(e.target.value));
                   }}
-                  placeholder="tabungan-qurban"
+                  placeholder="sholat-jumat-perdana-baitul-muminin"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono"
                   required
                 />
@@ -771,90 +871,92 @@ export default function AdminSyiarPage() {
               ))}
             </div>
 
-            <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-3">
-              <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-emerald-900 block">
-                    Daftar Paket Qurban / Program Angsuran ({paketList.length})
-                  </span>
-                  <span className="text-[11px] text-emerald-700">
-                    Kosongkan jika program ini bukan program paket/angsuran Qurban.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPaketList([
-                      ...paketList,
-                      { kode: "", judul: "", nominal: "", keterangan: "" },
-                    ])
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold"
-                >
-                  + Tambah Paket Qurban
-                </button>
-              </div>
-              {paketList.map((paket, idx) => (
-                <div
-                  key={idx}
-                  className="p-3 rounded-xl bg-white border border-emerald-200 space-y-2"
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                    <input
-                      type="text"
-                      placeholder="Kode (PAKET A (SAPI))"
-                      value={paket.kode}
-                      onChange={(e) => {
-                        const next = [...paketList];
-                        next[idx] = { ...paket, kode: e.target.value };
-                        setPaketList(next);
-                      }}
-                      className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Nominal (Rp 350.000 / bulan)"
-                      value={paket.nominal}
-                      onChange={(e) => {
-                        const next = [...paketList];
-                        next[idx] = { ...paket, nominal: e.target.value };
-                        setPaketList(next);
-                      }}
-                      className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-emerald-700"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Judul Paket"
-                      value={paket.judul}
-                      onChange={(e) => {
-                        const next = [...paketList];
-                        next[idx] = { ...paket, judul: e.target.value };
-                        setPaketList(next);
-                      }}
-                      className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setPaketList(paketList.filter((_, i) => i !== idx))}
-                      className="sm:col-span-1 px-2 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold"
-                    >
-                      ✕
-                    </button>
+            {showPaketSection && (
+              <div className="p-4 rounded-2xl bg-emerald-50/50 border border-emerald-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-bold text-emerald-900 block">
+                      Daftar Paket Qurban / Program Angsuran ({paketList.length})
+                    </span>
+                    <span className="text-[11px] text-emerald-700">
+                      Kosongkan jika program ini bukan program paket/angsuran Qurban.
+                    </span>
                   </div>
-                  <input
-                    type="text"
-                    placeholder="Keterangan singkat paket..."
-                    value={paket.keterangan}
-                    onChange={(e) => {
-                      const next = [...paketList];
-                      next[idx] = { ...paket, keterangan: e.target.value };
-                      setPaketList(next);
-                    }}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
-                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPaketList([
+                        ...paketList,
+                        { kode: "", judul: "", nominal: "", keterangan: "" },
+                      ])
+                    }
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-bold"
+                  >
+                    + Tambah Paket Qurban
+                  </button>
                 </div>
-              ))}
-            </div>
+                {paketList.map((paket, idx) => (
+                  <div
+                    key={idx}
+                    className="p-3 rounded-xl bg-white border border-emerald-200 space-y-2"
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Kode (PAKET A (SAPI))"
+                        value={paket.kode}
+                        onChange={(e) => {
+                          const next = [...paketList];
+                          next[idx] = { ...paket, kode: e.target.value };
+                          setPaketList(next);
+                        }}
+                        className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Nominal (Rp 350.000 / bulan)"
+                        value={paket.nominal}
+                        onChange={(e) => {
+                          const next = [...paketList];
+                          next[idx] = { ...paket, nominal: e.target.value };
+                          setPaketList(next);
+                        }}
+                        className="sm:col-span-4 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold text-emerald-700"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Judul Paket"
+                        value={paket.judul}
+                        onChange={(e) => {
+                          const next = [...paketList];
+                          next[idx] = { ...paket, judul: e.target.value };
+                          setPaketList(next);
+                        }}
+                        className="sm:col-span-3 px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setPaketList(paketList.filter((_, i) => i !== idx))}
+                        className="sm:col-span-1 px-2 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="Keterangan singkat paket..."
+                      value={paket.keterangan}
+                      onChange={(e) => {
+                        const next = [...paketList];
+                        next[idx] = { ...paket, keterangan: e.target.value };
+                        setPaketList(next);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex items-center justify-between">
