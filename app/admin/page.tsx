@@ -1688,6 +1688,12 @@ export default function AdminDashboard() {
                 </div>
               </div>
             </div>
+            <div className="pt-2">
+  <KasQrisShareActions
+    mode="qris"
+    namaMasjid={namaMasjidJudul}
+  />
+</div>
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
               <span className="text-[11px] text-slate-500">
