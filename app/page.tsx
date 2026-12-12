@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { fetchImarohData, ImarohApiResponse } from "@/lib/api";
 import {
   derivePeriodeFromDate,
@@ -318,6 +318,8 @@ export default function PublicPortal() {
     setActiveDock(id);
     dockLockUntilRef.current = Date.now() + 750;
   }, []);
+
+  useEffect(() => {
     const dockIds = [
       "ringkasan-kas",
       "qris",
@@ -329,6 +331,8 @@ export default function PublicPortal() {
     ];
 
     const updateActiveByScroll = () => {
+      if (Date.now() < dockLockUntilRef.current) return;
+
       const markerY = window.scrollY + window.innerHeight * 0.35;
       let current = "ringkasan-kas";
 
@@ -1280,11 +1284,8 @@ export default function PublicPortal() {
             >
               <h3 className="font-extrabold text-sm text-[#0b1c30]">💳 Transfer Bank &amp; QRIS</h3>
               <div className="flex justify-center">
-  <KasQrisShareActions
-    mode="qris"
-    namaMasjid={namaMasjidHeader}
-  />
-</div>
+                <KasQrisShareActions mode="qris" namaMasjid={namaMasjidHeader} />
+              </div>
 
               <div className="rounded-2xl bg-gradient-to-br from-[#059669] via-[#047857] to-[#065f46] border border-emerald-700/80 px-3.5 sm:px-4 py-4 text-white space-y-2.5 shadow-[0_10px_24px_-6px_rgba(6,78,59,0.32)]">
                 <div className="flex justify-center">
@@ -1717,7 +1718,6 @@ export default function PublicPortal() {
       )}
 
       {/* Floating Dock Navigasi Melayang */}
-      {/* Floating Dock Navigasi Melayang */}
       <nav
         aria-label="Navigasi cepat portal masjid"
         className="fixed bottom-3 inset-x-0 z-40 mx-auto w-[calc(100%-1.25rem)] max-w-2xl rounded-2xl bg-gradient-to-r from-[#022c22]/95 via-[#064e3b]/95 to-[#022c22]/95 backdrop-blur-md border border-emerald-500/40 px-1.5 py-1.5 shadow-[0_14px_32px_-8px_rgba(2,44,34,0.75)] flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-bold text-emerald-100"
@@ -1738,9 +1738,10 @@ export default function PublicPortal() {
             <a
               key={item.id}
               href={item.href}
-              onClick={() => setActiveDock(item.id)}
+              onPointerDown={() => handleSelectDock(item.id)}
+              onClick={() => handleSelectDock(item.id)}
               aria-current={isActive ? "page" : undefined}
-              className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition min-w-0 ${
+              className={`flex-1 flex flex-col items-center justify-center py-1 px-1 rounded-xl transition-colors duration-100 touch-manipulation select-none min-w-0 ${
                 isActive
                   ? "bg-amber-400/25 text-amber-200 border border-amber-300/40 shadow-[0_2px_10px_rgba(251,191,36,0.22)]"
                   : "hover:bg-white/10 hover:text-amber-300 border border-transparent"
