@@ -892,6 +892,16 @@ export default function PublicPortal() {
                 </p>
               </div>
               <div className="flex items-center gap-2 self-start sm:self-auto">
+                <KasQrisShareActions
+                  mode="kas"
+                  namaMasjid={namaMasjidHeader}
+                  saldoAkhir={hasAnyMutasiFilter ? filteredSummary.net : saldoBersih}
+                  kasMasuk={hasAnyMutasiFilter ? filteredSummary.masuk : totalMasuk}
+                  kasKeluar={hasAnyMutasiFilter ? filteredSummary.keluar : totalKeluar}
+                  saldoTunai={saldoTunai}
+                  saldoBank={saldoBank}
+                  periodeLabel={filterPeriodePublik !== "semua" ? filterPeriodePublik : ""}
+                />
                 {hasAnyMutasiFilter && (
                   <button
                     type="button"
