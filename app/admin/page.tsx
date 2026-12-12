@@ -10,6 +10,7 @@ import {
   parseNominal,
 } from "@/lib/kas-parser";
 import AdminGuideBanner from "@/components/admin/AdminGuideBanner";
+import KasQrisShareActions from "@/components/KasQrisShareActions";
 
 interface Transaction {
   id_transaksi?: string;
