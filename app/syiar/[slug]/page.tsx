@@ -46,6 +46,32 @@ interface SyiarDetailData {
   kontakWa: KontakWaItem[];
 }
 
+type SyiarMode = "infaq_syiar" | "pendaftaran_paket" | "umum";
+
+function detectSyiarMode(data: SyiarDetailData): SyiarMode {
+  const haystack = `${data.badge} ${data.judul} ${data.slug}`.toLowerCase();
+
+  if (
+    data.paketList.length > 0 ||
+    /\b(daftar|pendaftaran|qurban|tabungan|angsuran)\b/.test(haystack)
+  ) {
+    return "pendaftaran_paket";
+  }
+
+  if (/jum['’]?at|infaq|donasi|ramadhan|phbi|syiar/.test(haystack)) {
+    return "infaq_syiar";
+  }
+
+  return "umum";
+}
+
+function formatDalilSumber(sumber?: string): string {
+  const clean = String(sumber || "").trim();
+  if (!clean) return "";
+  const stripped = clean.replace(/^\(+|\)+$/g, "").trim();
+  return stripped ? `(${stripped})` : "";
+}
+
 function toDetailData(record: SyiarProgramRecord): SyiarDetailData {
   return {
     slug: record.slug,
@@ -180,6 +206,24 @@ async function SyiarDetailContent({
   const posterCandidates = buildPhotoCandidates(data.posterUrl);
   const posterSrc = posterCandidates[0] || data.posterUrl;
   const sharePath = `/syiar/${data.slug}`;
+  const formattedSumber = formatDalilSumber(data.dalil.sumber);
+  const mode = detectSyiarMode(data);
+
+  const contactTitle =
+    mode === "infaq_syiar"
+      ? "Infaq Syi'ar & Kontak Takmir"
+      : mode === "pendaftaran_paket"
+      ? "Informasi & Pendaftaran via WhatsApp"
+      : "Informasi & Kontak Takmir via WhatsApp";
+
+  const contactDescription =
+    mode === "infaq_syiar"
+      ? "Salurkan infaq terbaik untuk mendukung kelancaran syi'ar masjid atau hubungi pengurus Takmir via WhatsApp."
+      : mode === "pendaftaran_paket"
+      ? "Klik tombol di bawah untuk langsung terhubung dengan pengurus Takmir / Panitia."
+      : "Hubungi pengurus Takmir Masjid Baitul Mu'minin jika membutuhkan informasi lanjutan.";
+
+  const waCtaLabel = mode === "pendaftaran_paket" ? "Daftar / Chat WA →" : "Chat WA →";
 
   return (
     <main className="min-h-screen bg-gradient-to-b from-[#f0fdf4] via-[#f8f9ff] to-[#f0fdf4] text-[#0b1c30]">
@@ -240,31 +284,33 @@ async function SyiarDetailContent({
                   <p className="text-xs md:text-sm italic font-medium text-[#064e3b] leading-relaxed">
                     {data.dalil.teks}
                   </p>
-                  {data.dalil.sumber && (
+                  {formattedSumber && (
                     <footer className="text-[11px] font-bold text-[#047857]">
-                      ({data.dalil.sumber})
+                      {formattedSumber}
                     </footer>
                   )}
                 </blockquote>
               )}
 
-              <p className="text-xs md:text-sm text-slate-600 leading-relaxed">
+              <p className="text-xs md:text-sm text-slate-600 leading-relaxed whitespace-pre-line">
                 {data.deskripsi}
               </p>
 
-              <div className="rounded-2xl border border-slate-200 overflow-hidden">
-                <dl className="divide-y divide-slate-100 text-xs md:text-sm">
-                  {data.infoUtama.map((row, idx) => (
-                    <div
-                      key={idx}
-                      className="grid grid-cols-1 sm:grid-cols-3 gap-1 px-4 py-3 bg-white even:bg-slate-50/60"
-                    >
-                      <dt className="font-semibold text-slate-500">{row.label}</dt>
-                      <dd className="sm:col-span-2 font-bold text-[#0b1c30]">{row.nilai}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
+              {data.infoUtama.length > 0 && (
+                <div className="rounded-2xl border border-slate-200 overflow-hidden">
+                  <dl className="divide-y divide-slate-100 text-xs md:text-sm">
+                    {data.infoUtama.map((row, idx) => (
+                      <div
+                        key={idx}
+                        className="grid grid-cols-1 sm:grid-cols-3 gap-1 px-4 py-3 bg-white even:bg-slate-50/60"
+                      >
+                        <dt className="font-semibold text-slate-500">{row.label}</dt>
+                        <dd className="sm:col-span-2 font-bold text-[#0b1c30]">{row.nilai}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              )}
             </div>
 
             {data.paketList.length > 0 && (
@@ -301,36 +347,53 @@ async function SyiarDetailContent({
             <div className="bg-white rounded-3xl p-6 md:p-8 border border-slate-200 shadow-sm space-y-4">
               <div>
                 <h2 className="text-base md:text-lg font-extrabold text-[#0b1c30]">
-                  Informasi &amp; Pendaftaran via WhatsApp
+                  {contactTitle}
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Klik tombol di bawah untuk langsung terhubung dengan pengurus Takmir / Panitia.
-                </p>
+                <p className="text-xs text-slate-500 mt-0.5">{contactDescription}</p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {data.kontakWa.map((kontak, idx) => (
-                  <a
-                    key={`${kontak.nomorTampil}-${idx}`}
-                    href={kontak.waLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-xs"
+              {mode === "infaq_syiar" && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Link
+                    href="/#qris"
+                    className="inline-flex items-center justify-center rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-4 py-2 text-xs font-bold transition"
                   >
-                    <div>
-                      <p className="text-[11px] font-medium text-emerald-100">
-                        {kontak.nama}
-                      </p>
-                      <p className="text-sm font-extrabold tracking-wide mt-0.5">
-                        {kontak.nomorTampil}
-                      </p>
-                    </div>
-                    <span className="text-xs font-bold bg-white/15 px-3 py-1.5 rounded-xl whitespace-nowrap">
-                      Chat WA →
-                    </span>
-                  </a>
-                ))}
-              </div>
+                    Salurkan Infaq / QRIS →
+                  </Link>
+                  <Link
+                    href="/#syiar-masjid-heading"
+                    className="inline-flex items-center justify-center rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 px-4 py-2 text-xs font-bold transition"
+                  >
+                    Galeri &amp; Syi&apos;ar Masjid →
+                  </Link>
+                </div>
+              )}
+
+              {data.kontakWa.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {data.kontakWa.map((kontak, idx) => (
+                    <a
+                      key={`${kontak.nomorTampil}-${idx}`}
+                      href={kontak.waLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between gap-3 p-4 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white transition shadow-xs"
+                    >
+                      <div>
+                        <p className="text-[11px] font-medium text-emerald-100">
+                          {kontak.nama}
+                        </p>
+                        <p className="text-sm font-extrabold tracking-wide mt-0.5">
+                          {kontak.nomorTampil}
+                        </p>
+                      </div>
+                      <span className="text-xs font-bold bg-white/15 px-3 py-1.5 rounded-xl whitespace-nowrap">
+                        {waCtaLabel}
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
