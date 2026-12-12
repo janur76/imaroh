@@ -1233,6 +1233,12 @@ export default function PublicPortal() {
               className="scroll-mt-24 bg-white p-5 sm:p-6 rounded-3xl shadow-sm border border-slate-200 text-center space-y-3.5"
             >
               <h3 className="font-extrabold text-sm text-[#0b1c30]">💳 Transfer Bank &amp; QRIS</h3>
+              <div className="flex justify-center">
+  <KasQrisShareActions
+    mode="qris"
+    namaMasjid={namaMasjidHeader}
+  />
+</div>
 
               <div className="rounded-2xl bg-gradient-to-br from-[#059669] via-[#047857] to-[#065f46] border border-emerald-700/80 px-3.5 sm:px-4 py-4 text-white space-y-2.5 shadow-[0_10px_24px_-6px_rgba(6,78,59,0.32)]">
                 <div className="flex justify-center">
