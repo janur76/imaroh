@@ -2143,16 +2143,7 @@ export default function AdminDashboard() {
 
         {/* Tabel Riwayat Mutasi Kas */}
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 print:p-0 print:border-0 print:shadow-none print:bg-white">
-          <div className="hidden print:block space-y-2 mb-3">
-  {/* Baris meta cetak simetris: kiri timestamp, kanan kode MBM-YYYY-MM-DD_HHMMSS */}
-  <div className="flex w-full items-center justify-between text-[10px] leading-none text-slate-600 pb-1 border-b border-slate-200">
-    <span className="shrink-0">{printMeta.stamp}</span>
-    <span className="shrink-0 font-mono font-semibold text-right">
-      {printMeta.code}
-    </span>
-  </div>
-
-  {/* Kop Laporan */}
+          <div className="hidden print:block space-y-2.5 mb-3">
   <div className="grid grid-cols-[72px_1fr_72px] items-center gap-4 pb-3 border-b border-slate-300">
     <div className="flex items-center justify-start">
       <img
@@ -2177,7 +2168,6 @@ export default function AdminDashboard() {
     <div aria-hidden="true" className="w-[72px]" />
   </div>
 
-  {/* Metadata Periode & Filter */}
   <div className="py-1.5 text-center text-xs text-slate-700 border-b-2 border-slate-800">
     <span>
       Periode Bulan: <strong>{formatPeriodeLabel(filterBulan)}</strong>
