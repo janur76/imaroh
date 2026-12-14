@@ -2143,39 +2143,51 @@ export default function AdminDashboard() {
 
         {/* Tabel Riwayat Mutasi Kas */}
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 print:p-0 print:border-0 print:shadow-none print:bg-white">
-          <div className="hidden print:block space-y-2.5 mb-3">
-            <div className="grid grid-cols-[72px_1fr_72px] items-center gap-4 pb-3 border-b border-slate-300">
-              <div className="flex items-center justify-start">
-                <img
-                  src={logoMasjid}
-                  alt="Logo Masjid"
-                  className="w-16 h-16 object-contain shrink-0 print-logo-dark print:brightness-0"
-                />
-              </div>
+          <div className="hidden print:block space-y-2 mb-3">
+  {/* Baris meta cetak simetris: kiri timestamp, kanan kode MBM-YYYY-MM-DD_HHMMSS */}
+  <div className="flex w-full items-center justify-between text-[10px] leading-none text-slate-600 pb-1 border-b border-slate-200">
+    <span className="shrink-0">{printMeta.stamp}</span>
+    <span className="shrink-0 font-mono font-semibold text-right">
+      {printMeta.code}
+    </span>
+  </div>
 
-              <div className="text-center px-2">
-                <p className="text-[11px] font-bold tracking-wider text-emerald-800 uppercase">
-                  LAPORAN KEUANGAN KAS (STANDAR ISAK 35)
-                </p>
-                <h1 className="text-base font-black tracking-tight text-slate-900 uppercase mt-0.5">
-                  {namaMasjidJudul}
-                </h1>
-                <p className="text-[11px] text-slate-600 leading-snug mt-1">{alamatMasjid}</p>
-              </div>
+  {/* Kop Laporan */}
+  <div className="grid grid-cols-[72px_1fr_72px] items-center gap-4 pb-3 border-b border-slate-300">
+    <div className="flex items-center justify-start">
+      <img
+        src={logoMasjid}
+        alt="Logo Masjid"
+        className="w-16 h-16 object-contain shrink-0 print-logo-dark print:brightness-0"
+      />
+    </div>
 
-              <div aria-hidden="true" className="w-[72px]" />
-            </div>
+    <div className="text-center px-2">
+      <p className="text-[11px] font-bold tracking-wider text-emerald-800 uppercase">
+        LAPORAN KEUANGAN KAS (STANDAR ISAK 35)
+      </p>
+      <h1 className="text-base font-black tracking-tight text-slate-900 uppercase mt-0.5">
+        {namaMasjidJudul}
+      </h1>
+      <p className="text-[11px] text-slate-600 leading-snug mt-1">
+        {alamatMasjid}
+      </p>
+    </div>
 
-            <div className="py-1.5 text-center text-xs text-slate-700 border-b-2 border-slate-800">
-              <span>
-                Periode Bulan: <strong>{formatPeriodeLabel(filterBulan)}</strong>
-              </span>
-              <span className="mx-3">&bull;</span>
-              <span>
-                Filter: <strong>{formatKategoriLabel(filterJenis, filterPos, filterAkun)}</strong>
-              </span>
-            </div>
-          </div>
+    <div aria-hidden="true" className="w-[72px]" />
+  </div>
+
+  {/* Metadata Periode & Filter */}
+  <div className="py-1.5 text-center text-xs text-slate-700 border-b-2 border-slate-800">
+    <span>
+      Periode Bulan: <strong>{formatPeriodeLabel(filterBulan)}</strong>
+    </span>
+    <span className="mx-3">&bull;</span>
+    <span>
+      Filter: <strong>{formatKategoriLabel(filterJenis, filterPos, filterAkun)}</strong>
+    </span>
+  </div>
+</div>
 
           <div className="flex flex-col gap-3">
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
