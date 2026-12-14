@@ -12,3 +12,44 @@ body {
   color: #0b1c30;
   font-family: 'Inter', 'Plus Jakarta Sans', sans-serif;
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  /* Sembunyikan running header/footer bawaan browser jika didukung */
+  @page :first {
+    margin-top: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .print-container {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+
+  table {
+    width: 100% !important;
+    table-layout: auto !important;
+  }
+
+  th,
+  td {
+    overflow-wrap: normal !important;
+    word-break: keep-all !important;
+    hyphens: none !important;
+  }
+
+  .print-logo-dark {
+    filter: brightness(0) !important;
+  }
+}
