@@ -371,6 +371,8 @@ export default function AdminDashboard() {
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const editCameraInputRef = useRef<HTMLInputElement | null>(null);
   const editGalleryInputRef = useRef<HTMLInputElement | null>(null);
+  const restoreTitleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const originalTitleRef = useRef<string | null>(null);
 
   const [jenis, setJenis] = useState("masuk");
   const [tanggalInput, setTanggalInput] = useState("");
@@ -708,12 +710,30 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     const onBeforePrint = () => setIsPrinting(true);
-    const onAfterPrint = () => setIsPrinting(false);
+    const onAfterPrint = () => {
+      if (restoreTitleTimerRef.current) {
+        clearTimeout(restoreTitleTimerRef.current);
+        restoreTitleTimerRef.current = null;
+      }
+      if (originalTitleRef.current !== null) {
+        document.title = originalTitleRef.current;
+        originalTitleRef.current = null;
+      }
+      setIsPrinting(false);
+    };
     window.addEventListener("beforeprint", onBeforePrint);
     window.addEventListener("afterprint", onAfterPrint);
     return () => {
       window.removeEventListener("beforeprint", onBeforePrint);
       window.removeEventListener("afterprint", onAfterPrint);
+      if (restoreTitleTimerRef.current) {
+        clearTimeout(restoreTitleTimerRef.current);
+        restoreTitleTimerRef.current = null;
+      }
+      if (originalTitleRef.current !== null) {
+        document.title = originalTitleRef.current;
+        originalTitleRef.current = null;
+      }
     };
   }, []);
 
@@ -1461,20 +1481,34 @@ export default function AdminDashboard() {
     setPrintMeta(freshStamp);
     setIsPrinting(true);
 
-    const originalTitle = document.title;
+    if (originalTitleRef.current === null) {
+      originalTitleRef.current = document.title;
+    }
     document.title = freshStamp.code;
 
+    if (restoreTitleTimerRef.current) {
+      clearTimeout(restoreTitleTimerRef.current);
+      restoreTitleTimerRef.current = null;
+    }
+
     const restoreTitle = () => {
-      document.title = originalTitle;
+      if (restoreTitleTimerRef.current) {
+        clearTimeout(restoreTitleTimerRef.current);
+        restoreTitleTimerRef.current = null;
+      }
+      if (originalTitleRef.current !== null) {
+        document.title = originalTitleRef.current;
+        originalTitleRef.current = null;
+      }
       setIsPrinting(false);
       window.removeEventListener("afterprint", restoreTitle);
     };
 
     window.addEventListener("afterprint", restoreTitle);
 
-    setTimeout(() => {
+    restoreTitleTimerRef.current = setTimeout(() => {
       window.print();
-      setTimeout(restoreTitle, 1500);
+      restoreTitleTimerRef.current = setTimeout(restoreTitle, 2000);
     }, 60);
   };
 
@@ -1633,16 +1667,16 @@ export default function AdminDashboard() {
               Gabungan Tunai/Brankas &amp; Rekening Bank/QRIS
             </p>
             <div className="mt-3">
-  <KasQrisShareActions
-    mode="kas"
-    namaMasjid={namaMasjidJudul}
-    saldoAkhir={kpi.saldoAkhir}
-    kasMasuk={kpi.kasMasuk}
-    kasKeluar={kpi.kasKeluar}
-    saldoTunai={kpi.saldoTunai}
-    saldoBank={kpi.saldoBank}
-  />
-</div>
+              <KasQrisShareActions
+                mode="kas"
+                namaMasjid={namaMasjidJudul}
+                saldoAkhir={kpi.saldoAkhir}
+                kasMasuk={kpi.kasMasuk}
+                kasKeluar={kpi.kasKeluar}
+                saldoTunai={kpi.saldoTunai}
+                saldoBank={kpi.saldoBank}
+              />
+            </div>
           </div>
           <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
             <span className="text-xs text-slate-400 uppercase font-semibold">Total Kas Masuk</span>
@@ -1689,11 +1723,11 @@ export default function AdminDashboard() {
               </div>
             </div>
             <div className="pt-2">
-  <KasQrisShareActions
-    mode="qris"
-    namaMasjid={namaMasjidJudul}
-  />
-</div>
+              <KasQrisShareActions
+                mode="qris"
+                namaMasjid={namaMasjidJudul}
+              />
+            </div>
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
               <span className="text-[11px] text-slate-500">
@@ -2110,9 +2144,10 @@ export default function AdminDashboard() {
         {/* Tabel Riwayat Mutasi Kas */}
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 print:p-0 print:border-0 print:shadow-none print:bg-white">
           <div className="hidden print:block space-y-2.5 mb-3">
-            <div className="flex items-center justify-between text-[10px] text-slate-500">
+            {/* Baris meta cetak tunggal: kiri 1 timestamp, kanan 1 kode MBM-YYYY-MM-DD_HHMMSS */}
+            <div className="flex items-center justify-between text-[10px] text-slate-600">
               <span>{printMeta.stamp}</span>
-              <span className="font-mono">{printMeta.code}</span>
+              <span className="font-mono font-semibold">{printMeta.code}</span>
             </div>
 
             <div className="grid grid-cols-[72px_1fr_72px] items-center gap-4 pb-3 border-b border-slate-300">
