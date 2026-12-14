@@ -2144,12 +2144,6 @@ export default function AdminDashboard() {
         {/* Tabel Riwayat Mutasi Kas */}
         <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-200 space-y-4 print:p-0 print:border-0 print:shadow-none print:bg-white">
           <div className="hidden print:block space-y-2.5 mb-3">
-            {/* Baris meta cetak tunggal: kiri 1 timestamp, kanan 1 kode MBM-YYYY-MM-DD_HHMMSS */}
-            <div className="flex items-center justify-between text-[10px] text-slate-600">
-              <span>{printMeta.stamp}</span>
-              <span className="font-mono font-semibold">{printMeta.code}</span>
-            </div>
-
             <div className="grid grid-cols-[72px_1fr_72px] items-center gap-4 pb-3 border-b border-slate-300">
               <div className="flex items-center justify-start">
                 <img
